@@ -1,0 +1,78 @@
+{
+  "pkc": 1,
+  "id": "cactus",
+  "name": "Cactus",
+  "kind": "plant",
+  "author": "Alain Martini",
+  "license": "MIT",
+  "colors": [
+    {
+      "slot": "body",
+      "label": "Pianta",
+      "default": "#8fc7a0",
+      "presets": ["#8fc7a0", "#6fae90", "#b7d99a", "#7fc8c2", "#c8d6a0", "#f2b8c6"]
+    },
+    {
+      "slot": "pot",
+      "label": "Vaso",
+      "default": "#e59a72",
+      "presets": ["#e59a72", "#f6d9c2", "#f2b84b", "#9fb7d9", "#b9aa9d", "#f2a0a8"]
+    },
+    {
+      "slot": "flower",
+      "label": "Fiore",
+      "default": "#f7a8b8",
+      "presets": ["#f7a8b8", "#f6c94f", "#f08a5d", "#fff6ea", "#c9a2e8", "#e8695a"]
+    },
+    {
+      "slot": "accent",
+      "label": "Accessorio",
+      "default": "#7f9be0",
+      "presets": ["#7f9be0", "#e8826f", "#f2b84b", "#6fae90", "#b48ad6", "#f08fae"]
+    }
+  ],
+  "variants": [
+    {
+      "group": "shape",
+      "label": "Forma",
+      "default": "round",
+      "options": [
+        { "id": "round", "label": "Tonda" },
+        { "id": "tall", "label": "Alta con braccia" },
+        { "id": "twin", "label": "Gemelli" }
+      ]
+    },
+    {
+      "group": "flower",
+      "label": "Fiore",
+      "default": "bloom",
+      "options": [
+        { "id": "none", "label": "Nessuno" },
+        { "id": "bloom", "label": "Fiore aperto" },
+        { "id": "buds", "label": "Boccioli" },
+        { "id": "tulip", "label": "Coroncina" }
+      ]
+    },
+    {
+      "group": "pot-pattern",
+      "label": "Decoro del vaso",
+      "default": "plain",
+      "options": [
+        { "id": "plain", "label": "Tinta unita" },
+        { "id": "stripes", "label": "Righe" },
+        { "id": "dots", "label": "Pois" },
+        { "id": "zigzag", "label": "Zigzag" }
+      ]
+    },
+    {
+      "group": "accessory",
+      "label": "Accessorio",
+      "default": "none",
+      "options": [
+        { "id": "none", "label": "Nessuno" },
+        { "id": "bow", "label": "Fiocco" },
+        { "id": "glasses", "label": "Occhiali" }
+      ]
+    }
+  ]
+}

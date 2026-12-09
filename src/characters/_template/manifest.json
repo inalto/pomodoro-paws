@@ -1,0 +1,17 @@
+{
+  "pkc": 1,
+  "id": "template",
+  "name": "Modello",
+  "kind": "animal",
+  "author": "Alain Martini",
+  "license": "MIT",
+  "colors": [
+    {
+      "slot": "body",
+      "label": "Corpo",
+      "default": "#9fd3c7",
+      "presets": ["#9fd3c7", "#f6c1a8", "#c9b8ef", "#f4d77a"]
+    }
+  ],
+  "variants": []
+}

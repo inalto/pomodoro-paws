@@ -1,0 +1,217 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" data-pk="1" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>Orso</title>
+  <defs>
+    <clipPath id="head-shape">
+      <path d="M100 30 C144 30 168 56 168 88 C168 120 142 138 100 138 C58 138 32 120 32 88 C32 56 56 30 100 30 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Ground shadow -->
+  <ellipse cx="100" cy="190" rx="56" ry="7" fill="#4a3a33" opacity="0.12"/>
+
+  <!-- Honey pot beside the bear when on a break -->
+  <g data-pk-state="break" display="none">
+    <ellipse cx="30" cy="190" rx="22" ry="5" fill="#4a3a33" opacity="0.12"/>
+    <path d="M13 166 Q5 179 14 188 H46 Q55 179 47 166 Z" stroke-width="4" fill="#f6e3c0" stroke="#b9987a"/>
+    <rect x="9" y="157" width="42" height="11" rx="5.5" stroke-width="4" fill="#f6e3c0" stroke="#b9987a"/>
+    <path d="M17 160 H43 Q43 172 38.500 172 Q34 172 34 166 Q34 177 28.500 177 Q23 177 23 168 Q23 165 20 165 Q17 165 17 160 Z" fill="#f2a93b"/>
+    <g data-pk-anim="float">
+      <path d="M30 146 C22 140 22 133 27 133 C29 133 30 135 30 135 C30 135 31 133 33 133 C38 133 38 140 30 146 Z" fill="#f58f8a"/>
+    </g>
+  </g>
+
+  <g data-pk-anim="breathe">
+    <!-- Body -->
+    <ellipse cx="100" cy="155" rx="43" ry="31" fill="#c98f5a" data-pk-fill="fur"/>
+    <g data-pk-variant-group="pattern" data-pk-variant="honey">
+      <ellipse cx="100" cy="164" rx="25" ry="20" fill="#f9e6c8" data-pk-fill="belly"/>
+    </g>
+    <g data-pk-variant-group="pattern" data-pk-variant="panda" display="none"/>
+    <g data-pk-variant-group="pattern" data-pk-variant="plain" display="none"/>
+    <ellipse cx="100" cy="155" rx="43" ry="31" stroke-width="4" stroke="#865d37" data-pk-stroke="fur-dark"/>
+
+    <!-- Feet -->
+    <ellipse cx="74" cy="181" rx="14" ry="9.500" stroke-width="4" fill="#c98f5a" data-pk-fill="fur" stroke="#865d37" data-pk-stroke="fur-dark"/>
+    <ellipse cx="126" cy="181" rx="14" ry="9.500" stroke-width="4" fill="#c98f5a" data-pk-fill="fur" stroke="#865d37" data-pk-stroke="fur-dark"/>
+    <g data-pk-variant-group="pattern" data-pk-variant="panda" display="none">
+      <ellipse cx="74" cy="181" rx="14" ry="9.500" stroke-width="4" fill="#4d423d" data-pk-fill="patches" stroke="#897971" data-pk-stroke="patches-dark"/>
+      <ellipse cx="126" cy="181" rx="14" ry="9.500" stroke-width="4" fill="#4d423d" data-pk-fill="patches" stroke="#897971" data-pk-stroke="patches-dark"/>
+    </g>
+    <ellipse cx="74" cy="182" rx="6.500" ry="4" fill="#f9e6c8" data-pk-fill="belly"/>
+    <ellipse cx="126" cy="182" rx="6.500" ry="4" fill="#f9e6c8" data-pk-fill="belly"/>
+
+    <!-- Arms at rest -->
+    <g data-pk-state="idle break">
+      <path d="M61 148 L57 165 M139 148 L143 165" stroke-width="19" stroke="#865d37" data-pk-stroke="fur-dark"/>
+      <path d="M61 148 L57 165 M139 148 L143 165" stroke-width="11" stroke="#c98f5a" data-pk-stroke="fur"/>
+      <g data-pk-variant-group="pattern" data-pk-variant="panda" display="none">
+        <path d="M61 148 L57 165 M139 148 L143 165" stroke-width="19" stroke="#897971" data-pk-stroke="patches-dark"/>
+        <path d="M61 148 L57 165 M139 148 L143 165" stroke-width="11" stroke="#4d423d" data-pk-stroke="patches"/>
+      </g>
+    </g>
+
+    <!-- Raised arms when done (behind the head) -->
+    <g data-pk-state="done" display="none">
+      <path d="M70 148 L39 122 M130 148 L161 122" stroke-width="19" stroke="#865d37" data-pk-stroke="fur-dark"/>
+      <path d="M70 148 L39 122 M130 148 L161 122" stroke-width="11" stroke="#c98f5a" data-pk-stroke="fur"/>
+      <g data-pk-variant-group="pattern" data-pk-variant="panda" display="none">
+        <path d="M70 148 L39 122 M130 148 L161 122" stroke-width="19" stroke="#897971" data-pk-stroke="patches-dark"/>
+        <path d="M70 148 L39 122 M130 148 L161 122" stroke-width="11" stroke="#4d423d" data-pk-stroke="patches"/>
+      </g>
+    </g>
+
+    <!-- Accessory at the neck -->
+    <g data-pk-variant-group="accessory" data-pk-variant="none" display="none"/>
+    <g data-pk-variant-group="accessory" data-pk-variant="scarf">
+      <path d="M110 146 L128 149 L125 175 L107 172 Z" stroke-width="4" fill="#6fae90" data-pk-fill="accent" stroke="#46715d" data-pk-stroke="accent-dark"/>
+      <path d="M113 160 L123 162" stroke-width="3.500" stroke="#b9d5c7" data-pk-stroke="accent-light"/>
+      <path d="M64 134 Q100 158 136 134" stroke-width="18" stroke="#46715d" data-pk-stroke="accent-dark"/>
+      <path d="M64 134 Q100 158 136 134" stroke-width="11" stroke="#6fae90" data-pk-stroke="accent"/>
+    </g>
+    <g data-pk-variant-group="accessory" data-pk-variant="bow" display="none">
+      <path d="M100 149 L82 139 Q77 149 82 159 Z M100 149 L118 139 Q123 149 118 159 Z" stroke-width="3.500" fill="#6fae90" data-pk-fill="accent" stroke="#46715d" data-pk-stroke="accent-dark"/>
+      <circle cx="100" cy="149" r="5.500" stroke-width="3.500" fill="#6fae90" data-pk-fill="accent" stroke="#46715d" data-pk-stroke="accent-dark"/>
+    </g>
+
+    <!-- Head -->
+    <g data-pk-anim="bob">
+      <g data-pk-variant-group="ears" data-pk-variant="round">
+        <circle cx="48" cy="44" r="20" stroke-width="4" fill="#c98f5a" data-pk-fill="fur" stroke="#865d37" data-pk-stroke="fur-dark"/>
+        <circle cx="152" cy="44" r="20" stroke-width="4" fill="#c98f5a" data-pk-fill="fur" stroke="#865d37" data-pk-stroke="fur-dark"/>
+        <circle cx="49" cy="45" r="10" fill="#e1c7af" data-pk-fill="fur-light"/>
+        <circle cx="151" cy="45" r="10" fill="#e1c7af" data-pk-fill="fur-light"/>
+        <g data-pk-variant-group="pattern" data-pk-variant="panda" display="none">
+          <circle cx="48" cy="44" r="20" stroke-width="4" fill="#4d423d" data-pk-fill="patches" stroke="#897971" data-pk-stroke="patches-dark"/>
+          <circle cx="152" cy="44" r="20" stroke-width="4" fill="#4d423d" data-pk-fill="patches" stroke="#897971" data-pk-stroke="patches-dark"/>
+        </g>
+      </g>
+      <g data-pk-variant-group="ears" data-pk-variant="small" display="none">
+        <circle cx="54" cy="42" r="14" stroke-width="4" fill="#c98f5a" data-pk-fill="fur" stroke="#865d37" data-pk-stroke="fur-dark"/>
+        <circle cx="146" cy="42" r="14" stroke-width="4" fill="#c98f5a" data-pk-fill="fur" stroke="#865d37" data-pk-stroke="fur-dark"/>
+        <circle cx="55" cy="43" r="6.500" fill="#e1c7af" data-pk-fill="fur-light"/>
+        <circle cx="145" cy="43" r="6.500" fill="#e1c7af" data-pk-fill="fur-light"/>
+        <g data-pk-variant-group="pattern" data-pk-variant="panda" display="none">
+          <circle cx="54" cy="42" r="14" stroke-width="4" fill="#4d423d" data-pk-fill="patches" stroke="#897971" data-pk-stroke="patches-dark"/>
+          <circle cx="146" cy="42" r="14" stroke-width="4" fill="#4d423d" data-pk-fill="patches" stroke="#897971" data-pk-stroke="patches-dark"/>
+        </g>
+      </g>
+      <g data-pk-variant-group="ears" data-pk-variant="wide" display="none">
+        <g transform="rotate(-28 44 52)">
+          <ellipse cx="44" cy="52" rx="25" ry="18" stroke-width="4" fill="#c98f5a" data-pk-fill="fur" stroke="#865d37" data-pk-stroke="fur-dark"/>
+          <ellipse cx="45" cy="53" rx="14" ry="9" fill="#e1c7af" data-pk-fill="fur-light"/>
+          <g data-pk-variant-group="pattern" data-pk-variant="panda" display="none">
+            <ellipse cx="44" cy="52" rx="25" ry="18" stroke-width="4" fill="#4d423d" data-pk-fill="patches" stroke="#897971" data-pk-stroke="patches-dark"/>
+          </g>
+        </g>
+        <g transform="rotate(28 156 52)">
+          <ellipse cx="156" cy="52" rx="25" ry="18" stroke-width="4" fill="#c98f5a" data-pk-fill="fur" stroke="#865d37" data-pk-stroke="fur-dark"/>
+          <ellipse cx="155" cy="53" rx="14" ry="9" fill="#e1c7af" data-pk-fill="fur-light"/>
+          <g data-pk-variant-group="pattern" data-pk-variant="panda" display="none">
+            <ellipse cx="156" cy="52" rx="25" ry="18" stroke-width="4" fill="#4d423d" data-pk-fill="patches" stroke="#897971" data-pk-stroke="patches-dark"/>
+          </g>
+        </g>
+      </g>
+
+      <path d="M100 30 C144 30 168 56 168 88 C168 120 142 138 100 138 C58 138 32 120 32 88 C32 56 56 30 100 30 Z" fill="#c98f5a" data-pk-fill="fur"/>
+      <g data-pk-variant-group="pattern" data-pk-variant="panda" display="none" clip-path="url(#head-shape)">
+        <ellipse cx="67" cy="93" rx="19" ry="23" transform="rotate(18 67 93)" fill="#4d423d" data-pk-fill="patches"/>
+        <ellipse cx="133" cy="93" rx="19" ry="23" transform="rotate(-18 133 93)" fill="#4d423d" data-pk-fill="patches"/>
+      </g>
+      <path d="M100 30 C144 30 168 56 168 88 C168 120 142 138 100 138 C58 138 32 120 32 88 C32 56 56 30 100 30 Z" stroke-width="4" stroke="#865d37" data-pk-stroke="fur-dark"/>
+
+      <!-- Muzzle patch -->
+      <g data-pk-variant-group="muzzle" data-pk-variant="round">
+        <ellipse cx="100" cy="113" rx="22" ry="16" fill="#f9e6c8" data-pk-fill="belly"/>
+      </g>
+      <g data-pk-variant-group="muzzle" data-pk-variant="wide" display="none">
+        <ellipse cx="100" cy="114" rx="31" ry="15" fill="#f9e6c8" data-pk-fill="belly"/>
+      </g>
+      <g data-pk-variant-group="muzzle" data-pk-variant="small" display="none">
+        <ellipse cx="100" cy="112" rx="15" ry="12.500" fill="#f9e6c8" data-pk-fill="belly"/>
+      </g>
+
+      <ellipse cx="48" cy="113" rx="8" ry="5.500" fill="#f58f8a" opacity="0.5"/>
+      <ellipse cx="152" cy="113" rx="8" ry="5.500" fill="#f58f8a" opacity="0.5"/>
+
+      <g data-pk-state="idle focus done">
+        <g data-pk-eye="1" data-pk-eye-range="3 4.5">
+          <g data-pk-blink="1">
+            <ellipse cx="68" cy="90" rx="13" ry="14.500" fill="#fffdf8" stroke-width="3" stroke="#3c2d20" data-pk-stroke="fur-ink"/>
+            <g data-pk-pupil="1">
+              <circle cx="68" cy="90" r="10" fill="#4a372d"/>
+              <circle cx="68" cy="90" r="6" fill="#2b201b"/>
+              <circle cx="64.500" cy="86" r="3.600" fill="#ffffff"/>
+              <circle cx="72" cy="94" r="1.800" fill="#ffffff"/>
+            </g>
+          </g>
+        </g>
+        <g data-pk-eye="1" data-pk-eye-range="3 4.5">
+          <g data-pk-blink="1">
+            <ellipse cx="132" cy="90" rx="13" ry="14.500" fill="#fffdf8" stroke-width="3" stroke="#3c2d20" data-pk-stroke="fur-ink"/>
+            <g data-pk-pupil="1">
+              <circle cx="132" cy="90" r="10" fill="#4a372d"/>
+              <circle cx="132" cy="90" r="6" fill="#2b201b"/>
+              <circle cx="128.500" cy="86" r="3.600" fill="#ffffff"/>
+              <circle cx="136" cy="94" r="1.800" fill="#ffffff"/>
+            </g>
+          </g>
+        </g>
+      </g>
+      <!-- Closed, happy eyes on a break (redrawn in a readable ink on panda patches) -->
+      <g data-pk-state="break" display="none">
+        <path d="M56 93 Q68 80 80 93 M120 93 Q132 80 144 93" stroke-width="4.500" stroke="#3c2d20" data-pk-stroke="fur-ink"/>
+        <g data-pk-variant-group="pattern" data-pk-variant="panda" display="none">
+          <path d="M56 93 Q68 80 80 93 M120 93 Q132 80 144 93" stroke-width="4.500" stroke="#f1efee" data-pk-stroke="patches-ink"/>
+        </g>
+      </g>
+      <!-- Concentrated brows when focused -->
+      <path data-pk-state="focus" display="none" d="M58 66 L73 69 M142 66 L127 69" stroke-width="3.500" stroke="#3c2d20" data-pk-stroke="fur-ink"/>
+
+      <!-- Nose and mouth -->
+      <path d="M92 102 Q100 99 108 102 Q107 109 100 110 Q93 109 92 102 Z" stroke-width="3" fill="#4a372d" data-pk-fill="nose" stroke="#4a372d" data-pk-stroke="nose"/>
+      <path data-pk-state="idle focus break" d="M100 111 V114 M92 115 Q96 120 100 115 Q104 120 108 115" stroke-width="3.200" stroke="#3c3120" data-pk-stroke="belly-ink"/>
+      <path data-pk-state="done" display="none" d="M92 114 Q100 116 108 114 Q108 124 100 124 Q92 124 92 114 Z" fill="#e0736a" stroke-width="3" stroke="#3c3120" data-pk-stroke="belly-ink"/>
+
+      <!-- Ribbon on the ear -->
+      <g data-pk-variant-group="accessory" data-pk-variant="ribbon" display="none">
+        <g transform="translate(139 42) rotate(24)">
+          <path d="M0 0 L-18 -10 Q-23 0 -18 10 Z M0 0 L18 -10 Q23 0 18 10 Z" stroke-width="3.500" fill="#6fae90" data-pk-fill="accent" stroke="#46715d" data-pk-stroke="accent-dark"/>
+          <circle cx="0" cy="0" r="5.500" stroke-width="3.500" fill="#6fae90" data-pk-fill="accent" stroke="#46715d" data-pk-stroke="accent-dark"/>
+        </g>
+      </g>
+    </g>
+  </g>
+
+  <!-- A good book when focused -->
+  <g data-pk-state="focus" display="none">
+    <path d="M54 160 Q78 153 100 162 Q122 153 146 160 V187 Q122 181 100 190 Q78 181 54 187 Z" stroke-width="4" fill="#6fae90" data-pk-fill="accent" stroke="#46715d" data-pk-stroke="accent-dark"/>
+    <path d="M60 158 Q80 152 100 160 Q120 152 140 158 V181 Q120 175 100 183 Q80 175 60 181 Z" stroke-width="3" fill="#fffaf0" stroke="#b9aa9d"/>
+    <path d="M100 160 V183" stroke-width="3" stroke="#b9aa9d"/>
+    <path d="M69 164 Q80 161 91 166 M69 172 Q80 169 91 174 M109 166 Q120 161 131 164 M109 174 Q120 169 131 172" stroke-width="3" stroke="#d8ccbf"/>
+    <g data-pk-anim="wiggle" data-pk-speed="0.5">
+      <ellipse cx="56" cy="171" rx="9" ry="8" stroke-width="4" fill="#c98f5a" data-pk-fill="fur" stroke="#865d37" data-pk-stroke="fur-dark"/>
+      <g data-pk-variant-group="pattern" data-pk-variant="panda" display="none">
+        <ellipse cx="56" cy="171" rx="9" ry="8" stroke-width="4" fill="#4d423d" data-pk-fill="patches" stroke="#897971" data-pk-stroke="patches-dark"/>
+      </g>
+    </g>
+    <g data-pk-anim="wiggle" data-pk-speed="0.5" data-pk-phase="0.5">
+      <ellipse cx="144" cy="171" rx="9" ry="8" stroke-width="4" fill="#c98f5a" data-pk-fill="fur" stroke="#865d37" data-pk-stroke="fur-dark"/>
+      <g data-pk-variant-group="pattern" data-pk-variant="panda" display="none">
+        <ellipse cx="144" cy="171" rx="9" ry="8" stroke-width="4" fill="#4d423d" data-pk-fill="patches" stroke="#897971" data-pk-stroke="patches-dark"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- Sparkles when done -->
+  <g data-pk-state="done" display="none">
+    <g data-pk-anim="float">
+      <path d="M20 47 Q22.400 55.600 31 58 Q22.400 60.400 20 69 Q17.600 60.400 9 58 Q17.600 55.600 20 47 Z" fill="#f4b93a"/>
+    </g>
+    <g data-pk-anim="float" data-pk-phase="0.4">
+      <path d="M182 62 Q184.200 69.800 192 72 Q184.200 74.200 182 82 Q179.800 74.200 172 72 Q179.800 69.800 182 62 Z" fill="#f4b93a"/>
+    </g>
+    <g data-pk-anim="float" data-pk-phase="0.7">
+      <path d="M100 3 Q102 10 109 12 Q102 14 100 21 Q98 14 91 12 Q98 10 100 3 Z" fill="#f4b93a"/>
+    </g>
+  </g>
+</svg>

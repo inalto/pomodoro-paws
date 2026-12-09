@@ -1,0 +1,89 @@
+{
+  "pkc": 1,
+  "id": "cat",
+  "name": "Gatto",
+  "kind": "animal",
+  "author": "Alain Martini",
+  "license": "MIT",
+  "colors": [
+    {
+      "slot": "fur",
+      "label": "Pelo",
+      "default": "#f4b27e",
+      "presets": ["#f4b27e", "#fbf6ee", "#b9b4ae", "#4d4744", "#c79a74", "#f2c9d0", "#a9b8d4"]
+    },
+    {
+      "slot": "belly",
+      "label": "Pancia e muso",
+      "default": "#fff3e0",
+      "presets": ["#fff3e0", "#ffffff", "#f6d9c2", "#e9e4dc", "#ffe7ec"]
+    },
+    {
+      "slot": "markings",
+      "label": "Macchie",
+      "default": "#b8743f",
+      "presets": ["#b8743f", "#4d4744", "#8a6248", "#fbf6ee", "#9aa3b5"]
+    },
+    {
+      "slot": "ear",
+      "label": "Orecchie e naso",
+      "default": "#f7b4b0",
+      "presets": ["#f7b4b0", "#f3a0b4", "#f6c7a0", "#d7a7e0", "#a9a2a0"]
+    },
+    {
+      "slot": "eyes",
+      "label": "Occhi",
+      "default": "#4a372d",
+      "presets": ["#4a372d", "#5f9a63", "#4f8fc4", "#d9a032", "#7d68b8"]
+    },
+    {
+      "slot": "accent",
+      "label": "Accessorio",
+      "default": "#6fae90",
+      "presets": ["#6fae90", "#e8826f", "#f2b84b", "#7f9be0", "#b48ad6", "#f08fae"]
+    }
+  ],
+  "variants": [
+    {
+      "group": "ears",
+      "label": "Orecchie",
+      "default": "pointy",
+      "options": [
+        { "id": "pointy", "label": "A punta" },
+        { "id": "folded", "label": "Piegate" },
+        { "id": "round", "label": "Tonde" }
+      ]
+    },
+    {
+      "group": "tail",
+      "label": "Coda",
+      "default": "long",
+      "options": [
+        { "id": "long", "label": "Lunga" },
+        { "id": "fluffy", "label": "Folta" },
+        { "id": "short", "label": "Corta" }
+      ]
+    },
+    {
+      "group": "pattern",
+      "label": "Mantello",
+      "default": "plain",
+      "options": [
+        { "id": "plain", "label": "Tinta unita" },
+        { "id": "tabby", "label": "Tigrato" },
+        { "id": "patches", "label": "A macchie" }
+      ]
+    },
+    {
+      "group": "accessory",
+      "label": "Accessorio",
+      "default": "collar-bell",
+      "options": [
+        { "id": "none", "label": "Nessuno" },
+        { "id": "collar-bell", "label": "Collare con campanellino" },
+        { "id": "bow", "label": "Fiocco" },
+        { "id": "scarf", "label": "Sciarpa" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "pkc": 1,
+  "id": "sunflower",
+  "name": "Girasole",
+  "kind": "plant",
+  "author": "Alain Martini",
+  "license": "MIT",
+  "colors": [
+    {
+      "slot": "petal",
+      "label": "Petali",
+      "default": "#f8c44f",
+      "presets": ["#f8c44f", "#f6a04d", "#fbe9a8", "#f2a0a8", "#fff6ea", "#c9a2e8"]
+    },
+    {
+      "slot": "disc",
+      "label": "Viso",
+      "default": "#d6a06a",
+      "presets": ["#d6a06a", "#8a5a3c", "#f3d9a4", "#e8a05c", "#6b4a3a", "#f6c1a8"]
+    },
+    {
+      "slot": "leaf",
+      "label": "Foglie e stelo",
+      "default": "#7fbf7a",
+      "presets": ["#7fbf7a", "#6fae90", "#a9d46e", "#5aa9a0", "#c8d6a0"]
+    },
+    {
+      "slot": "pot",
+      "label": "Vaso",
+      "default": "#e59a72",
+      "presets": ["#e59a72", "#f6d9c2", "#f2b84b", "#9fb7d9", "#b9aa9d", "#f2a0a8"]
+    },
+    {
+      "slot": "accent",
+      "label": "Fiocco",
+      "default": "#e8826f",
+      "presets": ["#e8826f", "#6fae90", "#7f9be0", "#b48ad6", "#f08fae", "#fff6ea"]
+    }
+  ],
+  "variants": [
+    {
+      "group": "petals",
+      "label": "Petali",
+      "default": "round",
+      "options": [
+        { "id": "round", "label": "Tondi" },
+        { "id": "pointed", "label": "A punta" },
+        { "id": "double", "label": "Doppi" }
+      ]
+    },
+    {
+      "group": "leaves",
+      "label": "Foglie",
+      "default": "broad",
+      "options": [
+        { "id": "broad", "label": "Larghe" },
+        { "id": "pointed", "label": "A punta" },
+        { "id": "small", "label": "Piccole" }
+      ]
+    },
+    {
+      "group": "accessory",
+      "label": "Accessorio",
+      "default": "none",
+      "options": [
+        { "id": "none", "label": "Nessuno" },
+        { "id": "bow", "label": "Fiocco" },
+        { "id": "bee", "label": "Ape amica" }
+      ]
+    }
+  ]
+}

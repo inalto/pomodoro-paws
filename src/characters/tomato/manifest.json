@@ -1,0 +1,47 @@
+{
+  "pkc": 1,
+  "id": "tomato",
+  "name": "Pomodoro",
+  "kind": "plant",
+  "author": "Alain Martini",
+  "license": "MIT",
+  "colors": [
+    { "slot": "skin", "label": "Buccia", "default": "#e9573f", "presets": ["#e9573f", "#f0914e", "#f5c84c", "#8fbf5a", "#c9413a", "#f08a8a"] },
+    { "slot": "leaves", "label": "Foglie e picciolo", "default": "#6fae60", "presets": ["#6fae60", "#4f8a5a", "#a5c85a", "#6fae90", "#b98a4a"] },
+    { "slot": "cheeks", "label": "Guance", "default": "#ffab9c", "presets": ["#ffab9c", "#ffd0b8", "#f58f8a", "#ffe08a", "#d94a5a"] },
+    { "slot": "accent", "label": "Accessorio", "default": "#f5c84c", "presets": ["#f5c84c", "#fff3e0", "#7fa8d9", "#6fae90", "#b58ad6", "#f7b4b0"] }
+  ],
+  "variants": [
+    {
+      "group": "calyx",
+      "label": "Foglie",
+      "default": "star",
+      "options": [
+        { "id": "star", "label": "A stella" },
+        { "id": "curly", "label": "Arricciate" },
+        { "id": "leaf", "label": "Foglia singola" }
+      ]
+    },
+    {
+      "group": "stem",
+      "label": "Picciolo",
+      "default": "short",
+      "options": [
+        { "id": "short", "label": "Corto" },
+        { "id": "curved", "label": "Curvo" },
+        { "id": "tendril", "label": "Viticcio" }
+      ]
+    },
+    {
+      "group": "accessory",
+      "label": "Accessorio",
+      "default": "none",
+      "options": [
+        { "id": "none", "label": "Nessuno" },
+        { "id": "bow", "label": "Fiocco" },
+        { "id": "headband", "label": "Fascia" },
+        { "id": "flower", "label": "Fiore" }
+      ]
+    }
+  ]
+}

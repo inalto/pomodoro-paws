@@ -1,0 +1,49 @@
+{
+  "pkc": 1,
+  "id": "penguin",
+  "name": "Pinguino",
+  "kind": "animal",
+  "author": "Alain Martini",
+  "license": "MIT",
+  "colors": [
+    { "slot": "feathers", "label": "Piume", "default": "#55627a", "presets": ["#55627a", "#3f3b42", "#8a8078", "#4f8a8a", "#7a5c8a", "#b0766a"] },
+    { "slot": "belly", "label": "Viso e pancia", "default": "#fff8ec", "presets": ["#fff8ec", "#ffffff", "#f7e3c4", "#e3edf2", "#f7dcd4"] },
+    { "slot": "beak", "label": "Becco e zampe", "default": "#f5a040", "presets": ["#f5a040", "#f2c14b", "#e8826f", "#e06861", "#8c8279"] },
+    { "slot": "tuft", "label": "Ciuffo", "default": "#f5c84c", "presets": ["#f5c84c", "#f0914e", "#fff8ec", "#e8826f", "#6fae90"] },
+    { "slot": "accent", "label": "Accessorio", "default": "#e8826f", "presets": ["#e8826f", "#6fae90", "#f2b84b", "#7fa8d9", "#b58ad6", "#f7b4b0"] }
+  ],
+  "variants": [
+    {
+      "group": "tuft",
+      "label": "Ciuffo",
+      "default": "curl",
+      "options": [
+        { "id": "none", "label": "Nessuno" },
+        { "id": "curl", "label": "Ricciolo" },
+        { "id": "spikes", "label": "Tre piume" },
+        { "id": "crest", "label": "Cresta" }
+      ]
+    },
+    {
+      "group": "belly",
+      "label": "Pancia",
+      "default": "heart",
+      "options": [
+        { "id": "heart", "label": "A cuore" },
+        { "id": "oval", "label": "Ovale" },
+        { "id": "bib", "label": "A due macchie" }
+      ]
+    },
+    {
+      "group": "accessory",
+      "label": "Accessorio",
+      "default": "bow-tie",
+      "options": [
+        { "id": "none", "label": "Nessuno" },
+        { "id": "bow-tie", "label": "Farfallino" },
+        { "id": "scarf", "label": "Sciarpa" },
+        { "id": "beanie", "label": "Berretto" }
+      ]
+    }
+  ]
+}

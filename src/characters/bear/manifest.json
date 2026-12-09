@@ -1,0 +1,58 @@
+{
+  "pkc": 1,
+  "id": "bear",
+  "name": "Orso",
+  "kind": "animal",
+  "author": "Alain Martini",
+  "license": "MIT",
+  "colors": [
+    { "slot": "fur", "label": "Pelliccia", "default": "#c98f5a", "presets": ["#c98f5a", "#e9c48a", "#8a5a3c", "#fbf6ee", "#b9b4ae", "#4d4744"] },
+    { "slot": "belly", "label": "Muso e pancia", "default": "#f9e6c8", "presets": ["#f9e6c8", "#ffffff", "#f7d9c1", "#e9c48a", "#d9d4cc"] },
+    { "slot": "patches", "label": "Macchie", "default": "#4d423d", "presets": ["#4d423d", "#8a5a3c", "#b8743f", "#8c8279", "#55627a"] },
+    { "slot": "nose", "label": "Naso", "default": "#4a372d", "presets": ["#4a372d", "#2b201b", "#e06861", "#b8743f", "#8c8279"] },
+    { "slot": "accent", "label": "Accessorio", "default": "#6fae90", "presets": ["#6fae90", "#e8826f", "#f2b84b", "#7fa8d9", "#b58ad6", "#f7b4b0"] }
+  ],
+  "variants": [
+    {
+      "group": "ears",
+      "label": "Orecchie",
+      "default": "round",
+      "options": [
+        { "id": "round", "label": "Tonde" },
+        { "id": "small", "label": "Piccole" },
+        { "id": "wide", "label": "Larghe" }
+      ]
+    },
+    {
+      "group": "pattern",
+      "label": "Manto",
+      "default": "honey",
+      "options": [
+        { "id": "honey", "label": "Orso del miele" },
+        { "id": "panda", "label": "Macchie da panda" },
+        { "id": "plain", "label": "Tinta unita" }
+      ]
+    },
+    {
+      "group": "muzzle",
+      "label": "Muso",
+      "default": "round",
+      "options": [
+        { "id": "round", "label": "Rotondo" },
+        { "id": "wide", "label": "Largo" },
+        { "id": "small", "label": "Piccolo" }
+      ]
+    },
+    {
+      "group": "accessory",
+      "label": "Accessorio",
+      "default": "scarf",
+      "options": [
+        { "id": "none", "label": "Nessuno" },
+        { "id": "scarf", "label": "Sciarpa" },
+        { "id": "bow", "label": "Farfallino" },
+        { "id": "ribbon", "label": "Fiocco in testa" }
+      ]
+    }
+  ]
+}

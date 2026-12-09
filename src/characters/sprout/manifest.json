@@ -1,0 +1,66 @@
+{
+  "pkc": 1,
+  "id": "sprout",
+  "name": "Germoglio",
+  "kind": "plant",
+  "author": "Alain Martini",
+  "license": "MIT",
+  "colors": [
+    {
+      "slot": "body",
+      "label": "Semino",
+      "default": "#d5eab4",
+      "presets": ["#d5eab4", "#fbefd5", "#f6d9c2", "#cfe8e4", "#ffe7ec", "#e9e4dc"]
+    },
+    {
+      "slot": "leaf",
+      "label": "Foglie",
+      "default": "#7fbf7a",
+      "presets": ["#7fbf7a", "#6fae90", "#a9d46e", "#5aa9a0", "#f2a8b8", "#e9b44c"]
+    },
+    {
+      "slot": "pot",
+      "label": "Vaso o terra",
+      "default": "#e59a72",
+      "presets": ["#e59a72", "#b08363", "#f6d9c2", "#f2b84b", "#9fb7d9", "#b9aa9d"]
+    },
+    {
+      "slot": "accent",
+      "label": "Amico",
+      "default": "#e8695a",
+      "presets": ["#e8695a", "#f2b84b", "#7f9be0", "#b48ad6", "#f08fae", "#6fae90"]
+    }
+  ],
+  "variants": [
+    {
+      "group": "leaves",
+      "label": "Foglie",
+      "default": "round",
+      "options": [
+        { "id": "round", "label": "Tonde" },
+        { "id": "heart", "label": "A cuore" },
+        { "id": "pointed", "label": "A punta" }
+      ]
+    },
+    {
+      "group": "base",
+      "label": "Base",
+      "default": "pot",
+      "options": [
+        { "id": "pot", "label": "Vaso" },
+        { "id": "mound", "label": "Zolla di terra" },
+        { "id": "cup", "label": "Tazza" }
+      ]
+    },
+    {
+      "group": "accessory",
+      "label": "Amico",
+      "default": "none",
+      "options": [
+        { "id": "none", "label": "Nessuno" },
+        { "id": "ladybug", "label": "Coccinella" },
+        { "id": "butterfly", "label": "Farfalla" }
+      ]
+    }
+  ]
+}

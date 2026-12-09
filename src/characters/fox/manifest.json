@@ -1,0 +1,83 @@
+{
+  "pkc": 1,
+  "id": "fox",
+  "name": "Volpe",
+  "kind": "animal",
+  "author": "Alain Martini",
+  "license": "MIT",
+  "colors": [
+    {
+      "slot": "fur",
+      "label": "Pelliccia",
+      "default": "#ef8f4f",
+      "presets": ["#ef8f4f", "#d9603a", "#f2b56b", "#a9a6a8", "#f6f1ea", "#4d4744", "#f2a7b0"]
+    },
+    {
+      "slot": "belly",
+      "label": "Maschera e pancia",
+      "default": "#fff6ea",
+      "presets": ["#fff6ea", "#ffffff", "#f6dfc6", "#e9e4dc", "#ffe7ec"]
+    },
+    {
+      "slot": "tips",
+      "label": "Punte e zampe",
+      "default": "#6b4a3c",
+      "presets": ["#6b4a3c", "#3f3a3c", "#8a6248", "#b9b4ae", "#a8452c", "#6a5a8c"]
+    },
+    {
+      "slot": "eyes",
+      "label": "Occhi",
+      "default": "#4a372d",
+      "presets": ["#4a372d", "#5f9a63", "#4f8fc4", "#d9a032", "#7d68b8"]
+    },
+    {
+      "slot": "accent",
+      "label": "Accessorio",
+      "default": "#5f9fb0",
+      "presets": ["#5f9fb0", "#6fae90", "#e8826f", "#f2b84b", "#b48ad6", "#f08fae"]
+    }
+  ],
+  "variants": [
+    {
+      "group": "ears",
+      "label": "Orecchie",
+      "default": "classic",
+      "options": [
+        { "id": "classic", "label": "Grandi" },
+        { "id": "fennec", "label": "Enormi" },
+        { "id": "small", "label": "Piccole" }
+      ]
+    },
+    {
+      "group": "tail",
+      "label": "Coda",
+      "default": "bushy",
+      "options": [
+        { "id": "bushy", "label": "Folta" },
+        { "id": "wrapped", "label": "Avvolta" },
+        { "id": "small", "label": "Corta" }
+      ]
+    },
+    {
+      "group": "mask",
+      "label": "Maschera",
+      "default": "classic",
+      "options": [
+        { "id": "classic", "label": "Classica" },
+        { "id": "blaze", "label": "Con striscia" },
+        { "id": "muzzle", "label": "Solo muso" }
+      ]
+    },
+    {
+      "group": "accessory",
+      "label": "Accessorio",
+      "default": "scarf",
+      "options": [
+        { "id": "none", "label": "Nessuno" },
+        { "id": "scarf", "label": "Sciarpa" },
+        { "id": "bow", "label": "Fiocco" },
+        { "id": "leaf", "label": "Foglia" }
+      ]
+    }
+  ]
+}

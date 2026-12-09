@@ -1,8 +1,11 @@
-<!-- CONTRACT (props). TODO(Task 5): render the character SVG inline and drive it with CharacterEngine. -->
+<!-- Renders a PKC character inline and drives it with CharacterEngine (docs/character-format.md). -->
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { CharacterConfig, CharacterState } from '@/types';
+import { CharacterEngine } from '@/characters/engine';
+import { getCharacter } from '@/characters/registry';
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   /** Which character and how it is customized. */
   config: CharacterConfig;
   /** What the character is doing. */
@@ -14,8 +17,80 @@ withDefaults(defineProps<{
   /** Accessible name; decorative (aria-hidden) when omitted. */
   label?: string;
 }>(), { state: 'idle', size: 200, interactive: true, label: undefined });
+
+const host = ref<HTMLElement | null>(null);
+let engine: CharacterEngine | null = null;
+let observer: MutationObserver | null = null;
+/** Id of the character on screen (the registry's fallback when the stored id is unknown). */
+const mountedId = ref('');
+
+/** `<html data-motion>` is resolved by the app shell; fall back to the OS setting when it is absent. */
+function prefersReducedMotion(): boolean {
+  const doc = host.value?.ownerDocument ?? document;
+  const motion = doc.documentElement.getAttribute('data-motion') ?? document.documentElement.getAttribute('data-motion');
+  if (motion === 'reduced') return true;
+  if (motion === 'full') return false;
+  const view = doc.defaultView ?? window;
+  return typeof view.matchMedia === 'function' && view.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function mount(): void {
+  const el = host.value;
+  if (!el) return;
+  engine?.destroy();
+  const asset = getCharacter(props.config.id);
+  mountedId.value = asset.manifest.id;
+  engine = new CharacterEngine(el, asset, { interactive: props.interactive, reducedMotion: prefersReducedMotion() });
+  engine.setConfig(props.config);
+  engine.setState(props.state);
+}
+
+onMounted(() => {
+  mount();
+  observer = new MutationObserver(() => engine?.setOptions({ reducedMotion: prefersReducedMotion() }));
+  const targets = new Set([document.documentElement, host.value?.ownerDocument.documentElement ?? document.documentElement]);
+  for (const target of targets) observer.observe(target, { attributes: true, attributeFilter: ['data-motion'] });
+});
+
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  observer = null;
+  engine?.destroy();
+  engine = null;
+});
+
+watch(
+  () => props.config,
+  (config) => {
+    if (getCharacter(config.id).manifest.id !== mountedId.value) mount();
+    else engine?.setConfig(config);
+  },
+  { deep: true },
+);
+watch(() => props.state, (state) => engine?.setState(state));
+watch(() => props.interactive, (interactive) => engine?.setOptions({ interactive }));
 </script>
 
 <template>
-  <div />
+  <div
+    ref="host"
+    class="character-view"
+    :data-character="mountedId"
+    :style="{ width: `${size}px` }"
+    :role="label ? 'img' : undefined"
+    :aria-label="label || undefined"
+    :aria-hidden="label ? undefined : 'true'"
+  />
 </template>
+
+<style scoped>
+.character-view {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+  line-height: 0;
+  -webkit-user-select: none;
+  user-select: none;
+}
+</style>

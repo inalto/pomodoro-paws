@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" data-pk="1" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <!--
+    PKC v1 starter character: copy this folder, rename it, draw on top of it.
+    Full reference: docs/character-format.md. Folders starting with "_" are not listed in the app.
+  -->
+
+  <!-- Fixed colors (no data-pk-fill) never change: use them for shadows, whites, blush. -->
+  <ellipse cx="100" cy="184" rx="50" ry="7" fill="#4a3a33" opacity="0.12"/>
+
+  <!-- data-pk-anim="breathe": the engine loops a soft breathing motion, slower on a break. -->
+  <g data-pk-anim="breathe">
+    <!-- data-pk-fill / data-pk-stroke name a color slot of manifest.json. "body-dark" is derived
+         by the engine from "body". The plain fill/stroke is what shows when the file is opened alone. -->
+    <path d="M100 44 C146 44 168 82 168 122 C168 162 144 182 100 182 C56 182 32 162 32 122 C32 82 54 44 100 44 Z" stroke-width="4" fill="#9fd3c7" stroke="#61ab9a" data-pk-fill="body" data-pk-stroke="body-dark"/>
+
+    <ellipse cx="54" cy="132" rx="9" ry="6" fill="#f58f8a" opacity="0.5"/>
+    <ellipse cx="146" cy="132" rx="9" ry="6" fill="#f58f8a" opacity="0.5"/>
+
+    <!-- Open eyes: hidden on a break, when the closed ones below take over. -->
+    <g data-pk-state="idle focus done">
+      <!-- An eye: the pupil follows the pointer, at most 4 units sideways and 5 up or down. -->
+      <g data-pk-eye="1" data-pk-eye-range="4 5">
+        <!-- data-pk-blink: squashed for an instant every few seconds. -->
+        <g data-pk-blink="1">
+          <ellipse cx="74" cy="110" rx="14" ry="16" fill="#fffdf8" stroke-width="3" stroke="#203c35" data-pk-stroke="body-ink"/>
+          <g data-pk-pupil="1">
+            <circle cx="74" cy="110" r="9" fill="#33261f"/>
+            <circle cx="70.5" cy="106" r="3.2" fill="#ffffff"/>
+          </g>
+        </g>
+      </g>
+      <g data-pk-eye="1" data-pk-eye-range="4 5">
+        <g data-pk-blink="1">
+          <ellipse cx="126" cy="110" rx="14" ry="16" fill="#fffdf8" stroke-width="3" stroke="#203c35" data-pk-stroke="body-ink"/>
+          <g data-pk-pupil="1">
+            <circle cx="126" cy="110" r="9" fill="#33261f"/>
+            <circle cx="122.5" cy="106" r="3.2" fill="#ffffff"/>
+          </g>
+        </g>
+      </g>
+    </g>
+
+    <!-- data-pk-state: shown only in the listed states. Not shown when idle, so display="none". -->
+    <path data-pk-state="break" display="none" d="M62 114 Q74 100 86 114 M114 114 Q126 100 138 114" stroke-width="4.5" stroke="#203c35" data-pk-stroke="body-ink"/>
+
+    <path d="M90 136 Q100 146 110 136" stroke-width="3.5" stroke="#203c35" data-pk-stroke="body-ink"/>
+  </g>
+</svg>

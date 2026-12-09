@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" data-pk="1" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>Germoglio</title>
+
+  <!-- Ground shadow -->
+  <ellipse cx="100" cy="189" rx="58" ry="7" fill="#4a3a33" opacity="0.12"/>
+
+  <!-- Sleepy "z" on a break -->
+  <g data-pk-state="break" display="none">
+    <g data-pk-anim="float">
+      <path d="M30 70 H44 L30 86 H44" stroke="#a3968b" stroke-width="4.5"/>
+    </g>
+    <g data-pk-anim="float" data-pk-phase="0.5">
+      <path d="M14 46 H24 L14 58 H24" stroke="#a3968b" stroke-width="4"/>
+    </g>
+  </g>
+
+  <g data-pk-anim="breathe">
+    <!-- Stem and leaves -->
+    <g data-pk-anim="sway" data-pk-origin="100 72">
+      <path d="M100 74 Q97 58 100 44" stroke-width="7" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+      <g data-pk-variant-group="leaves" data-pk-variant="round">
+        <g data-pk-anim="wag" data-pk-origin="100 46" data-pk-speed="0.7">
+          <path d="M100 46 C94 24 68 12 54 24 C48 44 78 56 100 46 Z" stroke-width="4" fill="#7fbf7a" data-pk-fill="leaf" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+          <path d="M92 41 Q78 34 68 30" stroke-width="3" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+        </g>
+        <g data-pk-anim="wag" data-pk-origin="100 46" data-pk-speed="0.7" data-pk-phase="0.5">
+          <path d="M100 46 C106 24 132 12 146 24 C152 44 122 56 100 46 Z" stroke-width="4" fill="#7fbf7a" data-pk-fill="leaf" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+          <path d="M108 41 Q122 34 132 30" stroke-width="3" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+        </g>
+      </g>
+      <g data-pk-variant-group="leaves" data-pk-variant="heart" display="none">
+        <g data-pk-anim="wag" data-pk-origin="100 46" data-pk-speed="0.7">
+          <g transform="translate(100 46) rotate(-58)">
+            <path d="M0 0 C-24 -14 -21 -38 -9 -38 C-3 -38 0 -33 0 -29 C0 -33 3 -38 9 -38 C21 -38 24 -14 0 0 Z" stroke-width="4" fill="#7fbf7a" data-pk-fill="leaf" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+            <path d="M0 -6 V-22" stroke-width="3" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+          </g>
+        </g>
+        <g data-pk-anim="wag" data-pk-origin="100 46" data-pk-speed="0.7" data-pk-phase="0.5">
+          <g transform="translate(100 46) rotate(58)">
+            <path d="M0 0 C-24 -14 -21 -38 -9 -38 C-3 -38 0 -33 0 -29 C0 -33 3 -38 9 -38 C21 -38 24 -14 0 0 Z" stroke-width="4" fill="#7fbf7a" data-pk-fill="leaf" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+            <path d="M0 -6 V-22" stroke-width="3" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+          </g>
+        </g>
+      </g>
+      <g data-pk-variant-group="leaves" data-pk-variant="pointed" display="none">
+        <g data-pk-anim="wag" data-pk-origin="100 46" data-pk-speed="0.7">
+          <path d="M100 46 C92 30 74 18 48 14 C52 38 78 52 100 46 Z" stroke-width="4" fill="#7fbf7a" data-pk-fill="leaf" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+          <path d="M92 41 Q78 30 64 24" stroke-width="3" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+        </g>
+        <g data-pk-anim="wag" data-pk-origin="100 46" data-pk-speed="0.7" data-pk-phase="0.5">
+          <path d="M100 46 C108 30 126 18 152 14 C148 38 122 52 100 46 Z" stroke-width="4" fill="#7fbf7a" data-pk-fill="leaf" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+          <path d="M108 41 Q122 30 136 24" stroke-width="3" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+        </g>
+      </g>
+      <!-- A little flower opens when a session is done -->
+      <g data-pk-state="done" display="none">
+        <circle cx="100" cy="30.5" r="6.5" fill="#f7a8b8" stroke="#e0736a" stroke-width="3"/>
+        <circle cx="107.1" cy="35.7" r="6.5" fill="#f7a8b8" stroke="#e0736a" stroke-width="3"/>
+        <circle cx="104.4" cy="44.1" r="6.5" fill="#f7a8b8" stroke="#e0736a" stroke-width="3"/>
+        <circle cx="95.6" cy="44.1" r="6.5" fill="#f7a8b8" stroke="#e0736a" stroke-width="3"/>
+        <circle cx="92.9" cy="35.7" r="6.5" fill="#f7a8b8" stroke="#e0736a" stroke-width="3"/>
+        <circle cx="100" cy="38" r="5" fill="#f5c84c" stroke="#b98a2c" stroke-width="3"/>
+      </g>
+    </g>
+
+    <!-- Seed body -->
+    <ellipse cx="100" cy="114" rx="50" ry="46" stroke-width="4" fill="#d5eab4" data-pk-fill="body" stroke="#a6ca6e" data-pk-stroke="body-dark"/>
+    <g transform="rotate(-32 70 86)">
+      <ellipse cx="70" cy="86" rx="10" ry="5" fill="#eaf3db" data-pk-fill="body-light"/>
+    </g>
+
+    <!-- Face -->
+    <ellipse cx="62" cy="125" rx="8" ry="5.5" fill="#f58f8a" opacity="0.5"/>
+    <ellipse cx="138" cy="125" rx="8" ry="5.5" fill="#f58f8a" opacity="0.5"/>
+    <g data-pk-state="idle focus done">
+      <g data-pk-eye="1" data-pk-eye-range="3 4.5">
+        <g data-pk-blink="1">
+          <ellipse cx="80" cy="108" rx="13" ry="14.5" fill="#fffdf8" stroke-width="3" stroke="#313c20" data-pk-stroke="body-ink"/>
+          <g data-pk-pupil="1">
+            <circle cx="80" cy="108" r="10" fill="#4a372d"/>
+            <circle cx="80" cy="108" r="6" fill="#2b201b"/>
+            <circle cx="76.5" cy="104" r="3.6" fill="#ffffff"/>
+            <circle cx="84" cy="112" r="1.8" fill="#ffffff"/>
+          </g>
+        </g>
+      </g>
+      <g data-pk-eye="1" data-pk-eye-range="3 4.5">
+        <g data-pk-blink="1">
+          <ellipse cx="120" cy="108" rx="13" ry="14.5" fill="#fffdf8" stroke-width="3" stroke="#313c20" data-pk-stroke="body-ink"/>
+          <g data-pk-pupil="1">
+            <circle cx="120" cy="108" r="10" fill="#4a372d"/>
+            <circle cx="120" cy="108" r="6" fill="#2b201b"/>
+            <circle cx="116.5" cy="104" r="3.6" fill="#ffffff"/>
+            <circle cx="124" cy="112" r="1.8" fill="#ffffff"/>
+          </g>
+        </g>
+      </g>
+    </g>
+    <!-- Closed, happy eyes on a break -->
+    <path data-pk-state="break" display="none" d="M68 111 Q80 98 92 111 M108 111 Q120 98 132 111" stroke-width="4.5" stroke="#313c20" data-pk-stroke="body-ink"/>
+    <!-- Concentrated brows when focused -->
+    <path data-pk-state="focus" display="none" d="M70 85 L85 88 M130 85 L115 88" stroke-width="3.5" stroke="#313c20" data-pk-stroke="body-ink"/>
+    <path data-pk-state="idle focus break" d="M94 122 Q100 128 106 122" stroke-width="3.2" stroke="#313c20" data-pk-stroke="body-ink"/>
+    <path data-pk-state="done" display="none" d="M93 121 Q100 123 107 121 Q107 132 100 132 Q93 132 93 121 Z" fill="#e0736a" stroke-width="3" stroke="#313c20" data-pk-stroke="body-ink"/>
+
+    <!-- Ladybug friend -->
+    <g data-pk-variant-group="accessory" data-pk-variant="ladybug" display="none">
+      <g data-pk-anim="wiggle">
+        <g transform="translate(136 74) rotate(38)">
+          <circle cx="10" cy="0" r="5.5" fill="#3c2c20"/>
+          <ellipse cx="0" cy="0" rx="11" ry="9.5" stroke="#3c2c20" stroke-width="3" fill="#e8695a" data-pk-fill="accent"/>
+          <path d="M0 -9 V9" stroke="#3c2c20" stroke-width="3"/>
+          <circle cx="-5" cy="-4" r="2.2" fill="#3c2c20"/>
+          <circle cx="-5" cy="4" r="2.2" fill="#3c2c20"/>
+          <circle cx="5" cy="-4" r="1.8" fill="#3c2c20"/>
+          <circle cx="5" cy="4" r="1.8" fill="#3c2c20"/>
+        </g>
+      </g>
+    </g>
+  </g>
+
+  <!-- Butterfly friend -->
+  <g data-pk-variant-group="accessory" data-pk-variant="none"/>
+  <g data-pk-variant-group="accessory" data-pk-variant="butterfly" display="none">
+    <g data-pk-anim="bob" data-pk-speed="1.6">
+      <g transform="translate(168 62) rotate(14)">
+        <path d="M0 0 C-5 -17 -21 -15 -17 -2 C-20 9 -6 13 0 3 Z" stroke-width="3" fill="#e8695a" data-pk-fill="accent" stroke="#b2382a" data-pk-stroke="accent-dark"/>
+        <path d="M0 0 C5 -17 21 -15 17 -2 C20 9 6 13 0 3 Z" stroke-width="3" fill="#e8695a" data-pk-fill="accent" stroke="#b2382a" data-pk-stroke="accent-dark"/>
+        <path d="M0 -6 V7" stroke="#4a372d" stroke-width="4.5"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- Base -->
+  <g data-pk-variant-group="base" data-pk-variant="pot">
+    <path d="M58 160 H142 L137 184 Q136 188 131 188 H69 Q64 188 63 184 Z" stroke-width="4" fill="#e59a72" data-pk-fill="pot" stroke="#bd6434" data-pk-stroke="pot-dark"/>
+    <rect x="50" y="148" width="100" height="14" rx="6" stroke-width="4" fill="#e59a72" data-pk-fill="pot" stroke="#bd6434" data-pk-stroke="pot-dark"/>
+  </g>
+  <g data-pk-variant-group="base" data-pk-variant="mound" display="none">
+    <path d="M32 188 Q36 160 68 153 Q100 146 132 153 Q164 160 168 188 Z" stroke-width="4" fill="#e59a72" data-pk-fill="pot" stroke="#bd6434" data-pk-stroke="pot-dark"/>
+    <path d="M56 174 h8 M134 170 h8 M96 180 h8" stroke-width="4" stroke="#efcdbb" data-pk-stroke="pot-light"/>
+    <path d="M46 166 Q44 156 38 152 M46 166 Q50 157 56 155 M154 166 Q156 156 162 152 M154 166 Q150 157 144 155" stroke-width="4.5" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+  </g>
+  <g data-pk-variant-group="base" data-pk-variant="cup" display="none">
+    <path d="M148 162 Q170 160 170 171 Q170 182 144 181" stroke-width="5" stroke="#bd6434" data-pk-stroke="pot-dark"/>
+    <path d="M52 150 H148 V160 Q148 188 100 188 Q52 188 52 160 Z" stroke-width="4" fill="#e59a72" data-pk-fill="pot" stroke="#bd6434" data-pk-stroke="pot-dark"/>
+    <path d="M66 164 H134" stroke-width="4" stroke="#efcdbb" data-pk-stroke="pot-light"/>
+  </g>
+
+  <!-- Paper and pencil when focused -->
+  <g data-pk-state="focus" display="none">
+    <path d="M62 168 H124 L132 190 H54 Z" fill="#fffaf0" stroke="#8c8279" stroke-width="4"/>
+    <path d="M70 176 H112 M68 183 H98" stroke="#cfc4b8" stroke-width="3"/>
+    <g data-pk-anim="wiggle">
+      <path d="M152 146 L124 182" stroke="#b98a2c" stroke-width="11"/>
+      <path d="M152 146 L124 182" stroke="#f5c84c" stroke-width="5"/>
+      <path d="M124 182 L121 186" stroke="#4a372d" stroke-width="5"/>
+    </g>
+  </g>
+
+  <!-- Sparkles when done -->
+  <g data-pk-state="done" display="none">
+    <g data-pk-anim="float">
+      <path d="M22 51 Q24.4 59.6 33 62 Q24.4 64.4 22 73 Q19.6 64.4 11 62 Q19.6 59.6 22 51 Z" fill="#f4b93a"/>
+    </g>
+    <g data-pk-anim="float" data-pk-phase="0.4">
+      <path d="M181 102 Q183.2 109.8 191 112 Q183.2 114.2 181 122 Q178.8 114.2 171 112 Q178.8 109.8 181 102 Z" fill="#f4b93a"/>
+    </g>
+    <g data-pk-anim="float" data-pk-phase="0.7">
+      <path d="M24 115 Q25.5 120.5 31 122 Q25.5 123.5 24 129 Q22.5 123.5 17 122 Q22.5 120.5 24 115 Z" fill="#f4b93a"/>
+    </g>
+  </g>
+</svg>

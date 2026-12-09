@@ -1,0 +1,83 @@
+{
+  "pkc": 1,
+  "id": "dog",
+  "name": "Cane",
+  "kind": "animal",
+  "author": "Alain Martini",
+  "license": "MIT",
+  "colors": [
+    {
+      "slot": "fur",
+      "label": "Pelliccia",
+      "default": "#ecc893",
+      "presets": ["#ecc893", "#fbf6ee", "#c99562", "#8a6248", "#4d4744", "#b9b4ae"]
+    },
+    {
+      "slot": "markings",
+      "label": "Orecchie e macchie",
+      "default": "#a8714a",
+      "presets": ["#a8714a", "#4d4744", "#d9a05c", "#fbf6ee", "#8f8a86", "#6e4f3a"]
+    },
+    {
+      "slot": "belly",
+      "label": "Pancia e muso",
+      "default": "#fff5e4",
+      "presets": ["#fff5e4", "#ffffff", "#f6dfc6", "#e9e4dc", "#ffe7ec"]
+    },
+    {
+      "slot": "eyes",
+      "label": "Occhi",
+      "default": "#4a372d",
+      "presets": ["#4a372d", "#5f9a63", "#4f8fc4", "#d9a032", "#7d68b8"]
+    },
+    {
+      "slot": "accent",
+      "label": "Accessorio",
+      "default": "#e8826f",
+      "presets": ["#e8826f", "#6fae90", "#f2b84b", "#7f9be0", "#b48ad6", "#f08fae"]
+    }
+  ],
+  "variants": [
+    {
+      "group": "ears",
+      "label": "Orecchie",
+      "default": "floppy",
+      "options": [
+        { "id": "floppy", "label": "Pendenti" },
+        { "id": "pointy", "label": "A punta" },
+        { "id": "short", "label": "Corte" }
+      ]
+    },
+    {
+      "group": "tail",
+      "label": "Coda",
+      "default": "up",
+      "options": [
+        { "id": "up", "label": "All'insù" },
+        { "id": "fluffy", "label": "Folta" },
+        { "id": "stub", "label": "Corta" }
+      ]
+    },
+    {
+      "group": "pattern",
+      "label": "Mantello",
+      "default": "plain",
+      "options": [
+        { "id": "plain", "label": "Tinta unita" },
+        { "id": "patch", "label": "Macchia sull'occhio" },
+        { "id": "spots", "label": "A pois" }
+      ]
+    },
+    {
+      "group": "accessory",
+      "label": "Accessorio",
+      "default": "collar",
+      "options": [
+        { "id": "none", "label": "Nessuno" },
+        { "id": "collar", "label": "Collare con medaglietta" },
+        { "id": "bandana", "label": "Bandana" },
+        { "id": "bow", "label": "Fiocco" }
+      ]
+    }
+  ]
+}

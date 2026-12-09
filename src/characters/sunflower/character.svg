@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" data-pk="1" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>Girasole</title>
+
+  <!-- Ground shadow -->
+  <ellipse cx="100" cy="189" rx="46" ry="6" fill="#4a3a33" opacity="0.12"/>
+
+  <!-- A warm sun to bask in on a break -->
+  <g data-pk-state="break" display="none">
+    <g data-pk-anim="bob">
+      <path d="M37 24 L41 24 M32.9 33.9 L35.7 36.7 M23 38 L23 42 M13.1 33.9 L10.3 36.7 M9 24 L5 24 M13.1 14.1 L10.3 11.3 M23 10 L23 6 M32.9 14.1 L35.7 11.3" stroke="#f4b93a" stroke-width="4"/>
+      <circle cx="23" cy="24" r="9" fill="#f8cf5e" stroke="#e0a22e" stroke-width="3"/>
+    </g>
+  </g>
+
+  <!-- Flower: stem, leaves and head sway together -->
+  <g data-pk-anim="sway" data-pk-origin="100 172">
+    <path d="M100 136 V172" stroke-width="11" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+    <path d="M100 136 V172" stroke-width="4" stroke="#7fbf7a" data-pk-stroke="leaf"/>
+
+    <g data-pk-variant-group="leaves" data-pk-variant="broad">
+      <g data-pk-anim="wag" data-pk-origin="100 162" data-pk-speed="0.7">
+        <path d="M100 162 C88 144 66 138 50 146 C56 166 82 172 100 162 Z" stroke-width="4" fill="#7fbf7a" data-pk-fill="leaf" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+      </g>
+      <g data-pk-anim="wag" data-pk-origin="100 162" data-pk-speed="0.7" data-pk-phase="0.5">
+        <path d="M100 162 C112 144 134 138 150 146 C144 166 118 172 100 162 Z" stroke-width="4" fill="#7fbf7a" data-pk-fill="leaf" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+      </g>
+    </g>
+    <g data-pk-variant-group="leaves" data-pk-variant="pointed" display="none">
+      <g data-pk-anim="wag" data-pk-origin="100 162" data-pk-speed="0.7">
+        <path d="M100 162 C86 151 70 144 44 143 C54 161 80 170 100 162 Z" stroke-width="4" fill="#7fbf7a" data-pk-fill="leaf" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+      </g>
+      <g data-pk-anim="wag" data-pk-origin="100 162" data-pk-speed="0.7" data-pk-phase="0.5">
+        <path d="M100 162 C114 151 130 144 156 143 C146 161 120 170 100 162 Z" stroke-width="4" fill="#7fbf7a" data-pk-fill="leaf" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+      </g>
+    </g>
+    <g data-pk-variant-group="leaves" data-pk-variant="small" display="none">
+      <g data-pk-anim="wag" data-pk-origin="100 162" data-pk-speed="0.7">
+        <path d="M100 162 C95 147 76 143 67 152 C65 166 86 172 100 162 Z" stroke-width="4" fill="#7fbf7a" data-pk-fill="leaf" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+      </g>
+      <g data-pk-anim="wag" data-pk-origin="100 162" data-pk-speed="0.7" data-pk-phase="0.5">
+        <path d="M100 162 C105 147 124 143 133 152 C135 166 114 172 100 162 Z" stroke-width="4" fill="#7fbf7a" data-pk-fill="leaf" stroke="#50884b" data-pk-stroke="leaf-dark"/>
+      </g>
+    </g>
+
+    <!-- Petals -->
+    <g data-pk-variant-group="petals" data-pk-variant="round">
+      <ellipse cx="100" cy="31" rx="12.5" ry="16" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark"/>
+      <ellipse cx="100" cy="31" rx="12.5" ry="16" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(30 100 78)"/>
+      <ellipse cx="100" cy="31" rx="12.5" ry="16" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(60 100 78)"/>
+      <ellipse cx="100" cy="31" rx="12.5" ry="16" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(90 100 78)"/>
+      <ellipse cx="100" cy="31" rx="12.5" ry="16" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(120 100 78)"/>
+      <ellipse cx="100" cy="31" rx="12.5" ry="16" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(150 100 78)"/>
+      <ellipse cx="100" cy="31" rx="12.5" ry="16" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(180 100 78)"/>
+      <ellipse cx="100" cy="31" rx="12.5" ry="16" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(210 100 78)"/>
+      <ellipse cx="100" cy="31" rx="12.5" ry="16" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(240 100 78)"/>
+      <ellipse cx="100" cy="31" rx="12.5" ry="16" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(270 100 78)"/>
+      <ellipse cx="100" cy="31" rx="12.5" ry="16" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(300 100 78)"/>
+      <ellipse cx="100" cy="31" rx="12.5" ry="16" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(330 100 78)"/>
+    </g>
+    <g data-pk-variant-group="petals" data-pk-variant="pointed" display="none">
+      <path d="M100 12 Q114 30 110 50 H90 Q86 30 100 12 Z" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark"/>
+      <path d="M100 12 Q114 30 110 50 H90 Q86 30 100 12 Z" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(30 100 78)"/>
+      <path d="M100 12 Q114 30 110 50 H90 Q86 30 100 12 Z" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(60 100 78)"/>
+      <path d="M100 12 Q114 30 110 50 H90 Q86 30 100 12 Z" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(90 100 78)"/>
+      <path d="M100 12 Q114 30 110 50 H90 Q86 30 100 12 Z" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(120 100 78)"/>
+      <path d="M100 12 Q114 30 110 50 H90 Q86 30 100 12 Z" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(150 100 78)"/>
+      <path d="M100 12 Q114 30 110 50 H90 Q86 30 100 12 Z" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(180 100 78)"/>
+      <path d="M100 12 Q114 30 110 50 H90 Q86 30 100 12 Z" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(210 100 78)"/>
+      <path d="M100 12 Q114 30 110 50 H90 Q86 30 100 12 Z" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(240 100 78)"/>
+      <path d="M100 12 Q114 30 110 50 H90 Q86 30 100 12 Z" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(270 100 78)"/>
+      <path d="M100 12 Q114 30 110 50 H90 Q86 30 100 12 Z" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(300 100 78)"/>
+      <path d="M100 12 Q114 30 110 50 H90 Q86 30 100 12 Z" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(330 100 78)"/>
+    </g>
+    <g data-pk-variant-group="petals" data-pk-variant="double" display="none">
+      <ellipse cx="100" cy="30" rx="10.5" ry="18" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(15 100 78)"/>
+      <ellipse cx="100" cy="30" rx="10.5" ry="18" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(45 100 78)"/>
+      <ellipse cx="100" cy="30" rx="10.5" ry="18" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(75 100 78)"/>
+      <ellipse cx="100" cy="30" rx="10.5" ry="18" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(105 100 78)"/>
+      <ellipse cx="100" cy="30" rx="10.5" ry="18" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(135 100 78)"/>
+      <ellipse cx="100" cy="30" rx="10.5" ry="18" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(165 100 78)"/>
+      <ellipse cx="100" cy="30" rx="10.5" ry="18" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(195 100 78)"/>
+      <ellipse cx="100" cy="30" rx="10.5" ry="18" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(225 100 78)"/>
+      <ellipse cx="100" cy="30" rx="10.5" ry="18" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(255 100 78)"/>
+      <ellipse cx="100" cy="30" rx="10.5" ry="18" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(285 100 78)"/>
+      <ellipse cx="100" cy="30" rx="10.5" ry="18" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(315 100 78)"/>
+      <ellipse cx="100" cy="30" rx="10.5" ry="18" stroke-width="3.5" fill="#f8c44f" data-pk-fill="petal" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(345 100 78)"/>
+      <ellipse cx="100" cy="34" rx="12" ry="15" stroke-width="3.5" fill="#f7e0ab" data-pk-fill="petal-light" stroke="#c6911b" data-pk-stroke="petal-dark"/>
+      <ellipse cx="100" cy="34" rx="12" ry="15" stroke-width="3.5" fill="#f7e0ab" data-pk-fill="petal-light" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(30 100 78)"/>
+      <ellipse cx="100" cy="34" rx="12" ry="15" stroke-width="3.5" fill="#f7e0ab" data-pk-fill="petal-light" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(60 100 78)"/>
+      <ellipse cx="100" cy="34" rx="12" ry="15" stroke-width="3.5" fill="#f7e0ab" data-pk-fill="petal-light" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(90 100 78)"/>
+      <ellipse cx="100" cy="34" rx="12" ry="15" stroke-width="3.5" fill="#f7e0ab" data-pk-fill="petal-light" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(120 100 78)"/>
+      <ellipse cx="100" cy="34" rx="12" ry="15" stroke-width="3.5" fill="#f7e0ab" data-pk-fill="petal-light" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(150 100 78)"/>
+      <ellipse cx="100" cy="34" rx="12" ry="15" stroke-width="3.5" fill="#f7e0ab" data-pk-fill="petal-light" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(180 100 78)"/>
+      <ellipse cx="100" cy="34" rx="12" ry="15" stroke-width="3.5" fill="#f7e0ab" data-pk-fill="petal-light" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(210 100 78)"/>
+      <ellipse cx="100" cy="34" rx="12" ry="15" stroke-width="3.5" fill="#f7e0ab" data-pk-fill="petal-light" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(240 100 78)"/>
+      <ellipse cx="100" cy="34" rx="12" ry="15" stroke-width="3.5" fill="#f7e0ab" data-pk-fill="petal-light" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(270 100 78)"/>
+      <ellipse cx="100" cy="34" rx="12" ry="15" stroke-width="3.5" fill="#f7e0ab" data-pk-fill="petal-light" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(300 100 78)"/>
+      <ellipse cx="100" cy="34" rx="12" ry="15" stroke-width="3.5" fill="#f7e0ab" data-pk-fill="petal-light" stroke="#c6911b" data-pk-stroke="petal-dark" transform="rotate(330 100 78)"/>
+    </g>
+
+    <!-- Disc with the face -->
+    <circle cx="100" cy="78" r="46" stroke-width="4" fill="#d6a06a" data-pk-fill="disc" stroke="#a06d3a" data-pk-stroke="disc-dark"/>
+    <circle cx="89" cy="42" r="2.4" fill="#a06d3a" data-pk-fill="disc-dark"/>
+    <circle cx="100" cy="39.5" r="2.4" fill="#a06d3a" data-pk-fill="disc-dark"/>
+    <circle cx="111" cy="42" r="2.4" fill="#a06d3a" data-pk-fill="disc-dark"/>
+    <ellipse cx="66" cy="94" rx="7.5" ry="5" fill="#f58f8a" opacity="0.6"/>
+    <ellipse cx="134" cy="94" rx="7.5" ry="5" fill="#f58f8a" opacity="0.6"/>
+    <g data-pk-state="idle focus done">
+      <g data-pk-eye="1" data-pk-eye-range="3 4.5">
+        <g data-pk-blink="1">
+          <ellipse cx="81" cy="76" rx="13" ry="14.5" fill="#fffdf8" stroke-width="3" stroke="#3c2e20" data-pk-stroke="disc-ink"/>
+          <g data-pk-pupil="1">
+            <circle cx="81" cy="76" r="10" fill="#4a372d"/>
+            <circle cx="81" cy="76" r="6" fill="#2b201b"/>
+            <circle cx="77.5" cy="72" r="3.6" fill="#ffffff"/>
+            <circle cx="85" cy="80" r="1.8" fill="#ffffff"/>
+          </g>
+        </g>
+      </g>
+      <g data-pk-eye="1" data-pk-eye-range="3 4.5">
+        <g data-pk-blink="1">
+          <ellipse cx="119" cy="76" rx="13" ry="14.5" fill="#fffdf8" stroke-width="3" stroke="#3c2e20" data-pk-stroke="disc-ink"/>
+          <g data-pk-pupil="1">
+            <circle cx="119" cy="76" r="10" fill="#4a372d"/>
+            <circle cx="119" cy="76" r="6" fill="#2b201b"/>
+            <circle cx="115.5" cy="72" r="3.6" fill="#ffffff"/>
+            <circle cx="123" cy="80" r="1.8" fill="#ffffff"/>
+          </g>
+        </g>
+      </g>
+    </g>
+    <!-- Closed, happy eyes on a break -->
+    <path data-pk-state="break" display="none" d="M69 79 Q81 66 93 79 M107 79 Q119 66 131 79" stroke-width="4.5" stroke="#3c2e20" data-pk-stroke="disc-ink"/>
+    <!-- Concentrated brows when focused -->
+    <path data-pk-state="focus" display="none" d="M71 53 L86 56 M129 53 L114 56" stroke-width="3.5" stroke="#3c2e20" data-pk-stroke="disc-ink"/>
+    <path data-pk-state="idle focus break" d="M94 92 Q100 98 106 92" stroke-width="3.2" stroke="#3c2e20" data-pk-stroke="disc-ink"/>
+    <path data-pk-state="done" display="none" d="M93 91 Q100 93 107 91 Q107 102 100 102 Q93 102 93 91 Z" fill="#e0736a" stroke-width="3" stroke="#3c2e20" data-pk-stroke="disc-ink"/>
+
+    <!-- Bow on the head -->
+    <g data-pk-variant-group="accessory" data-pk-variant="bow" display="none">
+      <g transform="translate(135 44) rotate(34)">
+        <path d="M0 0 L-17 -9 Q-21 0 -17 9 Z M0 0 L17 -9 Q21 0 17 9 Z" stroke-width="3.5" fill="#e8826f" data-pk-fill="accent" stroke="#c04731" data-pk-stroke="accent-dark"/>
+        <circle cx="0" cy="0" r="5" stroke-width="3.5" fill="#e8826f" data-pk-fill="accent" stroke="#c04731" data-pk-stroke="accent-dark"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- Bee friend -->
+  <g data-pk-variant-group="accessory" data-pk-variant="none"/>
+  <g data-pk-variant-group="accessory" data-pk-variant="bee" display="none">
+    <g data-pk-anim="bob" data-pk-speed="1.8">
+      <ellipse cx="170" cy="17" rx="6.5" ry="9" fill="#eaf6fb" stroke="#9fc4d6" stroke-width="3"/>
+      <ellipse cx="181" cy="17" rx="6.5" ry="9" fill="#eaf6fb" stroke="#9fc4d6" stroke-width="3"/>
+      <ellipse cx="175" cy="31" rx="13.5" ry="10.5" fill="#f5c84c" stroke="#4a372d" stroke-width="3"/>
+      <path d="M174 21.5 V40.5 M181.5 23.5 V38.5" stroke="#4a372d" stroke-width="3.5"/>
+      <circle cx="167" cy="30" r="2.2" fill="#4a372d"/>
+    </g>
+  </g>
+
+  <!-- Pot -->
+  <path d="M70 177 H130 L126 186 Q125 189 121 189 H79 Q75 189 74 186 Z" stroke-width="4" fill="#e59a72" data-pk-fill="pot" stroke="#bd6434" data-pk-stroke="pot-dark"/>
+  <rect x="63" y="166" width="74" height="12" rx="5.5" stroke-width="4" fill="#e59a72" data-pk-fill="pot" stroke="#bd6434" data-pk-stroke="pot-dark"/>
+
+  <!-- Open book when focused -->
+  <g data-pk-state="focus" display="none">
+    <path d="M100 173 Q82 165 60 171 V190 Q82 185 100 192 Z" fill="#fffaf0" stroke="#8c8279" stroke-width="4"/>
+    <path d="M100 173 Q118 165 140 171 V190 Q118 185 100 192 Z" fill="#fffaf0" stroke="#8c8279" stroke-width="4"/>
+    <path d="M70 177 Q80 174 90 177 M70 184 Q80 181 90 184 M110 177 Q120 174 130 177 M110 184 Q120 181 130 184" stroke="#cfc4b8" stroke-width="3"/>
+  </g>
+
+  <!-- Sparkles when done -->
+  <g data-pk-state="done" display="none">
+    <g data-pk-anim="float">
+      <path d="M18 34 Q20.2 41.8 28 44 Q20.2 46.2 18 54 Q15.8 46.2 8 44 Q15.8 41.8 18 34 Z" fill="#f4b93a"/>
+    </g>
+    <g data-pk-anim="float" data-pk-phase="0.4">
+      <path d="M183 94 Q185.2 101.8 193 104 Q185.2 106.2 183 114 Q180.8 106.2 173 104 Q180.8 101.8 183 94 Z" fill="#f4b93a"/>
+    </g>
+    <g data-pk-anim="float" data-pk-phase="0.7">
+      <path d="M22 109 Q23.5 114.5 29 116 Q23.5 117.5 22 123 Q20.5 117.5 15 116 Q20.5 114.5 22 109 Z" fill="#f4b93a"/>
+    </g>
+  </g>
+</svg>

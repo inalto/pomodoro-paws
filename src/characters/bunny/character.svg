@@ -1,0 +1,225 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" data-pk="1" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>Coniglio</title>
+
+  <!-- Ground shadow -->
+  <ellipse cx="100" cy="189" rx="54" ry="7" fill="#4a3a33" opacity="0.12"/>
+
+  <!-- A carrot to nibble on a break -->
+  <g data-pk-state="break" display="none">
+    <ellipse cx="34" cy="190" rx="22" ry="4.5" fill="#4a3a33" opacity="0.12"/>
+    <g transform="translate(36 176) rotate(24)">
+      <path d="M-15 -1 L-27 -9 M-15 1 L-29 2 M-15 0 L-24 9" stroke="#7fb069" stroke-width="5.5"/>
+      <path d="M-15 -8 Q-19 0 -15 8 L17 2.5 Q20 0 17 -2.5 Z" fill="#f59a45" stroke="#cf7426" stroke-width="4"/>
+      <path d="M-6 -6 V-1 M4 3 V-1" stroke="#cf7426" stroke-width="3"/>
+    </g>
+  </g>
+
+  <g data-pk-anim="breathe">
+    <!-- Tail (behind the body) -->
+    <g data-pk-variant-group="tail" data-pk-variant="pom">
+      <g data-pk-anim="wag" data-pk-origin="132 170">
+        <circle cx="141" cy="168" r="13" stroke-width="4" fill="#f7f1eb" data-pk-fill="fur-light" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+      </g>
+    </g>
+    <g data-pk-variant-group="tail" data-pk-variant="fluffy" display="none">
+      <g data-pk-anim="wag" data-pk-origin="132 170">
+        <g stroke-width="4" fill="#f7f1eb" data-pk-fill="fur-light" stroke="#d0b291" data-pk-stroke="fur-dark">
+          <circle cx="139" cy="157" r="9"/>
+          <circle cx="151" cy="165" r="9"/>
+          <circle cx="146" cy="177" r="9"/>
+          <circle cx="136" cy="170" r="9"/>
+        </g>
+        <g fill="#f7f1eb" data-pk-fill="fur-light">
+          <circle cx="139" cy="157" r="9"/>
+          <circle cx="151" cy="165" r="9"/>
+          <circle cx="146" cy="177" r="9"/>
+          <circle cx="136" cy="170" r="9"/>
+          <circle cx="143" cy="167" r="9"/>
+        </g>
+      </g>
+    </g>
+    <g data-pk-variant-group="tail" data-pk-variant="small" display="none">
+      <g data-pk-anim="wag" data-pk-origin="132 170">
+        <circle cx="139" cy="170" r="8" stroke-width="4" fill="#f7f1eb" data-pk-fill="fur-light" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+      </g>
+    </g>
+
+    <!-- Body -->
+    <ellipse cx="100" cy="154" rx="38" ry="32" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+    <ellipse cx="100" cy="163" rx="21" ry="21" fill="#fffaf2" data-pk-fill="belly"/>
+
+    <!-- Raised arms when done (behind the head) -->
+    <g data-pk-state="done" display="none">
+      <path d="M72 148 L41 123 M128 148 L159 123" stroke-width="19" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+      <path d="M72 148 L41 123 M128 148 L159 123" stroke-width="11" stroke="#f1e4d6" data-pk-stroke="fur"/>
+    </g>
+
+    <!-- Long feet -->
+    <g data-pk-state="idle break">
+      <ellipse cx="82" cy="183" rx="13" ry="7.5" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+      <ellipse cx="118" cy="183" rx="13" ry="7.5" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+    </g>
+
+    <!-- Scarf (the other accessories sit on the head) -->
+    <g data-pk-variant-group="accessory" data-pk-variant="scarf" display="none">
+      <path d="M110 147 L127 150 L124 175 L107 172 Z" stroke-width="4" fill="#6fae90" data-pk-fill="accent" stroke="#46715d" data-pk-stroke="accent-dark"/>
+      <path d="M66 136 Q100 159 134 136" stroke-width="18" stroke="#46715d" data-pk-stroke="accent-dark"/>
+      <path d="M66 136 Q100 159 134 136" stroke-width="11" stroke="#6fae90" data-pk-stroke="accent"/>
+    </g>
+
+    <!-- Head -->
+    <g data-pk-anim="bob">
+      <!-- Upright ears sit behind the head -->
+      <g data-pk-variant-group="ears" data-pk-variant="upright">
+        <g transform="rotate(-9 80 62)">
+          <ellipse cx="80" cy="37" rx="14" ry="27" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+          <ellipse cx="80" cy="39" rx="6.5" ry="18" fill="#f7b4b0" data-pk-fill="ear"/>
+        </g>
+        <g transform="rotate(9 120 62)">
+          <ellipse cx="120" cy="37" rx="14" ry="27" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+          <ellipse cx="120" cy="39" rx="6.5" ry="18" fill="#f7b4b0" data-pk-fill="ear"/>
+        </g>
+      </g>
+      <g data-pk-variant-group="ears" data-pk-variant="half" display="none">
+        <g transform="rotate(9 120 62)">
+          <ellipse cx="120" cy="37" rx="14" ry="27" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+          <ellipse cx="120" cy="39" rx="6.5" ry="18" fill="#f7b4b0" data-pk-fill="ear"/>
+        </g>
+        <path d="M93 62 L91 40 Q89 27 77 27 Q65 28 64 42 L66 62 Z" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+        <path d="M91 38 Q90 22 74 22 Q50 25 42 46 Q40 58 50 58 Q62 54 72 44 Q82 40 91 38 Z" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+      </g>
+      <g data-pk-variant-group="ears" data-pk-variant="short" display="none">
+        <g transform="rotate(-10 80 62)">
+          <ellipse cx="80" cy="46" rx="12.500" ry="18" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+          <ellipse cx="80" cy="48" rx="6" ry="11" fill="#f7b4b0" data-pk-fill="ear"/>
+        </g>
+        <g transform="rotate(10 120 62)">
+          <ellipse cx="120" cy="46" rx="12.500" ry="18" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+          <ellipse cx="120" cy="48" rx="6" ry="11" fill="#f7b4b0" data-pk-fill="ear"/>
+        </g>
+      </g>
+
+      <!-- Cheeks (behind the head) -->
+      <g data-pk-variant-group="cheeks" data-pk-variant="smooth"/>
+      <g data-pk-variant-group="cheeks" data-pk-variant="tufts" display="none">
+        <path d="M50 106 Q38 106 30 111 Q38 114 42 119 Q38 123 40 129 Q50 130 58 126 Z M150 106 Q162 106 170 111 Q162 114 158 119 Q162 123 160 129 Q150 130 142 126 Z" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+      </g>
+      <g data-pk-variant-group="cheeks" data-pk-variant="puffy" display="none">
+        <circle cx="44" cy="114" r="14" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+        <circle cx="156" cy="114" r="14" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+      </g>
+
+      <path d="M100 52 C138 52 162 72 162 98 C162 124 138 140 100 140 C62 140 38 124 38 98 C38 72 62 52 100 52 Z" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+      <!-- Puffy cheeks blend into the face -->
+      <g data-pk-variant-group="cheeks" data-pk-variant="puffy" display="none">
+        <circle cx="46" cy="113" r="11" fill="#f1e4d6" data-pk-fill="fur"/>
+        <circle cx="154" cy="113" r="11" fill="#f1e4d6" data-pk-fill="fur"/>
+      </g>
+
+      <!-- Muzzle and blush -->
+      <ellipse cx="100" cy="118" rx="19" ry="13" fill="#fffaf2" data-pk-fill="belly"/>
+      <ellipse cx="54" cy="119" rx="8" ry="5.5" fill="#f58f8a" opacity="0.5"/>
+      <ellipse cx="146" cy="119" rx="8" ry="5.5" fill="#f58f8a" opacity="0.5"/>
+
+      <!-- Lop ears hang in front of the head -->
+      <g data-pk-variant-group="ears" data-pk-variant="lop" display="none">
+        <path d="M66 58 C50 50 30 58 24 82 C20 100 20 120 30 124 C42 128 46 110 46 96 C46 82 52 70 62 66 Z" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+        <path d="M134 58 C150 50 170 58 176 82 C180 100 180 120 170 124 C158 128 154 110 154 96 C154 82 148 70 138 66 Z" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+      </g>
+
+      <g data-pk-state="idle focus done">
+        <g data-pk-eye="1" data-pk-eye-range="3 4.5">
+          <g data-pk-blink="1">
+            <ellipse cx="74" cy="98" rx="13" ry="14.5" fill="#fffdf8" stroke-width="3" stroke="#3c2e20" data-pk-stroke="fur-ink"/>
+            <g data-pk-pupil="1">
+              <circle cx="74" cy="98" r="10" fill="#4a372d" data-pk-fill="eyes"/>
+              <circle cx="74" cy="98" r="6" fill="#2b201b"/>
+              <circle cx="70.500" cy="94" r="3.6" fill="#ffffff"/>
+              <circle cx="78" cy="102" r="1.8" fill="#ffffff"/>
+            </g>
+          </g>
+        </g>
+        <g data-pk-eye="1" data-pk-eye-range="3 4.5">
+          <g data-pk-blink="1">
+            <ellipse cx="126" cy="98" rx="13" ry="14.5" fill="#fffdf8" stroke-width="3" stroke="#3c2e20" data-pk-stroke="fur-ink"/>
+            <g data-pk-pupil="1">
+              <circle cx="126" cy="98" r="10" fill="#4a372d" data-pk-fill="eyes"/>
+              <circle cx="126" cy="98" r="6" fill="#2b201b"/>
+              <circle cx="122.500" cy="94" r="3.6" fill="#ffffff"/>
+              <circle cx="130" cy="102" r="1.8" fill="#ffffff"/>
+            </g>
+          </g>
+        </g>
+      </g>
+      <!-- Closed, happy eyes on a break -->
+      <path data-pk-state="break" display="none" d="M62 101 Q74 88 86 101 M114 101 Q126 88 138 101" stroke-width="4.5" stroke="#3c2e20" data-pk-stroke="fur-ink"/>
+      <!-- Concentrated brows when focused -->
+      <path data-pk-state="focus" display="none" d="M64 75 L79 78 M136 75 L121 78" stroke-width="3.5" stroke="#3c2e20" data-pk-stroke="fur-ink"/>
+
+      <!-- Nose, mouth and front teeth -->
+      <g data-pk-state="idle focus break">
+        <rect x="96" y="119" width="8" height="7.5" rx="2.5" fill="#ffffff" stroke-width="3" stroke="#3c3120" data-pk-stroke="belly-ink"/>
+        <path d="M100 114 Q100 120 94 120 Q91 120 90 118 M100 114 Q100 120 106 120 Q109 120 110 118" stroke-width="3.2" stroke="#3c3120" data-pk-stroke="belly-ink"/>
+      </g>
+      <g data-pk-state="done" display="none">
+        <path d="M91 116 Q100 118 109 116 Q109 129 100 129 Q91 129 91 116 Z" fill="#e0736a" stroke-width="3" stroke="#3c3120" data-pk-stroke="belly-ink"/>
+        <rect x="96.500" y="117" width="7" height="5.5" rx="2" fill="#ffffff"/>
+      </g>
+      <path d="M95.500 108 Q100 106 104.500 108 Q103.500 112.500 100 113.500 Q96.500 112.500 95.500 108 Z" stroke-width="3" fill="#e06861" data-pk-fill="ear-dark" stroke="#e06861" data-pk-stroke="ear-dark"/>
+
+      <!-- Head accessories, at the base of one ear -->
+      <g data-pk-variant-group="accessory" data-pk-variant="none" display="none"/>
+      <g data-pk-variant-group="accessory" data-pk-variant="bow">
+        <g transform="rotate(14 134 60)">
+          <path d="M134 60 L117 51 Q113 60 117 69 Z M134 60 L151 51 Q155 60 151 69 Z" stroke-width="3.5" fill="#6fae90" data-pk-fill="accent" stroke="#46715d" data-pk-stroke="accent-dark"/>
+          <circle cx="134" cy="60" r="5" stroke-width="3.5" fill="#6fae90" data-pk-fill="accent" stroke="#46715d" data-pk-stroke="accent-dark"/>
+        </g>
+      </g>
+      <g data-pk-variant-group="accessory" data-pk-variant="flower" display="none">
+        <g stroke-width="3.5" fill="#6fae90" data-pk-fill="accent" stroke="#46715d" data-pk-stroke="accent-dark">
+          <circle cx="136" cy="51" r="6.5"/>
+          <circle cx="144.600" cy="57.200" r="6.5"/>
+          <circle cx="141.300" cy="67.300" r="6.5"/>
+          <circle cx="130.700" cy="67.300" r="6.5"/>
+          <circle cx="127.400" cy="57.200" r="6.5"/>
+        </g>
+        <g fill="#6fae90" data-pk-fill="accent">
+          <circle cx="136" cy="51" r="6.5"/>
+          <circle cx="144.600" cy="57.200" r="6.5"/>
+          <circle cx="141.300" cy="67.300" r="6.5"/>
+          <circle cx="130.700" cy="67.300" r="6.5"/>
+          <circle cx="127.400" cy="57.200" r="6.5"/>
+        </g>
+        <circle cx="136" cy="60" r="5" fill="#f5c84c" stroke="#b98a2c" stroke-width="3"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- Notepad and a busy pencil when focused -->
+  <g data-pk-state="focus" display="none">
+    <rect x="68" y="158" width="64" height="30" rx="5" fill="#fff8ec" stroke="#c9b9a3" stroke-width="4"/>
+    <rect x="68" y="154" width="64" height="10" rx="4" stroke-width="3.5" fill="#6fae90" data-pk-fill="accent" stroke="#46715d" data-pk-stroke="accent-dark"/>
+    <path d="M78 173 H108 M78 181 H98" stroke="#d6c8b6" stroke-width="3.5"/>
+    <ellipse cx="68" cy="174" rx="9" ry="7" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+    <g data-pk-anim="wiggle" data-pk-origin="114 183">
+      <path d="M117 179 L136 153" stroke="#b98a2c" stroke-width="9"/>
+      <path d="M117 179 L136 153" stroke="#f5c84c" stroke-width="5"/>
+      <path d="M114 183 L116 180" stroke="#4a372d" stroke-width="5"/>
+      <circle cx="137" cy="152" r="4" fill="#f58f8a" stroke="#d96668" stroke-width="3"/>
+      <ellipse cx="127" cy="167" rx="9" ry="7" stroke-width="4" fill="#f1e4d6" data-pk-fill="fur" stroke="#d0b291" data-pk-stroke="fur-dark"/>
+    </g>
+  </g>
+
+  <!-- Sparkles when done -->
+  <g data-pk-state="done" display="none">
+    <g data-pk-anim="float">
+      <path d="M20 22 Q22.200 29.800 30 32 Q22.200 34.200 20 42 Q17.800 34.200 10 32 Q17.800 29.800 20 22 Z" fill="#f4b93a"/>
+    </g>
+    <g data-pk-anim="float" data-pk-phase="0.4">
+      <path d="M180 18 Q182.400 26.600 191 29 Q182.400 31.400 180 40 Q177.600 31.400 169 29 Q177.600 26.600 180 18 Z" fill="#f4b93a"/>
+    </g>
+    <g data-pk-anim="float" data-pk-phase="0.7">
+      <path d="M170 84 Q172 91 179 93 Q172 95 170 102 Q168 95 161 93 Q168 91 170 84 Z" fill="#f4b93a"/>
+    </g>
+  </g>
+</svg>
