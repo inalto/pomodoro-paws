@@ -187,4 +187,17 @@ onBeforeUnmount(() => clearTimeout(nudgeTimer));
     transition: opacity var(--dur) var(--ease) 400ms, visibility 0s linear 400ms;
   }
 }
+
+/* Windows contrast themes: the selected phase is marked with system colours. */
+@media (forced-colors: active) {
+  .segment.is-selected .face {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .segment input:focus-visible + .face {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+}
 </style>

@@ -4,6 +4,7 @@ import { defineComponent, h } from 'vue';
 import type { CharacterConfig, CharacterManifest } from '@/types';
 
 const mocks = vi.hoisted(() => ({ toast: vi.fn() }));
+const failing = vi.hoisted(() => ({ next: false }));
 
 const manifests: CharacterManifest[] = [
   {
@@ -62,7 +63,7 @@ vi.mock('@/characters/registry', () => {
 vi.mock('@/components/CharacterView.vue', () => ({
   default: defineComponent({
     name: 'CharacterView',
-    props: { config: Object, state: String, size: Number, interactive: Boolean, label: String },
+    props: { config: Object, state: String, size: Number, interactive: Boolean, label: String, still: Boolean },
     setup(props) {
       return () =>
         h('div', {
@@ -71,6 +72,7 @@ vi.mock('@/components/CharacterView.vue', () => ({
           'data-state': props.state,
           'data-size': props.size,
           'data-config': JSON.stringify(props.config),
+          'data-still': String(props.still),
           'aria-label': props.label,
         });
     },
@@ -92,11 +94,16 @@ vi.mock('@/stores/app', async () => {
   const state = reactive({ prefs: defaultPrefs() });
   return {
     app: state,
-    savePrefs: vi.fn(async (patch: object) => { Object.assign(state.prefs, patch); }),
+    savePrefs: vi.fn(async (patch: object) => {
+      if (failing.next) throw new Error('disk full');
+      Object.assign(state.prefs, patch);
+    }),
   };
 });
 vi.mock('@/toast', () => ({ toast: mocks.toast }));
 
+import { __resetCommitForTests } from '@/commit';
+import { t } from '@/i18n';
 import CustomizePage from '@/pages/CustomizePage.vue';
 import { defaultPrefs } from '@/prefs';
 import { app, savePrefs } from '@/stores/app';
@@ -110,6 +117,8 @@ const CAT_DEFAULT: CharacterConfig = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  failing.next = false;
+  __resetCommitForTests();
   Object.assign(state.prefs, defaultPrefs());
 });
 afterEach(() => vi.restoreAllMocks());
@@ -134,8 +143,70 @@ describe('CustomizePage — preview', () => {
   });
 });
 
+describe('CustomizePage — the preview that stays in view on a phone', () => {
+  it('is the first thing in the options: the same character, state and background, small and still', async () => {
+    state.prefs.background = { id: 'dots', color: '#112233' };
+    const wrapper = mount(CustomizePage);
+    const mini = wrapper.find(tid('mini-preview'));
+    expect(mini.element).toBe(wrapper.find('.options').element.firstElementChild);
+    expect(mini.attributes('style')).toContain('background-color: rgb(17, 34, 51)');
+    const view = mini.find('.cv');
+    expect(view.attributes('data-id')).toBe('cat');
+    expect(view.attributes('data-size')).toBe('88');
+    expect(view.attributes('data-still')).toBe('true');
+
+    await wrapper.find(tid('state-done')).setValue(true);
+    expect(mini.find('.cv').attributes('data-state')).toBe('done');
+  });
+
+  it('follows every choice at once', async () => {
+    const wrapper = mount(CustomizePage);
+    const mini = () => wrapper.find(tid('mini-preview')).find('.cv');
+    await wrapper.find(`${tid('color-fur')} input[type=radio][value="#888888"]`).setValue(true);
+    expect(JSON.parse(mini().attributes('data-config')!).colors.fur).toBe('#888888');
+    await wrapper.find(`${tid('variant-ears')} input[value="round"]`).setValue(true);
+    expect(JSON.parse(mini().attributes('data-config')!).variants.ears).toBe('round');
+    await wrapper.find('.picker input[value="fox"]').setValue(true);
+    expect(mini().attributes('data-id')).toBe('fox');
+  });
+
+  it('is a repetition for the eyes only: hidden from assistive technology, with no second name', () => {
+    const wrapper = mount(CustomizePage);
+    const mini = wrapper.find(tid('mini-preview'));
+    expect(mini.attributes('aria-hidden')).toBe('true');
+    expect(mini.find('.cv').attributes('aria-label')).toBe('');
+    expect(mini.findAll('button, input, a, [tabindex]')).toHaveLength(0);
+  });
+});
+
+describe('CustomizePage — a save that fails', () => {
+  it('says so once, and the preview goes back to what is really stored', async () => {
+    const wrapper = mount(CustomizePage);
+    failing.next = true;
+    await wrapper.find(`${tid('color-fur')} input[type=radio][value="#888888"]`).setValue(true);
+    await wrapper.find(`${tid('variant-ears')} input[value="round"]`).setValue(true);
+    const radios = wrapper.findAll<HTMLInputElement>('.backgrounds input[type=radio]');
+    await radios[1].setValue(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(savePrefs).toHaveBeenCalledTimes(3);
+    expect(mocks.toast.mock.calls).toEqual([[t.settings.saveFailed, 'error']]);
+    expect(JSON.parse(wrapper.find(tid('stage')).find('.cv').attributes('data-config')!)).toEqual(CAT_DEFAULT);
+  });
+});
+
+describe('CustomizePage — colours are named in words', () => {
+  it('a preset swatch is called by its slot and the name of its colour, not by a hex code', () => {
+    const wrapper = mount(CustomizePage);
+    const labels = wrapper.findAll(`${tid('color-fur')} input[type=radio]`).map((r) => r.attributes('aria-label'));
+    expect(labels).toEqual(['Pelo: arancione', 'Pelo: grigio', 'Pelo: grigio scuro']);
+    for (const radio of wrapper.findAll('input[type=radio][aria-label]')) {
+      expect(radio.attributes('aria-label')).not.toContain('#');
+    }
+  });
+});
+
 describe('CustomizePage — character', () => {
-  it('lists every character grouped as Animali and Piante with radio semantics', () => {
+  it('lists every character grouped as Animali and Piante with radio semantics', async () => {
     const wrapper = mount(CustomizePage);
     const picker = wrapper.find('.picker');
     expect(picker.attributes('role')).toBe('radiogroup');
@@ -149,7 +220,9 @@ describe('CustomizePage — character', () => {
     expect(animals.text()).toContain('Volpe');
     expect(plants.text()).toContain('Cactus');
     expect(picker.find<HTMLInputElement>('input[value="cat"]').element.checked).toBe(true);
-    expect(picker.findAll('.cv')).toHaveLength(3);
+    // The chosen one is drawn at once; the other pictures arrive within a few frames.
+    expect(picker.findAll('.cv').map((cv) => cv.attributes('data-id'))).toEqual(['cat']);
+    await vi.waitFor(() => expect(picker.findAll('.cv')).toHaveLength(3));
   });
 
   it('changing a colour or a shape saves the whole character at once', async () => {
@@ -170,10 +243,12 @@ describe('CustomizePage — character', () => {
     expect(wrapper.find(tid('stage')).find('.cv').attributes('data-config')).toContain('"ears":"round"');
   });
 
-  it('shows a mini preview for each shape option', () => {
+  it('shows a mini preview for each shape option', async () => {
     const wrapper = mount(CustomizePage);
-    const previews = wrapper.findAll(`${tid('variant-ears')} .cv`);
-    expect(previews.map((p) => JSON.parse(p.attributes('data-config')!).variants.ears)).toEqual(['pointy', 'round']);
+    // Thumbnails are drawn a few per frame, so that a slow phone can answer a tap meanwhile.
+    const previews = () => wrapper.findAll(`${tid('variant-ears')} .cv`)
+      .map((p) => JSON.parse(p.attributes('data-config')!).variants.ears);
+    await vi.waitFor(() => expect(previews()).toEqual(['pointy', 'round']));
   });
 
   it('switching character stores the current look in characterMemory and restores the other one', async () => {

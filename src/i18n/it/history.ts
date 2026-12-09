@@ -1,7 +1,8 @@
 // Strings for the Storico page (heatmap + day detail).
 export const history = {
   title: 'Storico',
-  intro: 'Un quadratino per ogni giorno: più è scuro, più pomodori hai chiuso.',
+  /** "Più intenso", not "più scuro": in the dark theme the fullest days are the lightest squares. */
+  intro: 'Un quadratino per ogni giorno: più il verde è intenso, più pomodori hai chiuso.',
   heatmapLabel: 'Pomodori delle ultime 53 settimane',
   heatmapHelp:
     'Usa le frecce per spostarti tra i giorni, Home e Fine per andare al primo e all’ultimo giorno, Invio per aprire il giorno.',
@@ -10,7 +11,7 @@ export const history = {
   weekdaysLong: ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'],
   legendLess: 'Meno',
   legendMore: 'Di più',
-  legendLabel: 'Legenda: dal colore più chiaro (nessun pomodoro) al più scuro (8 o più)',
+  legendLabel: 'Legenda: dal colore più tenue (nessun pomodoro) al verde più intenso (8 o più)',
   cellEmpty: 'nessun pomodoro',
   cellFocus: (duration: string) => `${duration} di focus`,
   cellToday: 'oggi',
@@ -39,6 +40,10 @@ export const history = {
   timelineTitle: 'Sessioni del giorno',
   emptyDay: 'Ancora nessun pomodoro in questo giorno.',
   emptyToday: 'Ancora nessun pomodoro oggi. Il gatto ti aspetta al timer.',
+  /** The same line with another companion as its subject: "La volpe ti aspetta al timer." */
+  emptyTodayFor: (subject: string) => `Ancora nessun pomodoro oggi. ${subject} ti aspetta al timer.`,
+  /** And for a character the copy has no article for (see common.companions). */
+  emptyTodayOther: 'Ancora nessun pomodoro oggi. Il tuo compagno ti aspetta al timer.',
 
   completed: 'completata',
   interrupted: 'interrotta',

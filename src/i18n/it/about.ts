@@ -47,7 +47,7 @@ export const about = {
     { name: 'Vue', license: 'MIT' },
     { name: 'Vite', license: 'MIT' },
     { name: 'rusqlite', license: 'MIT' },
-    { name: 'SQLite', license: 'pubblico dominio' },
+    { name: 'SQLite', license: 'dominio pubblico' },
     { name: 'wasm-bindgen', license: 'MIT / Apache-2.0' },
   ],
 

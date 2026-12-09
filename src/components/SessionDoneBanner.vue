@@ -1,4 +1,5 @@
-<!-- Shown when a phase has just ended and the next one is waiting: it proposes the next step. -->
+<!-- Shown when a phase has just ended and the next one is waiting. It only says so: the next step
+     is taken with the timer buttons right below (Start, Salta), which are always the same. -->
 <script setup lang="ts">
 import { t } from '@/i18n';
 import type { Phase } from '@/types';
@@ -10,7 +11,7 @@ defineProps<{
   nextMinutes: number;
 }>();
 
-const emit = defineEmits<{ start: []; skip: []; dismiss: [] }>();
+const emit = defineEmits<{ dismiss: [] }>();
 </script>
 
 <template>
@@ -30,19 +31,6 @@ const emit = defineEmits<{ start: []; skip: []; dismiss: [] }>();
         <path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
       </svg>
     </button>
-    <div class="actions">
-      <template v-if="completed === 'focus'">
-        <button type="button" class="btn btn-primary" data-test="done-start" @click="emit('start')">
-          {{ t.timer.done.startBreak }}
-        </button>
-        <button type="button" class="btn" data-test="done-skip" @click="emit('skip')">
-          {{ t.timer.done.skipBreak }}
-        </button>
-      </template>
-      <button v-else type="button" class="btn btn-primary" data-test="done-start" @click="emit('start')">
-        {{ t.timer.done.startFocus }}
-      </button>
-    </div>
   </section>
 </template>
 
@@ -51,8 +39,8 @@ const emit = defineEmits<{ start: []; skip: []; dismiss: [] }>();
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--sp-2) var(--sp-1);
-  padding: var(--sp-2) var(--sp-2) var(--sp-3) var(--sp-4);
+  gap: var(--sp-1);
+  padding: 0 var(--sp-1) 0 var(--sp-3);
   border: 1px solid var(--accent);
   border-radius: var(--radius-md);
   background: var(--accent-soft);
@@ -62,18 +50,10 @@ const emit = defineEmits<{ start: []; skip: []; dismiss: [] }>();
 
 .message {
   margin: 0;
+  padding-block: var(--sp-1);
   font-weight: 700;
   line-height: 1.3;
 }
-
-.actions {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  padding-inline-end: var(--sp-2);
-}
-.actions .btn { flex: 1 1 8rem; }
 
 @keyframes done-in {
   from { opacity: 0; transform: translateY(0.4rem); }

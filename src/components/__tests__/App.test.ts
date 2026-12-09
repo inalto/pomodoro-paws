@@ -22,7 +22,7 @@ import { __resetThemeForTests } from '@/composables/useTheme';
 import { APP_NAME } from '@/config';
 import { t } from '@/i18n';
 import { notifications } from '@/i18n/it/notifications';
-import { __resetForTests, app } from '@/stores/app';
+import { __resetForTests, app, start } from '@/stores/app';
 import { clearToasts, toasts } from '@/toast';
 import { installDialogPolyfill } from './dialogPolyfill';
 
@@ -32,6 +32,7 @@ const TimerStub = {
     <input data-test="field" type="text" />
     <select data-test="choice"><option>a</option></select>
     <input data-test="tick" type="checkbox" />
+    <input data-test="slider" type="range" />
     <button type="button" data-test="other">Altro</button>
   </main>`,
 };
@@ -105,6 +106,7 @@ async function advance(ms: number): Promise<void> {
 const find = (selector: string) => wrapper!.find(selector);
 const resetDialog = () => wrapper!.findAll('dialog').find((d) => d.classes().includes('confirm'))!;
 const helpDialog = () => find('[data-test="shortcuts"]');
+const skipDialog = () => find('dialog[data-test="skip-confirm"]');
 
 describe('App shell: start-up and layout', () => {
   it('starts the store and renders navigation, background, page and the toast region', async () => {
@@ -253,9 +255,35 @@ describe('App shell: keyboard shortcuts', () => {
     expect(backend.commands()).toEqual(['start', 'pause', 'resume']);
   });
 
-  it('Space works on any page', async () => {
+  it('on another page the timer keys do nothing, and Space is left to the browser (it scrolls)', async () => {
+    await open('/settings');
+    for (const key of [' ', 'r', 's', 'm']) {
+      const event = await press(key);
+      expect(event.defaultPrevented, `"${key}"`).toBe(false);
+    }
+    expect(backend.commands()).toEqual([]);
+    expect(app.timer.status).toBe('idle');
+    expect(mocks.openMini).not.toHaveBeenCalled();
+    expect(resetDialog().element.hasAttribute('open')).toBe(false);
+
+    // The same keys with the keyboard on the page content, where navigation leaves it.
+    const main = find('main').element as HTMLElement;
+    main.tabIndex = -1;
+    main.focus();
+    for (const key of [' ', 's']) expect((await press(key, {}, main)).defaultPrevented).toBe(false);
+    expect(backend.commands()).toEqual([]);
+
+    // "?" still opens the list of shortcuts from any page.
+    await press('?', { shiftKey: true });
+    expect(helpDialog().element.hasAttribute('open')).toBe(true);
+  });
+
+  it('work again when the user comes back to the Timer page', async () => {
     await open('/settings');
     await press(' ');
+    await router.push('/');
+    await flushPromises();
+    await press(' ', {}, document.activeElement ?? document.body);
     expect(backend.commands()).toEqual(['start']);
   });
 
@@ -290,6 +318,66 @@ describe('App shell: keyboard shortcuts', () => {
     expect(app.timer.phase).toBe('short_break');
   });
 
+  it('S asks first when it would throw away a focus that is under way', async () => {
+    await open();
+    await press(' ');
+    await advance(10 * 60_000);
+    backend.clearRequests();
+
+    await press('s');
+    expect(skipDialog().element.hasAttribute('open')).toBe(true);
+    expect(skipDialog().text()).toContain('Saltare questo focus?');
+    expect(skipDialog().text()).toContain('Il pomodoro in corso non verrà contato.');
+    expect(backend.commands()).toEqual([]);
+
+    await skipDialog().find('[data-test="confirm-cancel"]').trigger('click');
+    await flushPromises();
+    expect(skipDialog().element.hasAttribute('open')).toBe(false);
+    expect(app.timer.status).toBe('running');
+    expect(app.timer.phase).toBe('focus');
+    expect(backend.commands()).toEqual([]);
+
+    await press('S');
+    await skipDialog().find('[data-test="confirm-ok"]').trigger('click');
+    await flushPromises();
+    expect(backend.commands()).toEqual(['skip']);
+    expect(app.timer.phase).toBe('short_break');
+  });
+
+  it('S skips a focus that has only just started without asking: nothing is lost yet', async () => {
+    await open();
+    await press(' ');
+    await advance(30_000);
+    backend.clearRequests();
+    await press('s');
+    expect(skipDialog().element.hasAttribute('open')).toBe(false);
+    expect(backend.commands()).toEqual(['skip']);
+    expect(app.timer.phase).toBe('short_break');
+  });
+
+  it('S asks for a paused focus too, and skips a running break at once', async () => {
+    await open();
+    await press(' ');
+    await advance(5 * 60_000);
+    await press(' ');
+    expect(app.timer.status).toBe('paused');
+    await press('s');
+    expect(skipDialog().element.hasAttribute('open')).toBe(true);
+    await skipDialog().find('[data-test="confirm-ok"]').trigger('click');
+    await flushPromises();
+    expect(app.timer.phase).toBe('short_break');
+
+    // (The platform gives the focus back when a dialog closes; jsdom leaves it on the button.)
+    (document.activeElement as HTMLElement | null)?.blur();
+    await press(' ');
+    expect(app.timer.status).toBe('running');
+    await advance(3 * 60_000);
+    backend.clearRequests();
+    await press('s');
+    expect(skipDialog().element.hasAttribute('open')).toBe(false);
+    expect(backend.commands()).toEqual(['skip']);
+  });
+
   it('M opens the mini view only where it is supported', async () => {
     await open();
     await press('m');
@@ -318,18 +406,19 @@ describe('App shell: keyboard shortcuts', () => {
     expect(mocks.openMini).not.toHaveBeenCalled();
   });
 
-  it('Space is left to the focused control; letters still work there', async () => {
+  it('with the keyboard on a control, neither Space nor the letters command the timer', async () => {
     await open();
-    for (const selector of ['[data-test="other"]', '[data-test="tick"]', '[data-test="nav-stats"]']) {
+    for (const selector of ['[data-test="other"]', '[data-test="tick"]', '[data-test="slider"]', '[data-test="nav-stats"]']) {
       const el = find(selector).element as HTMLElement;
       el.focus();
-      const event = await press(' ', {}, el);
-      expect(event.defaultPrevented).toBe(false);
+      for (const key of [' ', 'r', 's', 'm']) {
+        const event = await press(key, {}, el);
+        expect(event.defaultPrevented, `"${key}" on ${selector}`).toBe(false);
+      }
     }
     expect(backend.commands()).toEqual([]);
-
-    await press('s', {}, find('[data-test="other"]').element);
-    expect(backend.commands()).toEqual(['skip']);
+    expect(mocks.openMini).not.toHaveBeenCalled();
+    expect(resetDialog().element.hasAttribute('open')).toBe(false);
   });
 
   it('are ignored while a dialog is open', async () => {
@@ -342,6 +431,36 @@ describe('App shell: keyboard shortcuts', () => {
     expect(backend.commands()).toEqual([]);
     expect(mocks.openMini).not.toHaveBeenCalled();
     expect(app.timer.status).toBe('running');
+  });
+
+  it('are ignored while a modal that is not a native <dialog> is open', async () => {
+    await open();
+    const modal = document.createElement('div');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    document.body.append(modal);
+    for (const key of [' ', 'r', 's', 'm', '?']) {
+      const event = await press(key);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(backend.commands()).toEqual([]);
+    expect(helpDialog().element.hasAttribute('open')).toBe(false);
+    modal.remove();
+  });
+
+  it('can be turned off in the preferences: no key does anything, and the list says so', async () => {
+    await open('/', { prefs: { askDailyGoal: false, shortcuts: false } });
+    for (const key of [' ', 'r', 's', 'm', '?']) {
+      const event = await press(key);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(backend.commands()).toEqual([]);
+    expect(helpDialog().element.hasAttribute('open')).toBe(false);
+
+    // The button still opens the list, which explains why the keys are quiet.
+    await find('[data-test="shortcuts-open"]').trigger('click');
+    expect(helpDialog().element.hasAttribute('open')).toBe(true);
+    expect(find('[data-test="shortcuts-off"]').text()).toBe(t.timer.shortcuts.off);
   });
 
   it('are ignored with Ctrl, Cmd or Alt held, and on key repeat', async () => {
@@ -398,7 +517,7 @@ describe('App shell: quiet feedback', () => {
 
   it('on another page a toast says the focus session is over', async () => {
     await open('/settings', { settings: { focus_min: 1 } });
-    await press(' ');
+    await start();
     await advance(61_000);
     expect(toasts.map((x) => x.message)).toEqual([t.timer.done.focusElsewhere]);
   });
@@ -416,7 +535,7 @@ describe('App shell: quiet feedback', () => {
   it('congratulates once, quietly, when the goal of the day is reached', async () => {
     await open('/settings', { settings: { focus_min: 1 }, today: { goal: 1 } });
     expect(toasts).toHaveLength(0);
-    await press(' ');
+    await start();
     await advance(61_000);
     expect(toasts.map((x) => x.message)).toContain(t.timer.goal.reachedToast);
     expect(toasts.filter((x) => x.message === t.timer.goal.reachedToast)).toHaveLength(1);

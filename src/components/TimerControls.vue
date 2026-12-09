@@ -1,7 +1,7 @@
 <!-- The timer buttons: one large primary action that follows the state (Start / Pausa / Riprendi),
      then Reset, Salta and, where it exists, the mini view. -->
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { t } from '@/i18n';
 import type { Phase, TimerStatus } from '@/types';
 
@@ -19,7 +19,18 @@ const primaryLabel = computed(() => {
   return props.status === 'paused' ? t.timer.controls.resume : t.timer.controls.start;
 });
 
-const skipLabel = computed(() => (props.phase === 'focus' ? t.timer.controls.skip : t.timer.controls.skipBreak));
+// The button always reads "Salta", so the row keeps its width (and fits a phone) in every phase;
+// on a break its full name, "Salta la pausa", is the accessible name and the tooltip.
+const skipName = computed(() => (props.phase === 'focus' ? undefined : t.timer.controls.skipBreak));
+
+const primary = ref<HTMLButtonElement | null>(null);
+
+/** Put the keyboard on the main button (after a dialog or a field that was in the way has gone). */
+function focusPrimary(): void {
+  primary.value?.focus();
+}
+
+defineExpose({ focusPrimary });
 
 function onPrimary(): void {
   if (props.status === 'running') emit('pause');
@@ -30,7 +41,7 @@ function onPrimary(): void {
 
 <template>
   <div class="controls" role="group" :aria-label="t.timer.controls.group">
-    <button type="button" class="btn btn-primary primary" data-test="timer-primary" @click="onPrimary">
+    <button ref="primary" type="button" class="btn btn-primary primary" data-test="timer-primary" @click="onPrimary">
       <svg v-if="status === 'running'" class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <rect x="6" y="5" width="4.5" height="14" rx="1.5" />
         <rect x="13.5" y="5" width="4.5" height="14" rx="1.5" />
@@ -48,11 +59,18 @@ function onPrimary(): void {
         </svg>
         <span>{{ t.timer.controls.reset }}</span>
       </button>
-      <button type="button" class="btn btn-ghost" data-test="timer-skip" @click="emit('skip')">
+      <button
+        type="button"
+        class="btn btn-ghost"
+        data-test="timer-skip"
+        :aria-label="skipName"
+        :title="skipName"
+        @click="emit('skip')"
+      >
         <svg class="line" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M6 6l8 6-8 6zM18 6v12" />
         </svg>
-        <span>{{ skipLabel }}</span>
+        <span>{{ t.timer.controls.skip }}</span>
       </button>
       <button
         v-if="mini"
@@ -97,6 +115,12 @@ function onPrimary(): void {
   max-width: 100%;
 }
 .secondary .btn:not(.btn-icon) { padding-inline: var(--sp-4); }
+
+/* A short window: every pixel counts for keeping the whole card in view. */
+@media (max-height: 43.75rem) {
+  .controls { gap: var(--sp-1); }
+  .primary { min-height: 3rem; }
+}
 
 .glyph {
   width: 1.5rem;

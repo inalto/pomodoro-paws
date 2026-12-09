@@ -30,7 +30,8 @@ export interface AppState {
   dataVersion: number;
   /**
    * Set (once) when the browser cannot keep the data (`storage_unavailable`: the timer keeps working in
-   * memory) or the saved data was unreadable (`state_corrupt`). The store also shows a toast, once.
+   * memory) or the saved data was damaged (`state_recovered`: the readable part is back;
+   * `state_corrupt`: nothing could be read). The store also shows a toast, once.
    */
   warning: BackendWarning | null;
 }
@@ -76,6 +77,8 @@ const HEARTBEAT_MS = 1000;
 /** A tick that did not complete the phase is sent again after this long (growing up to the cap). */
 const TICK_RETRY_MS = 1000;
 const TICK_RETRY_CAP_MS = 10_000;
+/** How far past the phase length the end must be before the clock is taken to have been set back. */
+const CLOCK_SLACK_MS = 2000;
 /** Minimum time between two attempts to reload after the local date changed. */
 const DAY_RETRY_MS = 30_000;
 
@@ -96,7 +99,11 @@ let dayRefreshAt: number | null = null;
 
 function computeRemaining(now: number): number {
   const t = state.timer;
-  if (t.status === 'running' && t.ends_at_ms !== null) return Math.max(0, t.ends_at_ms - now);
+  if (t.status === 'running' && t.ends_at_ms !== null) {
+    // Never more than the phase is long: a wall clock set backwards (manual change, bad sync)
+    // must not show a three-hour pomodoro or a progress ring below zero.
+    return Math.min(Math.max(0, t.ends_at_ms - now), Math.max(0, t.duration_ms));
+  }
   return Math.max(0, t.remaining_ms);
 }
 
@@ -132,7 +139,13 @@ function update(): void {
   const remaining = computeRemaining(now);
   if (remaining !== state.remainingMs) state.remainingMs = remaining;
   const t = state.timer;
-  if (t.status === 'running' && t.ends_at_ms !== null && now >= t.ends_at_ms) sendTick(t.ends_at_ms, now);
+  if (t.status === 'running' && t.ends_at_ms !== null) {
+    // Over: the engine completes the phase. Further away than the whole phase: the clock was set
+    // back, and the engine gives the countdown a new end instead of waiting for it to catch up.
+    const over = now >= t.ends_at_ms;
+    const clockSetBack = t.ends_at_ms - now > t.duration_ms + CLOCK_SLACK_MS;
+    if (over || clockSetBack) sendTick(t.ends_at_ms, now);
+  }
   checkDay(now);
 }
 
@@ -290,7 +303,7 @@ async function doInit(): Promise<void> {
     // The backend raises each kind of warning at most once.
     offWarnings ??= onBackendWarning((warning) => {
       state.warning ??= warning;
-      toast(warning === 'state_corrupt' ? warningText.stateCorrupt : warningText.storageUnavailable, 'error');
+      toast(warningText.warning(warning), 'error');
     });
     const backend = await getBackend();
     offEvents?.();
@@ -344,6 +357,20 @@ export async function resume(): Promise<void> { await timerCommand({ type: 'resu
 /** Resets without asking: the confirmation dialog is the caller's job. */
 export async function reset(): Promise<void> { await timerCommand({ type: 'reset' }); }
 export async function skip(): Promise<void> { await timerCommand({ type: 'skip' }); }
+
+/** A focus that has run for less than this is skipped without a question: there is nothing to lose yet. */
+export const SKIP_CONFIRM_AFTER_MS = 60_000;
+
+/**
+ * True when skipping now would throw away real work: a focus session, running or paused, that has
+ * been counting down for a minute or more. Only then does the UI ask before skipping; a break, an
+ * idle phase or a focus that has only just started is skipped at once.
+ */
+export function skipDiscardsWork(now: number = Date.now()): boolean {
+  const t = state.timer;
+  if (t.phase !== 'focus' || t.status === 'idle') return false;
+  return t.duration_ms - computeRemaining(now) >= SKIP_CONFIRM_AFTER_MS;
+}
 export async function setTask(task: string): Promise<void> { await timerCommand({ type: 'set_task', task }); }
 export async function selectPhase(phase: Phase): Promise<void> { await timerCommand({ type: 'select_phase', phase }); }
 
@@ -379,6 +406,16 @@ export async function refresh(): Promise<void> {
   if (seq === todaySeq) state.today = snapshot.today;
 }
 
+// The daily-goal question is asked once per local day. The mark lives here, outside the page that
+// asks, so it survives leaving and coming back to the Timer page even where the browser gives the
+// page no storage (the page also writes it to localStorage, for the next visit).
+let goalAskedDate: string | null = null;
+
+/** True when the goal question was already answered or dismissed for this local date, in this visit. */
+export function goalAskedOn(date: string): boolean { return goalAskedDate === date; }
+/** Remember, for this visit, that the goal question was answered or dismissed for this local date. */
+export function markGoalAsked(date: string): void { goalAskedDate = date; }
+
 /** Local `YYYY-MM-DD` for a Date (default: now). */
 export function localDate(d: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -395,6 +432,7 @@ export function __resetForTests(): void {
   offWarnings?.();
   offWarnings = null;
   initPromise = null;
+  goalAskedDate = null;
   listeners.clear();
   tickFor = null;
   tickAttempts = 0;

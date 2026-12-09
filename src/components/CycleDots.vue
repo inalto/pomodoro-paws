@@ -40,4 +40,17 @@ const done = computed(() => Math.min(total.value, Math.max(0, Math.round(props.d
   border-color: var(--focus-accent);
   background: var(--focus-accent);
 }
+
+/* Windows contrast themes: backgrounds are replaced there, so the fill is drawn with a system colour. */
+@media (forced-colors: active) {
+  .dot {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+  }
+  .dot.is-done {
+    border-color: CanvasText;
+    background: CanvasText;
+  }
+}
 </style>

@@ -4,10 +4,12 @@
 import { computed } from 'vue';
 import { t } from '@/i18n';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   pomodoros: number;
   goal: number | null;
-}>();
+  /** A slimmer strip (smaller tomatoes, tighter padding) for places where height is short. */
+  compact?: boolean;
+}>(), { compact: false });
 
 const emit = defineEmits<{ edit: [] }>();
 
@@ -23,7 +25,13 @@ const ratio = computed(() =>
 </script>
 
 <template>
-  <button type="button" class="goal" :class="{ 'is-reached': reached }" data-test="goal-progress" @click="emit('edit')">
+  <button
+    type="button"
+    class="goal"
+    :class="{ 'is-reached': reached, 'is-compact': compact }"
+    data-test="goal-progress"
+    @click="emit('edit')"
+  >
     <span v-if="goal !== null && goal <= MAX_TOMATOES" class="tomatoes" aria-hidden="true" data-test="goal-tomatoes">
       <svg
         v-for="n in goal"
@@ -132,6 +140,29 @@ const ratio = computed(() =>
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
+.goal.is-compact {
+  gap: 0.125rem;
+  padding: var(--sp-1) var(--sp-3);
+}
+.is-compact .tomatoes { gap: 0.1rem; }
+.is-compact .tomato {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.is-compact .bar { height: 0.375rem; }
+/* On the narrowest phones the two texts would take a line each: the hint to tap goes out of
+   sight there (the strip is still a button, and still named in full for a screen reader). */
+@media (max-width: 21.9375rem) {
+  .is-compact .action {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .check {
   width: 1em;
   height: 1em;
@@ -141,5 +172,23 @@ const ratio = computed(() =>
   stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Windows contrast themes: done and to-do must still differ, so the fills use system colours. */
+@media (forced-colors: active) {
+  .tomato .body,
+  .tomato .leaf { stroke: CanvasText; }
+  .tomato.is-done .body {
+    fill: Highlight;
+    stroke: Highlight;
+  }
+  .tomato.is-done .leaf { stroke: CanvasText; }
+  .bar {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+  }
+  .bar-fill { background: Highlight; }
+  .check { stroke: CanvasText; }
 }
 </style>

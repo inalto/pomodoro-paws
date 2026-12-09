@@ -8,7 +8,7 @@ vi.mock('@/mini', () => ({ miniSupported: () => mini.supported, openMini: mini.o
 vi.mock('@/components/CharacterView.vue', () => ({
   default: {
     name: 'CharacterView',
-    props: ['config', 'state', 'size', 'interactive', 'label'],
+    props: ['config', 'state', 'size', 'interactive', 'label', 'still'],
     template: '<div data-test="character" :data-state="state" :data-size="size" :data-id="config.id" />',
   },
 }));
@@ -97,6 +97,37 @@ describe('TimerPage: at rest', () => {
     expect(wrapper!.find('h1').text()).toBe(t.timer.title);
   });
 
+  it.each([
+    ['tomato', 'Il pomodoro è pronto. Premi Start quando lo sei anche tu.'],
+    ['fox', 'La volpe è pronta. Premi Start quando lo sei anche tu.'],
+    ['bear', 'L’orso è pronto. Premi Start quando lo sei anche tu.'],
+  ])('names the companion on screen in the greeting, with its article and gender: %s', async (id, sentence) => {
+    await open({ prefs: { askDailyGoal: false, character: { id, colors: {}, variants: {} } } });
+    expect(text('[data-test="timer-hint"]')).toBe(sentence);
+    expect(text('[data-test="timer-hint"]')).not.toMatch(/gatto/i);
+  });
+
+  it('keeps the cat greeting for a stored character that no longer exists (the cat is shown)', async () => {
+    await open({ prefs: { askDailyGoal: false, character: { id: 'unicorn', colors: {}, variants: {} } } });
+    expect(text('[data-test="timer-hint"]')).toBe(t.timer.emptyState);
+  });
+
+  it('does not say "Premi Start" to begin working when the idle phase is a break', async () => {
+    await open({ ...QUIET, timer: { phase: 'short_break' } });
+    expect(text('[data-test="timer-hint"]')).toBe('');
+  });
+
+  it('the hint stays in the page as a live region, and takes room only while it says something', async () => {
+    await open({ ...QUIET, today: { pomodoros: 2 } });
+    const hint = wrapper!.find('[data-test="timer-hint"]');
+    expect(hint.attributes('role')).toBe('status');
+    expect(hint.classes()).toContain('is-empty');
+    await click('[data-test="timer-primary"]');
+    await click('[data-test="timer-primary"]');
+    expect(hint.text()).toBe(t.timer.pausedHint);
+    expect(hint.classes()).not.toContain('is-empty');
+  });
+
   it('drops the empty state once something was completed today', async () => {
     await open({ ...QUIET, today: { pomodoros: 2 } });
     expect(text('[data-test="timer-hint"]')).toBe('');
@@ -143,7 +174,9 @@ describe('TimerPage: start, pause, resume', () => {
     await click('[data-test="timer-primary"]');
     await advance(61_000);
     expect(text('[data-test="timer-time"]')).toBe('23:59');
-    expect(text('[data-test="timer-announce"]')).toBe(t.timer.dial.minutesLeft(24));
+    expect(text('[data-test="timer-announce"]')).toBe('');
+    await advance(19 * MIN);
+    expect(text('[data-test="timer-announce"]')).toBe(t.timer.dial.minutesLeft(5));
   });
 
   it('the character relaxes while a break runs', async () => {
@@ -247,15 +280,111 @@ describe('TimerPage: phases', () => {
     expect(exists('[data-test="phase-hint"]')).toBe(false);
   });
 
-  it('the skip button reads "Salta" on focus and "Salta la pausa" on a break, and skips', async () => {
+  it('the skip button reads "Salta", is named "Salta la pausa" on a break, and skips an idle phase at once', async () => {
     await open();
     expect(text('[data-test="timer-skip"]')).toBe('Salta');
     await click('[data-test="timer-skip"]');
     expect(app.timer.phase).toBe('short_break');
-    expect(text('[data-test="timer-skip"]')).toBe('Salta la pausa');
+    expect(text('[data-test="timer-skip"]')).toBe('Salta');
+    expect(wrapper!.find('[data-test="timer-skip"]').attributes('aria-label')).toBe('Salta la pausa');
     await click('[data-test="timer-skip"]');
     expect(app.timer.phase).toBe('focus');
     expect(backend.commands()).toEqual(['skip', 'skip']);
+    expect(isOpen(SKIP_DIALOG)).toBe(false);
+  });
+});
+
+const SKIP_DIALOG = 'dialog[data-test="skip-confirm"]';
+
+describe('TimerPage: skipping a focus that is under way', () => {
+  it('asks first, says what is lost, and keeps the session when the answer is "Continua"', async () => {
+    await open();
+    await click('[data-test="timer-primary"]');
+    await advance(10 * MIN);
+    backend.clearRequests();
+
+    await click('[data-test="timer-skip"]');
+    expect(isOpen(SKIP_DIALOG)).toBe(true);
+    expect(text(`${SKIP_DIALOG} h2`)).toBe('Saltare questo focus?');
+    expect(text(SKIP_DIALOG)).toContain('Il pomodoro in corso non verrà contato.');
+    expect(text(`${SKIP_DIALOG} [data-test="confirm-ok"]`)).toBe('Salta');
+    expect(text(`${SKIP_DIALOG} [data-test="confirm-cancel"]`)).toBe('Continua');
+    expect(backend.commands()).toEqual([]);
+
+    await click(`${SKIP_DIALOG} [data-test="confirm-cancel"]`);
+    expect(isOpen(SKIP_DIALOG)).toBe(false);
+    expect(backend.commands()).toEqual([]);
+    expect(app.timer.status).toBe('running');
+    expect(app.timer.phase).toBe('focus');
+    expect(text('[data-test="timer-time"]')).toBe('15:00');
+  });
+
+  it('skips on "Salta"', async () => {
+    await open();
+    await click('[data-test="timer-primary"]');
+    await advance(10 * MIN);
+    backend.clearRequests();
+    await click('[data-test="timer-skip"]');
+    await click(`${SKIP_DIALOG} [data-test="confirm-ok"]`);
+    expect(isOpen(SKIP_DIALOG)).toBe(false);
+    expect(backend.commands()).toEqual(['skip']);
+    expect(app.timer.phase).toBe('short_break');
+  });
+
+  it('asks while paused too', async () => {
+    await open();
+    await click('[data-test="timer-primary"]');
+    await advance(10 * MIN);
+    await click('[data-test="timer-primary"]');
+    expect(app.timer.status).toBe('paused');
+    await advance(30 * MIN); // time spent in pause is not work, but the ten minutes before it are
+    backend.clearRequests();
+    await click('[data-test="timer-skip"]');
+    expect(isOpen(SKIP_DIALOG)).toBe(true);
+    expect(backend.commands()).toEqual([]);
+  });
+
+  it('a focus that has only just started is skipped at once, running or paused', async () => {
+    await open();
+    await click('[data-test="timer-primary"]');
+    await advance(59_000);
+    backend.clearRequests();
+    await click('[data-test="timer-skip"]');
+    expect(isOpen(SKIP_DIALOG)).toBe(false);
+    expect(backend.commands()).toEqual(['skip']);
+    expect(app.timer.phase).toBe('short_break');
+
+    await click('[data-test="timer-skip"]'); // the idle break: back to focus
+    await click('[data-test="timer-primary"]');
+    await advance(20_000);
+    await click('[data-test="timer-primary"]');
+    expect(app.timer.status).toBe('paused');
+    await advance(30 * MIN);
+    backend.clearRequests();
+    await click('[data-test="timer-skip"]');
+    expect(isOpen(SKIP_DIALOG)).toBe(false);
+    expect(backend.commands()).toEqual(['skip']);
+  });
+
+  it('asks from the first minute on', async () => {
+    await open();
+    await click('[data-test="timer-primary"]');
+    await advance(MIN);
+    backend.clearRequests();
+    await click('[data-test="timer-skip"]');
+    expect(isOpen(SKIP_DIALOG)).toBe(true);
+    expect(backend.commands()).toEqual([]);
+  });
+
+  it('a running break is skipped at once, however long it has been going: nothing is lost', async () => {
+    await open({ ...QUIET, timer: { phase: 'short_break' } });
+    await click('[data-test="timer-primary"]');
+    await advance(3 * MIN);
+    backend.clearRequests();
+    await click('[data-test="timer-skip"]');
+    expect(isOpen(SKIP_DIALOG)).toBe(false);
+    expect(backend.commands()).toEqual(['skip']);
+    expect(app.timer.phase).toBe('focus');
   });
 });
 
@@ -266,44 +395,64 @@ describe('TimerPage: when a phase completes', () => {
     await advance(61_000);
   }
 
-  it('after a focus session proposes the break; "Inizia la pausa" starts it', async () => {
+  it('after a focus session proposes the break; Start starts it', async () => {
     await finishFocus();
     expect(app.timer.phase).toBe('short_break');
     expect(app.timer.status).toBe('idle');
     expect(text('[data-test="done-message"]')).toBe('Ottimo lavoro! Pausa di 5 minuti?');
     expect(text('[data-test="timer-hint"]')).toBe('');
+    expect(text('[data-test="timer-primary"]')).toBe('Start');
 
     backend.clearRequests();
-    await click('[data-test="done-start"]');
+    await click('[data-test="timer-primary"]');
     expect(backend.commands()).toEqual(['start']);
     expect(app.timer.status).toBe('running');
     expect(app.timer.phase).toBe('short_break');
     expect(exists('[data-test="done-banner"]')).toBe(false);
   });
 
-  it('"Salta la pausa" in the banner goes straight back to focus', async () => {
+  it('the proposal is one message: the only buttons that act on the timer are the usual ones', async () => {
+    await finishFocus();
+    const banner = wrapper!.find('[data-test="done-banner"]');
+    expect(banner.findAll('button').map((b) => b.attributes('data-test'))).toEqual(['done-dismiss']);
+    expect(wrapper!.findAll('[data-test="timer-primary"]')).toHaveLength(1);
+    expect(wrapper!.findAll('[data-test="timer-skip"]')).toHaveLength(1);
+    // During the break the task is for the focus that comes next.
+    expect(wrapper!.find('.task label').text()).toContain('Cosa farai nel prossimo focus?');
+  });
+
+  it('"Salta" goes straight back to focus, without asking: a break that has not started loses nothing', async () => {
     await finishFocus();
     backend.clearRequests();
-    await click('[data-test="done-skip"]');
+    await click('[data-test="timer-skip"]');
     expect(backend.commands()).toEqual(['skip']);
     expect(app.timer.phase).toBe('focus');
     expect(app.timer.status).toBe('idle');
     expect(exists('[data-test="done-banner"]')).toBe(false);
+    expect(isOpen(SKIP_DIALOG)).toBe(false);
   });
 
-  it('after a break asks "Pronto per un altro focus?" with a single button that starts it', async () => {
+  it('after a break asks "Pronto per un altro focus?"; Start starts it', async () => {
     await open({ ...QUIET, timer: { phase: 'short_break' }, settings: { short_break_min: 1 } });
     await click('[data-test="timer-primary"]');
     await advance(61_000);
     expect(text('[data-test="done-message"]')).toBe('Pronto per un altro focus?');
-    expect(text('[data-test="done-start"]')).toBe('Inizia');
-    expect(exists('[data-test="done-skip"]')).toBe(false);
 
     backend.clearRequests();
-    await click('[data-test="done-start"]');
+    await click('[data-test="timer-primary"]');
     expect(backend.commands()).toEqual(['start']);
     expect(app.timer.phase).toBe('focus');
     expect(app.timer.status).toBe('running');
+  });
+
+  it('closing the message with the keyboard on it moves the keyboard to Start, not to nowhere', async () => {
+    await finishFocus();
+    const close = wrapper!.find('[data-test="done-dismiss"]');
+    (close.element as HTMLElement).focus();
+    await close.trigger('click');
+    await flushPromises();
+    expect(exists('[data-test="done-banner"]')).toBe(false);
+    expect(document.activeElement).toBe(wrapper!.find('[data-test="timer-primary"]').element);
   });
 
   it('the character celebrates for a few seconds, then settles', async () => {
@@ -312,6 +461,27 @@ describe('TimerPage: when a phase completes', () => {
     expect(state()).toBe('done');
     await advance(6000);
     expect(state()).toBe('idle');
+  });
+
+  it('the celebration ends as soon as the proposed phase is started: the character goes on a break', async () => {
+    await finishFocus();
+    const state = () => wrapper!.find('[data-test="character"]').attributes('data-state');
+    expect(state()).toBe('done');
+    await click('[data-test="timer-primary"]');
+    expect(app.timer.status).toBe('running');
+    expect(state()).toBe('break');
+    // The timer of the celebration does not come back to change anything later.
+    await advance(6000);
+    expect(state()).toBe('break');
+  });
+
+  it('a phase that started on its own is still celebrated for a few seconds', async () => {
+    await finishFocus({ ...QUIET, settings: { auto_start_breaks: true } });
+    const state = () => wrapper!.find('[data-test="character"]').attributes('data-state');
+    expect(app.timer.status).toBe('running');
+    expect(state()).toBe('done');
+    await advance(6000);
+    expect(state()).toBe('break');
   });
 
   it('shows no banner when the next phase started on its own', async () => {
@@ -339,6 +509,32 @@ describe('TimerPage: when a phase completes', () => {
     await finishFocus({ ...QUIET, today: { goal: 1 } });
     expect(text('[data-test="goal-text"]')).toContain(t.timer.goal.reached);
     expect(text('[data-test="goal-text"]')).toContain('1 di 1 pomodori oggi');
+  });
+});
+
+describe('TimerPage: task and keyboard', () => {
+  it('Enter in the task field moves the keyboard to Start', async () => {
+    await open();
+    const input = wrapper!.find('[data-test="task-input"]');
+    (input.element as HTMLInputElement).focus();
+    await input.setValue('Capitolo 3');
+    await input.trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+    expect(app.timer.task).toBe('Capitolo 3');
+    expect(document.activeElement).toBe(wrapper!.find('[data-test="timer-primary"]').element);
+  });
+
+  it('on a touch screen Enter just closes the on-screen keyboard', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', media: query }));
+    await open();
+    const input = wrapper!.find('[data-test="task-input"]');
+    (input.element as HTMLInputElement).focus();
+    await input.setValue('Capitolo 3');
+    await input.trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+    expect(document.activeElement).not.toBe(input.element);
+    expect(document.activeElement).not.toBe(wrapper!.find('[data-test="timer-primary"]').element);
+    vi.unstubAllGlobals();
   });
 });
 
@@ -456,6 +652,28 @@ describe('TimerPage: daily goal', () => {
     await click('[data-test="goal-dismiss"]');
     expect(window.localStorage.getItem(yesterday)).toBeNull();
     expect(window.localStorage.getItem(key())).not.toBeNull();
+  });
+
+  it('is not asked again in the same visit where the browser gives the page no storage', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new DOMException('denied', 'SecurityError'); });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('denied', 'SecurityError'); });
+    await open(ASKING);
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(true);
+    await click('[data-test="goal-dismiss"]');
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(false);
+
+    // The user visits Storico and comes back: the page is created anew.
+    await remount();
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(false);
+    await remount();
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(false);
+  });
+
+  it('closing the question it opened by itself leaves the keyboard on Start', async () => {
+    await open(ASKING);
+    await click('[data-test="goal-dismiss"]');
+    await flushPromises();
+    expect(document.activeElement).toBe(wrapper!.find('[data-test="timer-primary"]').element);
   });
 
   it('Esc counts as "Non oggi"', async () => {

@@ -8,6 +8,7 @@ vi.mock('@/stores/app', async () => {
 
 import { BACKGROUNDS, contrast, getBackground, luminance, tones } from '@/backgrounds';
 import BackgroundLayer from '@/components/BackgroundLayer.vue';
+import BackgroundPicker from '@/components/BackgroundPicker.vue';
 import { app } from '@/stores/app';
 
 const prefs = app.prefs as { background: { id: string; color: string | null } };
@@ -92,6 +93,35 @@ describe('backgrounds', () => {
       expect(background.css('not-a-colour', false)['background-color']).toMatch(/^#[0-9a-f]{6}$/);
       expect(background.css('#abc', true)['background-color']).toMatch(/^#[0-9a-f]{6}$/);
     }
+  });
+
+  it('the shelf has a thumbnail of its own: the board and the pots fall inside a 56 px swatch', () => {
+    const shelf = getBackground('shelf');
+    expect(shelf.preview).toBeTypeOf('function');
+    const full = shelf.css(shelf.color, false);
+    const small = shelf.preview!(shelf.color, false);
+    // The page drawing is unchanged: a 280 x 240 tile from the top-left corner.
+    expect(full['background-size'].split(', ')[0]).toBe('280px 240px');
+    expect(full['background-position'].split(', ')[0]).toBe('0 0');
+    expect(full['background-image']).toContain('ellipse 22px 17px at 62px 216px');
+    // The thumbnail: the same layers on a tile no taller than a swatch-and-a-half, hung from the bottom.
+    expect(topLevelItems(small['background-image'])).toBe(topLevelItems(full['background-image']));
+    const [width, height] = small['background-size'].split(', ')[0].split(' ').map(parseFloat);
+    expect(width).toBeLessThanOrEqual(96);
+    expect(height).toBeLessThanOrEqual(84);
+    for (const position of small['background-position'].split(', ')) expect(position).toBe('0 100%');
+    expect(small['background-color']).toBe(full['background-color']);
+  });
+
+  it('the picker paints each thumbnail with the preview where there is one', () => {
+    const w = mount(BackgroundPicker, { props: { modelValue: { id: 'paper', color: null } } });
+    const swatches = w.findAll('.swatch');
+    const index = BACKGROUNDS.findIndex((b) => b.id === 'shelf');
+    const shelf = swatches[index].attributes('style') ?? '';
+    expect(shelf).toContain('0px 100%');
+    expect(shelf).toContain('84px 72px');
+    // The others are drawn as on the page.
+    expect(swatches[0].attributes('style')).toContain('22px 22px');
   });
 });
 

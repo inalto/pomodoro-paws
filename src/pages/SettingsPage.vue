@@ -1,6 +1,6 @@
 <!-- Every control saves on change: there is no Save button. -->
 <script setup lang="ts">
-import { computed, ref, unref } from 'vue';
+import { computed, nextTick, ref, unref } from 'vue';
 import { audio, type SoundId } from '@/audio';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import ImportDialog from '@/components/ImportDialog.vue';
@@ -8,13 +8,14 @@ import NumberStepper from '@/components/NumberStepper.vue';
 import PresetPicker from '@/components/PresetPicker.vue';
 import SettingRow from '@/components/SettingRow.vue';
 import VolumeSlider from '@/components/VolumeSlider.vue';
+import { commitPrefs, commitSettings } from '@/commit';
 import { useNotifications } from '@/composables/useNotifications';
 import { LIMITS, type Preset } from '@/config';
 import { t } from '@/i18n';
-import { app, call, refresh, savePrefs, saveSettings } from '@/stores/app';
+import { app, call, refresh } from '@/stores/app';
 import { toast } from '@/toast';
 import { exportHistory, pickImportFile } from '@/transfer';
-import type { AmbientId, MotionChoice, Settings, SoundPrefs, ThemeChoice } from '@/types';
+import type { AmbientId, MotionChoice, Prefs, Settings, SoundPrefs, ThemeChoice } from '@/types';
 
 const s = t.settings;
 
@@ -28,8 +29,14 @@ const durations: { key: 'focus_min' | 'short_break_min' | 'long_break_min'; labe
 
 const sessionActive = computed(() => app.timer.status !== 'idle');
 
+// Nothing waits for these saves: a failure puts the old value back (the store does) and is told
+// in a toast (commit.ts), instead of being lost as an unhandled rejection.
 function save(patch: Partial<Settings>) {
-  void saveSettings(patch);
+  void commitSettings(patch);
+}
+
+function savePref(patch: Partial<Prefs>) {
+  void commitPrefs(patch);
 }
 
 function selectPreset(preset: Preset) {
@@ -54,7 +61,7 @@ const ambients: AmbientId[] = ['rain', 'cafe', 'lofi'];
 
 function saveSound(patch: Partial<SoundPrefs>) {
   const current = app.prefs.sound;
-  void savePrefs({ sound: { ...current, ambient: { ...current.ambient }, ...patch } });
+  savePref({ sound: { ...current, ambient: { ...current.ambient }, ...patch } });
 }
 
 function saveAmbient(id: AmbientId, level: number) {
@@ -82,6 +89,25 @@ const notificationProblem = computed(() => {
   if (permission.value === 'denied' || refused.value) return s.notifications.denied;
   return null;
 });
+/**
+ * The setting is on but this browser was never asked (the setting came from an import, or the
+ * site data was cleared): nothing would arrive. The switch shows what really happens, and a
+ * button offers to finish the job. Nothing is changed in storage just by opening the page.
+ */
+const needsPermission = computed(() =>
+  app.settings.notifications && permission.value === 'default' && !refused.value);
+const notificationsOn = computed(() => app.settings.notifications && permission.value === 'granted');
+const notificationsNoteId = 'set-notifications-note';
+
+/** Ask the user (from a click). True when notifications can be shown. */
+async function askPermission(): Promise<boolean> {
+  try {
+    const result: unknown = await notifications.requestPermission();
+    return result === 'granted' || result === true || permission.value === 'granted';
+  } catch {
+    return false;
+  }
+}
 
 async function toggleNotifications(event: Event) {
   const input = event.target as HTMLInputElement;
@@ -90,18 +116,25 @@ async function toggleNotifications(event: Event) {
     save({ notifications: false });
     return;
   }
-  let granted = false;
-  try {
-    const result: unknown = await notifications.requestPermission();
-    granted = result === 'granted' || result === true || permission.value === 'granted';
-  } catch {
-    granted = false;
-  }
+  const granted = await askPermission();
   refused.value = !granted;
-  if (granted) save({ notifications: true });
-  // The stored value did not change, so nothing would re-render the box: put it back by hand.
-  else input.checked = false;
+  const saved = granted && await commitSettings({ notifications: true });
+  await nextTick();
+  // Refused, or not saved: nothing changed that would re-render the box, so put it back by hand.
+  input.checked = saved || notificationsOn.value;
 }
+
+/** "Consenti le notifiche": the setting is already on, only the permission is missing. */
+async function allowNotifications() {
+  const granted = await askPermission();
+  refused.value = !granted;
+  // Refused: the setting says what is true from now on, and the note explains how to change it.
+  if (!granted) save({ notifications: false });
+  await nextTick();
+  notificationsSwitch.value?.focus();
+}
+
+const notificationsSwitch = ref<HTMLInputElement | null>(null);
 
 // --- Appearance ------------------------------------------------------------
 
@@ -114,6 +147,18 @@ const includeSettings = ref(true);
 const busy = ref(false);
 const importText = ref<string | null>(null);
 const confirmClear = ref(false);
+const importButton = ref<HTMLButtonElement | null>(null);
+
+/** The keyboard goes back to the button the import started from, wherever the file picker left it. */
+async function focusImportButton() {
+  await nextTick();
+  importButton.value?.focus();
+}
+
+function closeImport() {
+  importText.value = null;
+  void focusImportButton();
+}
 
 async function doExport() {
   if (busy.value) return;
@@ -137,6 +182,10 @@ async function doImport() {
     toast(error instanceof Error && error.message ? error.message : s.data.readFailed, 'error');
   } finally {
     busy.value = false;
+    // No dialog opened (picker cancelled, unreadable file): the disabled button lost the focus.
+    if (importText.value === null && (document.activeElement === document.body || document.activeElement === null)) {
+      void focusImportButton();
+    }
   }
 }
 
@@ -231,7 +280,7 @@ async function clearHistory() {
           :checked="app.prefs.askDailyGoal"
           :aria-labelledby="labelId"
           :aria-describedby="hintId"
-          @change="savePrefs({ askDailyGoal: isChecked($event) })"
+          @change="savePref({ askDailyGoal: isChecked($event) })"
         />
       </SettingRow>
 
@@ -243,7 +292,7 @@ async function clearHistory() {
           :max="LIMITS.maxGoal"
           :label="s.goal.defaultGoal"
           :labelledby="labelId"
-          @update:model-value="savePrefs({ defaultGoal: $event })"
+          @update:model-value="savePref({ defaultGoal: $event })"
         />
       </SettingRow>
     </section>
@@ -297,21 +346,23 @@ async function clearHistory() {
       <p class="note">{{ s.sound.ambientNote }}</p>
 
       <SettingRow v-for="id in ambients" :key="id" :label="s.sound.ambient[id]">
-        <VolumeSlider
-          :data-testid="`volume-${id}`"
-          :model-value="app.prefs.sound.ambient[id]"
-          :label="s.sound.ambient[id]"
-          @update:model-value="saveAmbient(id, $event)"
-        />
-        <button
-          type="button"
-          class="btn btn-ghost"
-          :data-testid="`preview-${id}`"
-          :aria-label="s.sound.previewLabel(s.sound.ambient[id])"
-          @click="tryAmbient(id)"
-        >
-          {{ s.sound.preview }}
-        </button>
+        <div class="ambient-control">
+          <VolumeSlider
+            :data-testid="`volume-${id}`"
+            :model-value="app.prefs.sound.ambient[id]"
+            :label="s.sound.ambient[id]"
+            @update:model-value="saveAmbient(id, $event)"
+          />
+          <button
+            type="button"
+            class="btn btn-ghost"
+            :data-testid="`preview-${id}`"
+            :aria-label="s.sound.previewLabel(s.sound.ambient[id])"
+            @click="tryAmbient(id)"
+          >
+            {{ s.sound.preview }}
+          </button>
+        </div>
       </SettingRow>
     </section>
 
@@ -323,17 +374,40 @@ async function clearHistory() {
           class="pk-switch"
           type="checkbox"
           role="switch"
+          ref="notificationsSwitch"
           data-testid="switch-notifications"
-          :checked="app.settings.notifications"
+          :checked="notificationsOn"
           :disabled="permission === 'unsupported'"
           :aria-labelledby="labelId"
-          :aria-describedby="hintId"
+          :aria-describedby="notificationProblem || needsPermission ? `${hintId} ${notificationsNoteId}` : hintId"
           @change="toggleNotifications"
         />
       </SettingRow>
-      <p v-if="notificationProblem" class="note warning" role="alert" data-testid="notifications-problem">
+      <!-- A state that was already there when the page opened is plain text, tied to the switch;
+           only the answer to something the user just did interrupts as an alert. -->
+      <p
+        v-if="notificationProblem && !refused"
+        :id="notificationsNoteId"
+        class="note warning"
+        data-testid="notifications-problem"
+      >
         {{ notificationProblem }}
       </p>
+      <p
+        v-else-if="refused"
+        :id="notificationsNoteId"
+        class="note warning"
+        role="alert"
+        data-testid="notifications-problem"
+      >
+        {{ notificationProblem }}
+      </p>
+      <div v-else-if="needsPermission" :id="notificationsNoteId" class="note warning permission" data-testid="notifications-permission">
+        <p>{{ s.notifications.needsPermission }}</p>
+        <button type="button" class="btn" data-testid="notifications-allow" @click="allowNotifications">
+          {{ s.notifications.allow }}
+        </button>
+      </div>
     </section>
 
     <section class="card section" aria-labelledby="set-appearance">
@@ -348,7 +422,7 @@ async function clearHistory() {
               name="pk-theme"
               :value="choice"
               :checked="app.prefs.theme === choice"
-              @change="savePrefs({ theme: choice })"
+              @change="savePref({ theme: choice })"
             />
             <span class="segment-face">{{ s.appearance.themes[choice] }}</span>
           </label>
@@ -364,11 +438,24 @@ async function clearHistory() {
               name="pk-motion"
               :value="choice"
               :checked="app.prefs.motion === choice"
-              @change="savePrefs({ motion: choice })"
+              @change="savePref({ motion: choice })"
             />
             <span class="segment-face">{{ s.appearance.motions[choice] }}</span>
           </label>
         </div>
+      </SettingRow>
+
+      <SettingRow v-slot="{ labelId, hintId }" :label="s.appearance.shortcuts" :hint="s.appearance.shortcutsHint">
+        <input
+          class="pk-switch"
+          type="checkbox"
+          role="switch"
+          data-testid="switch-shortcuts"
+          :checked="app.prefs.shortcuts"
+          :aria-labelledby="labelId"
+          :aria-describedby="hintId"
+          @change="savePref({ shortcuts: isChecked($event) })"
+        />
       </SettingRow>
     </section>
 
@@ -387,7 +474,7 @@ async function clearHistory() {
       </div>
 
       <div class="data-row">
-        <button type="button" class="btn" data-testid="import" :disabled="busy" @click="doImport">
+        <button ref="importButton" type="button" class="btn" data-testid="import" :disabled="busy" @click="doImport">
           {{ s.data.import }}
         </button>
       </div>
@@ -399,7 +486,7 @@ async function clearHistory() {
       </div>
     </section>
 
-    <ImportDialog :open="importText !== null" :text="importText ?? ''" @close="importText = null" />
+    <ImportDialog :open="importText !== null" :text="importText ?? ''" @close="closeImport" />
 
     <ConfirmDialog
       :open="confirmClear"
@@ -442,6 +529,44 @@ async function clearHistory() {
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
   color: var(--text);
+}
+.permission {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.permission p {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+/* The ambient rows: slider and "Ascolta" stay on one line, the slider gives way first. */
+/* Slider, level and "Ascolta" share a line on every phone at the usual text size; with large text
+   in a narrow card they wrap (button under the slider, level under its track) instead of being
+   drawn one over the other. */
+.ambient-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.ambient-control :deep(.volume) {
+  flex: 1 1 9rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.ambient-control :deep(.range) {
+  flex: 1 1 4rem;
+  min-width: min(4rem, 100%);
+}
+.ambient-control > .btn {
+  flex: none;
 }
 
 /* Switch: a native checkbox drawn as a track with a knob. */
@@ -492,6 +617,29 @@ async function clearHistory() {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* Forced colours repaint backgrounds: without these, on and off would look the same. */
+@media (forced-colors: active) {
+  .pk-switch {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    background: Canvas;
+  }
+  .pk-switch::after { background: ButtonText; }
+  .pk-switch:checked {
+    border-color: Highlight;
+    background: Highlight;
+  }
+  .pk-switch:checked::after { background: HighlightText; }
+  .pk-switch:disabled {
+    opacity: 1;
+    border-color: GrayText;
+  }
+  .pk-switch:disabled::after { background: GrayText; }
+  .pk-switch:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
 
 /* Segmented radio group. */
 .segmented {
@@ -537,6 +685,19 @@ async function clearHistory() {
 }
 .segment-input:focus-visible + .segment-face {
   box-shadow: var(--focus-ring);
+}
+/* Forced colours drop the accent background: the chosen segment takes the system selection
+   colours instead, and the focus ring stays a separate outline around it. */
+@media (forced-colors: active) {
+  .segment-input:checked + .segment-face {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .segment-input:focus-visible + .segment-face {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
 }
 
 .data-row {

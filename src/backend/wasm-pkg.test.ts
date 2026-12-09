@@ -76,12 +76,65 @@ describe('pk-wasm package', () => {
     expect(second.save()).toBe(saved);
   });
 
-  it('starts empty when the saved state is missing or corrupt', () => {
-    for (const saved of [undefined, '', 'not json', '[1,2]', '{"sessions":42}']) {
+  it('starts empty only when there is no saved state', () => {
+    for (const saved of [undefined, '', '  \n']) {
       const engine = new PkEngine(saved, 'device-a');
+      expect(engine.skipped_rows()).toBe(0);
       expect(call(engine, { type: 'get_snapshot' }, T0).response.type).toBe('snapshot');
       expect(listSessions(engine, T0)).toEqual([]);
     }
+  });
+
+  it('refuses a saved state it cannot read in full, instead of starting empty over it', () => {
+    const first = new PkEngine(undefined, 'device-a');
+    runOneFocus(first);
+    const saved = first.save();
+    const cutShort = saved.slice(0, -7);
+    const oneBadRow = saved.replace('"phase":"focus"', '"phase":"nap"');
+    expect(oneBadRow).not.toBe(saved);
+    for (const bad of ['not json', '[1,2]', '{"sessions":42}', 'null', '42', cutShort, oneBadRow]) {
+      expect(() => new PkEngine(bad, 'device-a'), bad).toThrow(/saved state unreadable/);
+    }
+  });
+
+  it('recovers every row that can still be read and counts the ones it left out', () => {
+    const first = new PkEngine(undefined, 'device-a');
+    const { endMs } = runOneFocus(first);
+    // A second pomodoro: skip the proposed break, then a whole focus again.
+    call(first, { type: 'timer', command: { type: 'skip' } }, endMs);
+    call(first, { type: 'timer', command: { type: 'start' } }, endMs);
+    const secondEnd = (first.next_wake_ms() as number) + 1000;
+    call(first, { type: 'timer', command: { type: 'tick' } }, secondEnd);
+    const before = listSessions(first, secondEnd);
+    expect(before).toHaveLength(2);
+
+    const damaged = first.save().replace('"phase":"focus"', '"phase":"nap"');
+    expect(() => new PkEngine(damaged, 'device-b')).toThrow();
+
+    const recovered = PkEngine.recover(damaged, 'device-b');
+    expect(recovered.skipped_rows()).toBe(1);
+    const kept = listSessions(recovered, secondEnd);
+    expect(kept).toHaveLength(1);
+    expect(before.map((s) => s.id)).toContain(kept[0].id);
+    // What it saves is a state the constructor accepts again, with the device id it had.
+    const again = new PkEngine(recovered.save(), 'device-c');
+    expect(listSessions(again, secondEnd)).toEqual(kept);
+    expect((call(again, { type: 'get_snapshot' }, T0).response.snapshot as { device_id: string }).device_id).toBe('device-a');
+
+    expect(() => PkEngine.recover('not json', 'device-b')).toThrow(/cannot be recovered/);
+    expect(() => PkEngine.recover('[1,2]', 'device-b')).toThrow(/cannot be recovered/);
+  });
+
+  it('keeps the technical reason of a failed call apart from the sentence for the user', () => {
+    const engine = new PkEngine(undefined, 'device-a');
+    expect(engine.last_error_detail()).toBeUndefined();
+    const outcome = call(engine, { type: 'import', data: '{"format":"pomodoro-kitty","version":1,' }, T0);
+    const detail = engine.last_error_detail();
+    expect(detail).toBeTypeOf('string');
+    expect(JSON.stringify(outcome.response)).not.toContain(detail as string);
+    // The next call that works clears it.
+    call(engine, { type: 'get_snapshot' }, T0);
+    expect(engine.last_error_detail()).toBeUndefined();
   });
 
   it('returns an error response for a garbage envelope without throwing', () => {

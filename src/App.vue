@@ -15,7 +15,7 @@ import { useTheme } from '@/composables/useTheme';
 import { t } from '@/i18n';
 import { notifications as notices } from '@/i18n/it/notifications';
 import { miniSupported, openMini } from '@/mini';
-import { app, initApp, onEvent, pause, reset, resume, skip, start } from '@/stores/app';
+import { app, initApp, onEvent, pause, reset, resume, skip, skipDiscardsWork, start } from '@/stores/app';
 import { toast } from '@/toast';
 
 const route = useRoute();
@@ -66,9 +66,8 @@ function skipToMain(): void {
 
 const warningDismissed = ref(false);
 const warningText = computed(() => {
-  if (warningDismissed.value) return '';
-  if (app.warning === 'storage_unavailable') return notices.storageUnavailable;
-  return app.warning === 'state_corrupt' ? notices.stateCorrupt : '';
+  if (warningDismissed.value || app.warning === null) return '';
+  return notices.warning(app.warning);
 });
 
 // --- Reset (asks first when a session is under way) -----------------------------
@@ -83,6 +82,20 @@ function requestReset(): void {
 function onResetConfirmed(): void {
   confirmReset.value = false;
   attempt(reset);
+}
+
+// --- Skip (asks first only when it would throw away a focus that is well under way) ---
+
+const confirmSkip = ref(false);
+
+function requestSkip(): void {
+  if (skipDiscardsWork()) confirmSkip.value = true;
+  else attempt(skip);
+}
+
+function onSkipConfirmed(): void {
+  confirmSkip.value = false;
+  attempt(skip);
 }
 
 // --- Keyboard shortcuts -------------------------------------------------------
@@ -116,10 +129,16 @@ function isTyping(el: Element | null): boolean {
   return role === 'textbox' || role === 'combobox' || role === 'searchbox' || role === 'spinbutton';
 }
 
-/** Space already has a job on every control (press, tick, open…): it is a shortcut only when
- *  the keyboard is on the page itself. */
-function spaceIsFree(el: Element | null): boolean {
+/** Space already has a job on every control (press, tick, open…), and a letter typed with the
+ *  keyboard on a control (a slider, a button, a link) is not a command for the timer: the
+ *  shortcuts work only when the keyboard is on the page itself. */
+function onPage(el: Element | null): boolean {
   return el === null || el === document.body || el === document.documentElement || el.tagName === 'MAIN';
+}
+
+/** A modal is open, native or not: the page behind it must not react. */
+function modalOpen(): boolean {
+  return document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]') !== null;
 }
 
 function toggleTimer(): void {
@@ -130,14 +149,26 @@ function toggleTimer(): void {
 
 function onKeydown(event: KeyboardEvent): void {
   if (bare.value || !app.ready) return;
+  // Single-key shortcuts can be turned off (Impostazioni → Aspetto), as WCAG 2.1.4 asks.
+  if (!app.prefs.shortcuts) return;
   if (event.defaultPrevented || event.repeat || event.isComposing) return;
   if (event.ctrlKey || event.metaKey || event.altKey) return;
-  if (document.querySelector('dialog[open]') !== null) return;
+  if (modalOpen()) return;
   const active = document.activeElement;
   if (isTyping(active)) return;
 
+  // The list of shortcuts opens from every page.
+  if (event.key === '?') {
+    openHelp();
+    event.preventDefault();
+    return;
+  }
+
+  // The keys that command the timer work where the timer is, and only with the keyboard on the
+  // page itself. Anywhere else the event is left alone: Space scrolls, as it always does.
+  if (route.name !== 'timer' || !onPage(active)) return;
+
   if (event.key === ' ' || event.code === 'Space') {
-    if (!spaceIsFree(active)) return;
     event.preventDefault(); // no page scroll
     toggleTimer();
     return;
@@ -147,13 +178,10 @@ function onKeydown(event: KeyboardEvent): void {
       requestReset();
       break;
     case 's':
-      attempt(skip);
+      requestSkip();
       break;
     case 'm':
       if (miniAvailable) attempt(openMini, t.timer.shell.miniFailed);
-      break;
-    case '?':
-      openHelp();
       break;
     default:
       return;
@@ -291,6 +319,18 @@ onBeforeUnmount(() => {
         @cancel="confirmReset = false"
       />
 
+      <ConfirmDialog
+        :open="confirmSkip"
+        :title="t.timer.skipFocus.title"
+        :message="t.timer.skipFocus.message"
+        :confirm-label="t.timer.skipFocus.confirm"
+        :cancel-label="t.timer.skipFocus.cancel"
+        danger
+        data-test="skip-confirm"
+        @confirm="onSkipConfirmed"
+        @cancel="confirmSkip = false"
+      />
+
       <dialog
         ref="helpDialog"
         class="dialog"
@@ -322,7 +362,8 @@ onBeforeUnmount(() => {
               <dd>{{ t.timer.shortcuts.help }}</dd>
             </div>
           </dl>
-          <p class="muted note">{{ t.timer.shortcuts.note }}</p>
+          <p v-if="app.prefs.shortcuts" class="muted note">{{ t.timer.shortcuts.note }}</p>
+          <p v-else class="note off" data-test="shortcuts-off">{{ t.timer.shortcuts.off }}</p>
           <div class="dialog-actions">
             <button type="button" class="btn btn-primary" data-test="shortcuts-close" @click="closeHelp">
               {{ t.common.close }}

@@ -17,39 +17,100 @@ export function defaultPrefs(): Prefs {
     },
     character: { ...DEFAULT_CHARACTER },
     characterMemory: {},
-    background: { id: 'paper', color: null },
+    background: { id: DEFAULT_BACKGROUND, color: null },
     askDailyGoal: true,
     defaultGoal: 8,
+    shortcuts: true,
   };
 }
+
+const DEFAULT_BACKGROUND = 'paper';
+const HEX_COLOR = /^#?[0-9a-f]{3}([0-9a-f]{3})?$/i;
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
+/**
+ * Lay the stored values over the defaults, key by key. A stored value replaces a default only when
+ * it has the same shape: an object over an object (merged in turn), a string over a string and so
+ * on. `null`, arrays and values of another type never replace a default, so what comes out always
+ * has the structure of the defaults. Keys the defaults do not know are kept (a newer version may
+ * have written them).
+ */
 function merge<T>(base: T, raw: unknown): T {
   if (!isObject(base) || !isObject(raw)) return base;
   const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
   for (const [key, value] of Object.entries(raw)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
     const current = out[key];
-    if (isObject(current) && isObject(value)) out[key] = merge(current, value);
-    else if (current === undefined || current === null || typeof current === typeof value) out[key] = value;
+    if (isObject(current)) {
+      if (isObject(value)) out[key] = merge(current, value);
+    } else if (current === undefined) {
+      out[key] = value;
+    } else if (current !== null && value !== null && typeof value !== 'object' && typeof current === typeof value) {
+      out[key] = value;
+    }
   }
   return out as T;
 }
 
 const clamp01 = (n: number) => (Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0);
 
-/** Turn whatever is stored (possibly from an older version, or null) into valid Prefs. */
-export function normalizePrefs(raw: unknown): Prefs {
-  const p = merge(defaultPrefs(), raw);
+/** The string entries of a stored map (colour slot → colour, variant group → variant). */
+function stringMap(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!isObject(raw)) return out;
+  for (const [key, value] of Object.entries(raw)) {
+    if (key !== '__proto__' && typeof value === 'string') out[key] = value;
+  }
+  return out;
+}
+
+/** A stored character customization, or null when it is not one. */
+function characterConfig(raw: unknown): CharacterConfig | null {
+  if (!isObject(raw) || typeof raw.id !== 'string' || raw.id === '') return null;
+  return { id: raw.id, colors: stringMap(raw.colors), variants: stringMap(raw.variants) };
+}
+
+function normalize(raw: unknown): Prefs {
+  const stored = isObject(raw) ? raw : {};
+  const p = merge(defaultPrefs(), stored);
   if (!['system', 'light', 'dark'].includes(p.theme)) p.theme = 'system';
   if (!['system', 'reduced', 'full'].includes(p.motion)) p.motion = 'system';
   p.sound.master = clamp01(p.sound.master);
   for (const id of ['rain', 'cafe', 'lofi'] as const) p.sound.ambient[id] = clamp01(p.sound.ambient[id]);
-  if (typeof p.character?.id !== 'string' || !p.character.id) p.character = { ...DEFAULT_CHARACTER };
-  p.character.colors ??= {};
-  p.character.variants ??= {};
+
+  // Free-form leaves (ids, colours, maps keyed by the user's choices) are read from the stored
+  // value one by one: the generic merge cannot know what a valid one looks like.
+  p.character = characterConfig(stored.character) ?? { ...DEFAULT_CHARACTER, colors: {}, variants: {} };
+  p.characterMemory = {};
+  if (isObject(stored.characterMemory)) {
+    for (const [id, value] of Object.entries(stored.characterMemory)) {
+      const config = characterConfig(value);
+      if (id !== '__proto__' && config) p.characterMemory[id] = config;
+    }
+  }
+  const background = isObject(stored.background) ? stored.background : {};
+  p.background = {
+    id: typeof background.id === 'string' && background.id !== '' ? background.id : DEFAULT_BACKGROUND,
+    color: typeof background.color === 'string' && HEX_COLOR.test(background.color.trim())
+      ? background.color.trim()
+      : null,
+  };
   p.defaultGoal = Math.min(48, Math.max(1, Math.round(p.defaultGoal) || 8));
   return p;
+}
+
+/**
+ * Turn whatever is stored (possibly from an older version, a hand-edited import, or null) into
+ * valid Prefs. Total: it never throws and always returns the full structure, so a bad blob in
+ * storage can never stop the app from starting.
+ */
+export function normalizePrefs(raw: unknown): Prefs {
+  try {
+    return normalize(raw);
+  } catch {
+    return defaultPrefs();
+  }
 }

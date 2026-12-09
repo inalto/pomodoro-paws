@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { hook, openApp } from './helpers';
+import { goTo, hook, openApp } from './helpers';
 
 /** Press Tab until the element with this `data-test` hook has the focus. */
 async function tabTo(page: Page, id: string, key: 'Tab' | 'Shift+Tab' = 'Tab'): Promise<void> {
@@ -43,10 +43,10 @@ test('the core loop works with the keyboard alone', async ({ page }) => {
   await expect(hook(page, 'timer-reset')).toBeFocused();
   await expect(hook(page, 'timer-primary')).toContainText('Pausa');
 
-  // The session ends: skip the break from the banner.
+  // The session ends: the break is proposed, and skipped with the usual button.
   await page.clock.fastForward('25:01');
   await expect(hook(page, 'done-banner')).toBeVisible();
-  await tabTo(page, 'done-skip', 'Shift+Tab');
+  await tabTo(page, 'timer-skip');
   await page.keyboard.press('Enter');
   await expect(page.locator('html')).toHaveAttribute('data-phase', 'focus');
   await expect(hook(page, 'goal-text')).toContainText('1 di 2 pomodori oggi');
@@ -95,4 +95,67 @@ test('every page is reachable from the navigation with the keyboard, and focus i
     await expect(page.locator('main h1')).toHaveText(heading);
     await expect(page.locator('main')).toBeFocused();
   }
+});
+
+test('the timer shortcuts act on the Timer page only, never under a dialog, and can be turned off', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await openApp(page);
+  await hook(page, 'timer-primary').click();
+  await expect(hook(page, 'timer-primary')).toContainText('Pausa');
+  await page.clock.fastForward('10:00');
+  const dialog = page.locator('dialog[open]');
+  const running = async (): Promise<void> => {
+    await expect(page.locator('html')).toHaveAttribute('data-phase', 'focus');
+    await expect(hook(page, 'timer-primary')).toContainText('Pausa');
+  };
+
+  // On another page the letters do nothing and Space scrolls, as it does on every page of the web.
+  await goTo(page, 'settings');
+  await expect(page.locator('main')).toBeFocused();
+  await page.keyboard.press('s');
+  await page.keyboard.press('r');
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press('Space');
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await goTo(page, 'history');
+  await page.keyboard.press('s');
+  await expect(dialog).toHaveCount(0);
+  await goTo(page, 'timer');
+  await running();
+
+  // On the Timer page "S" asks before throwing ten minutes away; under the question the keys are dead.
+  await expect(page.locator('main')).toBeFocused();
+  await page.keyboard.press('s');
+  const confirm = page.locator('dialog[open][data-test="skip-confirm"]');
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press('r');
+  await expect(dialog).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await running();
+
+  // With the keyboard on a control, a letter is not a command for the timer.
+  await hook(page, 'timer-primary').focus();
+  await page.keyboard.press('s');
+  await expect(dialog).toHaveCount(0);
+  await running();
+
+  // Turned off in the settings: nothing reacts, and the list of shortcuts says why.
+  await goTo(page, 'settings');
+  await page.getByTestId('switch-shortcuts').uncheck();
+  await goTo(page, 'timer');
+  await expect(page.locator('main')).toBeFocused();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('s');
+  await expect(dialog).toHaveCount(0);
+  await running();
+  await hook(page, 'shortcuts-open').click();
+  await expect(hook(page, 'shortcuts-off')).toBeVisible();
+  await hook(page, 'shortcuts-close').click();
+
+  // The choice is remembered.
+  await page.reload();
+  await expect(hook(page, 'timer-primary')).toContainText('Pausa');
+  await page.keyboard.press('Space');
+  await running();
 });

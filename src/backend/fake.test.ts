@@ -9,6 +9,9 @@ const T0 = new Date(2026, 11, 9, 10, 0, 0).getTime();
 
 const cmd = (type: 'start' | 'pause' | 'resume' | 'reset' | 'skip' | 'tick'): Request => ({ type: 'timer', command: { type } });
 
+const select = (phase: 'focus' | 'short_break' | 'long_break'): Request =>
+  ({ type: 'timer', command: { type: 'select_phase', phase } });
+
 async function timerOf(backend: FakeBackend, request: Request): Promise<TimerState> {
   const response = await backend.call(request);
   if (response.type !== 'timer') throw new Error(`unexpected ${response.type}`);
@@ -109,6 +112,49 @@ describe('FakeBackend', () => {
 
     vi.setSystemTime(T0 + 70 * MIN);
     expect(await timerOf(backend, cmd('tick'))).toMatchObject({ phase: 'focus', cycle_index: 0 });
+  });
+
+  it('does not start the next phase by itself when the end is noticed long afterwards', async () => {
+    const backend = createFakeBackend({ settings: { auto_start_breaks: true } });
+    await backend.call(cmd('start'));
+    vi.setSystemTime(T0 + 25 * MIN + 3 * 60 * MIN); // the machine slept for three hours
+    const seen: PkEvent[] = [];
+    backend.onEvent((event) => seen.push(event));
+    expect(await timerOf(backend, cmd('tick'))).toMatchObject({ phase: 'short_break', status: 'idle' });
+    expect(seen.find((e) => e.type === 'phase_completed')).toMatchObject({ auto_started: false });
+  });
+
+  it('gives a running countdown a new end when the clock was set back under it', async () => {
+    const backend = createFakeBackend();
+    await backend.call(cmd('start'));
+    vi.setSystemTime(T0 + 5 * MIN);
+    expect(await timerOf(backend, cmd('tick'))).toMatchObject({ status: 'running', ends_at_ms: T0 + 25 * MIN });
+
+    // Three hours back: the end would be further away than the whole phase.
+    const back = T0 - 180 * MIN;
+    vi.setSystemTime(back);
+    const seen: PkEvent[] = [];
+    backend.onEvent((event) => seen.push(event));
+    expect(await timerOf(backend, cmd('tick'))).toMatchObject({
+      status: 'running', ends_at_ms: back + 25 * MIN, started_at_ms: back, remaining_ms: 25 * MIN,
+    });
+    expect(seen.map((e) => e.type)).toEqual(['timer_changed']);
+
+    // Once is enough, and the phase then completes on the corrected clock.
+    vi.setSystemTime(back + MIN);
+    expect(await timerOf(backend, cmd('tick'))).toMatchObject({ ends_at_ms: back + 25 * MIN });
+    vi.setSystemTime(back + 25 * MIN);
+    expect(await timerOf(backend, cmd('tick'))).toMatchObject({ phase: 'short_break', status: 'idle' });
+    expect(backend.sessions).toHaveLength(1);
+    expect(backend.sessions[0]).toMatchObject({ completed: true, started_at_ms: back, ended_at_ms: back + 25 * MIN });
+  });
+
+  it('starts a new cycle when the long break that is due is turned down', async () => {
+    const backend = createFakeBackend({ timer: { phase: 'long_break', cycle_index: 4, duration_ms: 15 * MIN, remaining_ms: 15 * MIN } });
+    expect(await timerOf(backend, select('focus'))).toMatchObject({ phase: 'focus', cycle_index: 0 });
+
+    const midCycle = createFakeBackend({ timer: { cycle_index: 2 } });
+    expect(await timerOf(midCycle, select('short_break'))).toMatchObject({ cycle_index: 2 });
   });
 
   it('resets and skips, recording the unfinished session', async () => {

@@ -33,14 +33,24 @@ describe('TimerControls', () => {
     expect(w.emitted('skip')).toHaveLength(1);
   });
 
-  it('the skip button reads "Salta" on focus and "Salta la pausa" on a break', async () => {
+  it('the skip button always reads "Salta"; on a break its name is "Salta la pausa"', async () => {
     const w = render();
     const skip = w.find('[data-test="timer-skip"]');
     expect(skip.text()).toBe('Salta');
+    expect(skip.attributes('aria-label')).toBeUndefined();
     await w.setProps({ phase: 'short_break' });
-    expect(skip.text()).toBe('Salta la pausa');
+    expect(skip.text()).toBe('Salta');
+    expect(skip.attributes('aria-label')).toBe('Salta la pausa');
+    expect(skip.attributes('title')).toBe('Salta la pausa');
     await w.setProps({ phase: 'long_break' });
-    expect(skip.text()).toBe(t.timer.controls.skipBreak);
+    expect(skip.attributes('aria-label')).toBe(t.timer.controls.skipBreak);
+  });
+
+  it('can be asked to take the keyboard on its main button', () => {
+    const w = mount(TimerControls, { props: { status: 'idle', phase: 'focus' }, attachTo: document.body });
+    (w.vm as unknown as { focusPrimary(): void }).focusPrimary();
+    expect(document.activeElement).toBe(w.find('[data-test="timer-primary"]').element);
+    w.unmount();
   });
 
   it('shows the mini-view button only when asked, with an accessible name', async () => {

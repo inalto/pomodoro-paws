@@ -2,7 +2,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import type { DayCell, DayDetail as DayDetailData } from '@/types';
+import { parseLocalDate } from '@/format';
 import { t } from '@/i18n';
+import { emptyTodayFor } from '@/companion';
 import { app, call, localDate } from '@/stores/app';
 import { toast } from '@/toast';
 import Heatmap from '@/components/Heatmap.vue';
@@ -19,8 +21,10 @@ const isToday = computed(() => selected.value === today.value);
 
 /** `YYYY-MM-DD` shifted by whole local days. */
 function shiftDate(date: string, days: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return localDate(new Date(y, m - 1, d + days));
+  const day = parseLocalDate(date);
+  if (day === null) return date;
+  day.setDate(day.getDate() + days);
+  return localDate(day);
 }
 
 let statsRequest = 0;
@@ -62,13 +66,19 @@ function select(date: string): void {
   selected.value = date;
 }
 
+/** The empty state of today names the companion on the timer. */
+const emptyToday = computed(() => emptyTodayFor(app.prefs.character.id));
+
 onMounted(reload);
 watch(selected, () => void guarded(loadDay()));
 watch(() => app.dataVersion, () => void reload());
+// Midnight with the page open: the store moves to the new day, and "today" here follows it
+// (the heatmap gains the new square, and a selection that was on today stays on today).
+watch(() => app.today.date, () => void reload());
 </script>
 
 <template>
-  <main class="page history">
+  <main class="page page-wide history">
     <h1 class="page-title">{{ t.history.title }}</h1>
     <p class="muted intro">{{ t.history.intro }}</p>
 
@@ -118,7 +128,13 @@ watch(() => app.dataVersion, () => void reload());
     </nav>
 
     <div class="card day-card">
-      <DayDetail v-if="day" :day="day" :is-today="day.date === today" @changed="reload" />
+      <DayDetail
+        v-if="day"
+        :day="day"
+        :is-today="day.date === today"
+        :empty-today="emptyToday"
+        @changed="reload"
+      />
       <p v-else-if="!failed" class="muted" role="status">{{ t.common.loading }}</p>
     </div>
   </main>
@@ -129,6 +145,12 @@ watch(() => app.dataVersion, () => void reload());
 .intro { margin: 0; }
 .heat-card, .day-card { min-width: 0; padding: var(--sp-4); }
 .heat-card { overflow: hidden; }
+/* The page is wide for the year; the day keeps a comfortable measure under it. */
+.day-card, .day-nav, .error {
+  width: 100%;
+  max-width: 46rem;
+  margin-inline: auto;
+}
 
 .day-nav {
   display: flex;

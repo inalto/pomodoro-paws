@@ -120,6 +120,20 @@ describe('DayDetail', () => {
     expect(callMock).not.toHaveBeenCalled();
   });
 
+  it('the empty state of today names the cat, or says what its owner gives it for another companion', () => {
+    const day = { ...emptyDay(TODAY) };
+    const cat = mount(DayDetail, { props: { day, isToday: true } });
+    expect(cat.find('.empty').text()).toBe('Ancora nessun pomodoro oggi. Il gatto ti aspetta al timer.');
+    const other = mount(DayDetail, {
+      props: { day, isToday: true, emptyToday: 'Ancora nessun pomodoro oggi. La volpe ti aspetta al timer.' },
+    });
+    expect(other.find('.empty').text()).toBe('Ancora nessun pomodoro oggi. La volpe ti aspetta al timer.');
+    expect(other.text()).not.toMatch(/gatto/i);
+    // Another day is not about the companion at all.
+    const past = mount(DayDetail, { props: { day, isToday: false, emptyToday: 'x' } });
+    expect(past.find('.empty').text()).toBe('Ancora nessun pomodoro in questo giorno.');
+  });
+
   it('delete asks for confirmation first', async () => {
     const wrapper = mount(DayDetail, { props: { day: makeDay() } });
     const row = wrapper.findAll('.timeline > li')[0];

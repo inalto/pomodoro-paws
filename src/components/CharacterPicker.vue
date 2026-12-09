@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
 import CharacterView from '@/components/CharacterView.vue';
+import PacedSlot from '@/components/PacedSlot.vue';
 import { t } from '@/i18n';
 import type { CharacterConfig, CharacterManifest } from '@/types';
 
@@ -43,7 +44,10 @@ const groups = computed(() =>
           />
           <span class="face">
             <span class="thumb" aria-hidden="true">
-              <CharacterView :config="configFor(character.id)" state="idle" :size="64" :interactive="false" />
+              <!-- The names and the choice are there at once; the pictures come a few per frame. -->
+              <PacedSlot :first="character.id === modelValue">
+                <CharacterView :config="configFor(character.id)" state="idle" :size="64" :interactive="false" still />
+              </PacedSlot>
             </span>
             <span class="name">{{ character.name }}</span>
           </span>
@@ -116,5 +120,21 @@ const groups = computed(() =>
   width: 64px;
   height: 64px;
   pointer-events: none;
+}
+
+/* Windows contrast themes: the selected card is marked with system colours, the focused one with
+   an outline (backgrounds are replaced and shadows dropped there). */
+@media (forced-colors: active) {
+  .face { border-color: CanvasText; }
+  .vh:checked + .face {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .vh:focus-visible + .face {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
 }
 </style>

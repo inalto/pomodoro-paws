@@ -249,6 +249,8 @@ export interface Prefs {
   askDailyGoal: boolean;
   /** Pre-filled value in the goal prompt. */
   defaultGoal: number;
+  /** Single-key shortcuts (Space, R, S, M, ?) are active. UI-only: the core stores prefs as an opaque blob. */
+  shortcuts: boolean;
 }
 
 /** The PKC manifest that accompanies each character SVG (docs/character-format.md). */

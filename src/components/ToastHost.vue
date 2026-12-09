@@ -2,13 +2,54 @@
      readers announce what is added to it. -->
 <script setup lang="ts">
 import { t } from '@/i18n';
-import { dismissToast, toasts } from '@/toast';
+import { dismissToast, pauseToast, resumeToast, toasts } from '@/toast';
+
+// A toast does not go away while it is being read: with the pointer over it, or with the
+// keyboard inside it (WCAG 2.2.1). The clock starts again, in full, when both have left.
+const hovered = new Set<number>();
+
+function onEnter(id: number): void {
+  hovered.add(id);
+  pauseToast(id);
+}
+
+function onLeave(id: number, event: MouseEvent): void {
+  hovered.delete(id);
+  const el = event.currentTarget as HTMLElement | null;
+  if (!el?.contains(document.activeElement)) resumeToast(id);
+}
+
+function onFocusOut(id: number, event: FocusEvent): void {
+  const el = event.currentTarget as HTMLElement | null;
+  if (el?.contains(event.relatedTarget as Node | null)) return;
+  if (!hovered.has(id)) resumeToast(id);
+}
+
+/** Close a toast; when the keyboard was inside it, hand the focus to the page instead of losing it. */
+function close(id: number, event: Event): void {
+  const el = (event.currentTarget as HTMLElement | null)?.closest('li');
+  const hadFocus = !!el?.contains(document.activeElement);
+  hovered.delete(id);
+  dismissToast(id);
+  if (hadFocus) document.getElementById('main')?.focus({ preventScroll: true });
+}
 </script>
 
 <template>
   <div class="toasts" role="region" :aria-label="t.timer.toast.region">
     <ul class="list" role="list" aria-live="polite" aria-relevant="additions text" data-test="toast-list">
-      <li v-for="item in toasts" :key="item.id" class="toast" :class="`is-${item.kind}`" data-test="toast">
+      <li
+        v-for="item in toasts"
+        :key="item.id"
+        class="toast"
+        :class="`is-${item.kind}`"
+        data-test="toast"
+        @mouseenter="onEnter(item.id)"
+        @mouseleave="onLeave(item.id, $event)"
+        @focusin="pauseToast(item.id)"
+        @focusout="onFocusOut(item.id, $event)"
+        @keydown.esc.stop="close(item.id, $event)"
+      >
         <svg class="mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <circle cx="12" cy="12" r="9" />
           <path v-if="item.kind === 'success'" d="m8 12.3 2.7 2.7L16 9.6" />
@@ -21,7 +62,7 @@ import { dismissToast, toasts } from '@/toast';
           class="btn btn-icon btn-ghost close"
           :aria-label="t.timer.toast.dismiss"
           :title="t.timer.toast.dismiss"
-          @click="dismissToast(item.id)"
+          @click="close(item.id, $event)"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />

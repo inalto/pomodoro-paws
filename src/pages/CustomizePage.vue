@@ -9,7 +9,8 @@ import CharacterView from '@/components/CharacterView.vue';
 import ColorSwatches from '@/components/ColorSwatches.vue';
 import VariantPicker from '@/components/VariantPicker.vue';
 import { t } from '@/i18n';
-import { app, savePrefs } from '@/stores/app';
+import { commitPrefs } from '@/commit';
+import { app } from '@/stores/app';
 import { toast } from '@/toast';
 import type { BackgroundPrefs, CharacterConfig, CharacterState } from '@/types';
 
@@ -44,8 +45,9 @@ const stageStyle = computed(() => {
 
 // --- Character -------------------------------------------------------------
 
+// A save that fails rolls the choice back in the store (the preview follows) and says so in a toast.
 function saveCharacter(next: CharacterConfig) {
-  void savePrefs({ character: next });
+  void commitPrefs({ character: next });
 }
 
 function configFor(id: string): CharacterConfig {
@@ -64,7 +66,7 @@ function selectCharacter(id: string) {
     if (key !== id) memory[key] = copy(value);
   }
   memory[current.id] = copy(current);
-  void savePrefs({ character: copy(next), characterMemory: memory });
+  void commitPrefs({ character: copy(next), characterMemory: memory });
 }
 
 function setColor(slot: string, color: string) {
@@ -102,7 +104,7 @@ function surprise() {
 // --- Background ------------------------------------------------------------
 
 function saveBackground(background: BackgroundPrefs) {
-  void savePrefs({ background: { id: background.id, color: background.color } });
+  void commitPrefs({ background: { id: background.id, color: background.color } });
 }
 </script>
 
@@ -138,6 +140,14 @@ function saveBackground(background: BackgroundPrefs) {
       </section>
 
       <div class="options">
+        <!-- On a phone the large preview scrolls away as soon as the options begin: this small
+             copy stays in view, so every choice shows its effect at once. It repeats the preview
+             above, so it is hidden from assistive technology; wide windows, where the large
+             preview is sticky beside the options, do not show it. -->
+        <div class="mini-preview" :style="stageStyle" aria-hidden="true" data-testid="mini-preview">
+          <CharacterView :config="config" :state="previewState" :size="88" label="" still />
+        </div>
+
         <section class="card section" aria-labelledby="cus-character">
           <h2 id="cus-character" class="section-title">{{ c.character.title }}</h2>
           <CharacterPicker
@@ -229,6 +239,22 @@ function saveBackground(background: BackgroundPrefs) {
   border-radius: var(--radius-md);
   overflow: hidden;
 }
+.mini-preview {
+  position: sticky;
+  top: var(--sp-2);
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  height: 6.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+/* A very short window (a phone on its side): a pinned strip would take a third of it. */
+@media (max-height: 480px) {
+  .mini-preview { position: static; }
+}
 .states {
   display: flex;
   flex-wrap: wrap;
@@ -267,6 +293,21 @@ function saveBackground(background: BackgroundPrefs) {
 .vh:focus-visible + .state-face {
   box-shadow: var(--focus-ring);
 }
+
+/* Windows contrast themes: selection and focus drawn with system colours. */
+@media (forced-colors: active) {
+  .state-face { border-color: CanvasText; }
+  .vh:checked + .state-face {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .vh:focus-visible + .state-face {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+}
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -282,5 +323,6 @@ function saveBackground(background: BackgroundPrefs) {
     position: sticky;
     top: var(--sp-4);
   }
+  .mini-preview { display: none; }
 }
 </style>

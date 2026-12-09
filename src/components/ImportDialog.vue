@@ -1,6 +1,8 @@
-<!-- Shows what an import would do (dry run) and writes only after the user confirms. -->
+<!-- Shows what an import would do (dry run) and writes only after the user confirms.
+     Built on the native <dialog>, like ConfirmDialog: the platform traps focus, makes the rest of
+     the page inert, closes on Esc and gives the focus back. It is in the page only while open. -->
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { t } from '@/i18n';
 import { refresh } from '@/stores/app';
 import { toast } from '@/toast';
@@ -23,13 +25,13 @@ const uid = useId();
 const titleId = `${uid}-title`;
 const bodyId = `${uid}-body`;
 
-const panel = ref<HTMLElement | null>(null);
+const dialog = ref<HTMLDialogElement | null>(null);
+const cancelButton = ref<HTMLButtonElement | null>(null);
 const preview = ref<ImportReport | null>(null);
 const errors = ref<string[]>([]);
 const loading = ref(false);
 const importing = ref(false);
 const applySettings = ref(true);
-let opener: HTMLElement | null = null;
 /** Guards against a slow preview of a previous file landing on a newer one. */
 let run = 0;
 
@@ -58,22 +60,33 @@ async function load() {
   }
 }
 
+async function show(): Promise<void> {
+  await nextTick();
+  const el = dialog.value;
+  if (!el || el.open) return;
+  el.showModal();
+  // Nothing is written by cancelling: the safe answer gets the focus.
+  cancelButton.value?.focus();
+}
+
 watch(
   () => [props.open, props.text] as const,
-  async ([open]) => {
+  ([open]) => {
     if (!open) {
       run++;
-      opener?.focus?.();
-      opener = null;
+      // Closed here, before the element leaves the page, so the platform gives the focus back.
+      if (dialog.value?.open) dialog.value.close();
       return;
     }
-    opener ??= document.activeElement instanceof HTMLElement ? document.activeElement : null;
     void load();
-    await nextTick();
-    panel.value?.focus();
+    void show();
   },
   { immediate: true },
 );
+
+onBeforeUnmount(() => {
+  if (dialog.value?.open) dialog.value.close();
+});
 
 async function confirm() {
   if (!canImport.value || importing.value) return;
@@ -101,45 +114,33 @@ function cancel() {
   if (!importing.value) emit('close');
 }
 
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    cancel();
-    return;
-  }
-  if (event.key !== 'Tab' || !panel.value) return;
-  // Keep keyboard focus inside the dialog.
-  const focusable = [...panel.value.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)')];
-  if (focusable.length === 0) {
-    event.preventDefault();
-    return;
-  }
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  const active = document.activeElement;
-  if (event.shiftKey && (active === first || active === panel.value)) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && active === last) {
-    event.preventDefault();
-    first.focus();
-  }
+/** The platform closed the dialog on its own while the parent still wants it open. */
+function onClose() {
+  if (props.open) emit('close');
+}
+
+/** A click on the scrim lands on the <dialog> itself, never on its padded content. */
+function onClick(event: MouseEvent) {
+  if (event.target === dialog.value) cancel();
 }
 </script>
 
 <template>
-  <div v-if="open" class="backdrop" @click.self="cancel">
-    <div
-      ref="panel"
-      class="panel"
-      role="dialog"
-      aria-modal="true"
-      :aria-labelledby="titleId"
-      :aria-describedby="bodyId"
-      tabindex="-1"
-      @keydown="onKeydown"
-    >
-      <h2 :id="titleId" class="title">{{ t.settings.importDialog.title }}</h2>
+  <!-- Esc fires `cancel` first: it is always prevented, and ignored while the import is running. -->
+  <dialog
+    v-if="open"
+    ref="dialog"
+    class="dialog import-dialog"
+    role="dialog"
+    aria-modal="true"
+    :aria-labelledby="titleId"
+    :aria-describedby="bodyId"
+    @cancel.prevent="cancel"
+    @close="onClose"
+    @click="onClick"
+  >
+    <div class="dialog-body">
+      <h2 :id="titleId" class="dialog-title">{{ t.settings.importDialog.title }}</h2>
 
       <div :id="bodyId" class="body">
         <p v-if="loading" role="status">{{ t.settings.importDialog.reading }}</p>
@@ -165,8 +166,15 @@ function onKeydown(event: KeyboardEvent) {
         </template>
       </div>
 
-      <div class="actions">
-        <button type="button" class="btn btn-ghost" data-testid="import-cancel" :disabled="importing" @click="cancel">
+      <div class="dialog-actions">
+        <button
+          ref="cancelButton"
+          type="button"
+          class="btn btn-ghost"
+          data-testid="import-cancel"
+          :disabled="importing"
+          @click="cancel"
+        >
           {{ rejected ? t.common.close : t.common.cancel }}
         </button>
         <button
@@ -181,37 +189,12 @@ function onKeydown(event: KeyboardEvent) {
         </button>
       </div>
     </div>
-  </div>
+  </dialog>
 </template>
 
 <style scoped>
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  place-items: center;
-  padding: var(--sp-4);
-  background: color-mix(in srgb, var(--text) 45%, transparent);
-}
-.panel {
-  width: min(32rem, 100%);
-  max-height: 100%;
-  overflow: auto;
-  padding: var(--sp-5);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-md);
-}
-.panel:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.title {
-  margin: 0 0 var(--sp-3);
-  font-size: var(--fs-lg);
+.import-dialog {
+  width: min(32rem, calc(100vw - 2 * var(--sp-4)));
 }
 .body {
   display: flex;
@@ -261,12 +244,5 @@ function onKeydown(event: KeyboardEvent) {
 .check input:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
-}
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--sp-2);
-  margin-top: var(--sp-5);
 }
 </style>

@@ -1,6 +1,7 @@
 <!-- The Timer page: phase, character, countdown, cycle, task, controls and today's goal. -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { emptyStateFor } from '@/companion';
 import CharacterView from '@/components/CharacterView.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import CycleDots from '@/components/CycleDots.vue';
@@ -14,7 +15,8 @@ import TimerDial from '@/components/TimerDial.vue';
 import { t } from '@/i18n';
 import { miniSupported, openMini } from '@/mini';
 import {
-  app, call, onEvent, pause, progress, reset, resume, savePrefs, selectPhase, setTask, setTodayGoal, skip, start,
+  app, call, goalAskedOn, markGoalAsked, onEvent, pause, progress, reset, resume, savePrefs, selectPhase, setTask,
+  setTodayGoal, skip, skipDiscardsWork, start,
 } from '@/stores/app';
 import { toast } from '@/toast';
 import type { CharacterState, Phase, Prefs } from '@/types';
@@ -41,6 +43,14 @@ async function attempt(action: () => Promise<void>, message: string = t.timer.sh
 
 const justDone = ref(false);
 let doneTimer: ReturnType<typeof setTimeout> | undefined;
+/** The phase that follows was proposed, not started: the celebration lasts until it is started. */
+let celebratingProposal = false;
+
+function endCelebration(): void {
+  clearTimeout(doneTimer);
+  justDone.value = false;
+  celebratingProposal = false;
+}
 
 const characterState = computed<CharacterState>(() => {
   if (justDone.value) return 'done';
@@ -48,12 +58,9 @@ const characterState = computed<CharacterState>(() => {
   return app.timer.phase === 'focus' ? 'focus' : 'break';
 });
 
-/** About 200 px, a little smaller on short screens so the Start button stays in view. */
-const characterSize = ref(200);
-function measure(): void {
-  const height = window.innerHeight;
-  characterSize.value = height >= 900 ? 200 : height >= 780 ? 168 : 136;
-}
+/** The largest the character gets. The stylesheet below makes it smaller where the window is
+ *  short, from the height that is really available, so the whole card stays in view. */
+const CHARACTER_SIZE = 200;
 
 // --- Phase completed: celebrate and propose the next step --------------------
 
@@ -68,10 +75,9 @@ const nextMinutes = computed(() => {
 const stopEvents = onEvent((event) => {
   if (event.type !== 'phase_completed') return;
   justDone.value = true;
+  celebratingProposal = !event.auto_started;
   clearTimeout(doneTimer);
-  doneTimer = setTimeout(() => {
-    justDone.value = false;
-  }, DONE_MS);
+  doneTimer = setTimeout(endCelebration, DONE_MS);
   // When the next phase started on its own the shell shows a toast instead.
   banner.value = event.auto_started ? null : { completed: event.phase, next: event.next_phase };
 });
@@ -79,23 +85,41 @@ const stopEvents = onEvent((event) => {
 // The proposal is over as soon as the timer moves on, however that happened.
 watch(() => [app.timer.status, app.timer.phase] as const, ([status, phase]) => {
   if (banner.value && (status !== 'idle' || phase !== banner.value.next)) banner.value = null;
+  // Started by the user: the character is on a break (or at work) at once, not still cheering
+  // for the seconds that are left of the celebration. A phase that started on its own keeps it.
+  if (status === 'running' && celebratingProposal) endCelebration();
 });
 
-function onBannerStart(): void {
-  banner.value = null;
-  void attempt(start);
+const controls = ref<{ focusPrimary(): void } | null>(null);
+const pageEl = ref<HTMLElement | null>(null);
+
+/** True when the keyboard is nowhere: on the page itself, or on something that has just gone
+ *  (removed from the page, or inside a dialog that has closed). */
+function focusIsLost(): boolean {
+  const active = document.activeElement;
+  if (active === null || active === document.body || !active.isConnected) return true;
+  return active.closest('dialog:not([open])') !== null;
 }
 
-function onBannerSkip(): void {
+async function dismissBanner(): Promise<void> {
+  const inside = pageEl.value?.querySelector('[data-test="done-banner"]')?.contains(document.activeElement) ?? false;
   banner.value = null;
-  void attempt(skip);
+  // The close button goes away with the banner: the keyboard moves to the next step, Start.
+  if (!inside) return;
+  await nextTick();
+  controls.value?.focusPrimary();
 }
 
 // --- Hint under the character -------------------------------------------------
 
+// The greeting names the companion on screen: "Il gatto è pronto", "La volpe è pronta"…
 const hint = computed(() => {
   if (app.timer.status === 'paused') return t.timer.pausedHint;
-  if (app.timer.status === 'idle' && app.today.pomodoros === 0 && banner.value === null) return t.timer.emptyState;
+  if (
+    app.timer.status === 'idle' && app.timer.phase === 'focus' && app.today.pomodoros === 0 && banner.value === null
+  ) {
+    return emptyStateFor(app.prefs.character.id);
+  }
   return '';
 });
 
@@ -121,6 +145,21 @@ function onResetConfirmed(): void {
   void attempt(reset);
 }
 
+// Skipping a focus that is well under way throws it away (it is recorded as interrupted and does
+// not count): like Reset, it asks first. A break, a phase that has not started, or a focus that
+// began a moment ago is skipped at once.
+const confirmSkip = ref(false);
+
+function onSkip(): void {
+  if (skipDiscardsWork()) confirmSkip.value = true;
+  else void attempt(skip);
+}
+
+function onSkipConfirmed(): void {
+  confirmSkip.value = false;
+  void attempt(skip);
+}
+
 const miniAvailable = miniSupported();
 function onMini(): void {
   void attempt(openMini, t.timer.shell.miniFailed);
@@ -144,14 +183,20 @@ function onSaveTask(task: string): void {
   void attempt(() => setTask(task));
 }
 
+/** Enter in the task field: the natural next step is Start. */
+function onTaskCommitted(): void {
+  controls.value?.focusPrimary();
+}
+
 // --- Daily goal ---------------------------------------------------------------
 
 const goalDialog = ref<'daily' | 'edit' | null>(null);
-/** Dates answered in this session, in case localStorage is not available. */
-const askedDates = new Set<string>();
 
+// The answer is remembered in two places: in the store for this visit (it outlives this page,
+// which is created anew every time the user comes back to the Timer), and in localStorage for
+// the next visits of the day, where the browser allows it.
 function wasAsked(date: string): boolean {
-  if (askedDates.has(date)) return true;
+  if (goalAskedOn(date)) return true;
   try {
     return window.localStorage.getItem(GOAL_ASKED_PREFIX + date) !== null;
   } catch {
@@ -161,7 +206,7 @@ function wasAsked(date: string): boolean {
 
 function markAsked(date: string): void {
   if (date === '') return;
-  askedDates.add(date);
+  markGoalAsked(date);
   try {
     const storage = window.localStorage;
     // Only today's mark is useful: drop the older ones.
@@ -171,8 +216,14 @@ function markAsked(date: string): void {
     }
     storage.setItem(GOAL_ASKED_PREFIX + date, '1');
   } catch {
-    // Private mode or storage disabled: the in-memory set still covers this visit.
+    // Private mode or storage disabled: the mark in the store still covers this visit.
   }
+}
+
+/** The question opened by itself, so closing it gives the focus back to nothing: put it on Start. */
+async function settleFocusAfterGoal(): Promise<void> {
+  await nextTick();
+  if (focusIsLost()) controls.value?.focusPrimary();
 }
 
 const goalInitial = computed(() =>
@@ -191,6 +242,7 @@ watch(
 async function onGoalSubmit(value: number, dontAskAgain: boolean): Promise<void> {
   goalDialog.value = null;
   markAsked(app.today.date);
+  void settleFocusAfterGoal();
   await attempt(async () => {
     await setTodayGoal(value);
     // The choice becomes tomorrow's suggestion.
@@ -204,6 +256,7 @@ async function onGoalSubmit(value: number, dontAskAgain: boolean): Promise<void>
 function onGoalDismiss(dontAskAgain: boolean): void {
   const mode = goalDialog.value;
   goalDialog.value = null;
+  void settleFocusAfterGoal();
   if (mode !== 'daily') return;
   markAsked(app.today.date);
   if (dontAskAgain) void attempt(() => savePrefs({ askDailyGoal: false }));
@@ -211,6 +264,7 @@ function onGoalDismiss(dontAskAgain: boolean): void {
 
 function onGoalRemove(): void {
   goalDialog.value = null;
+  void settleFocusAfterGoal();
   // Removing the goal is an answer too: do not ask again today.
   markAsked(app.today.date);
   void attempt(() => setTodayGoal(null));
@@ -219,57 +273,66 @@ function onGoalRemove(): void {
 // --- Lifecycle --------------------------------------------------------------
 
 onMounted(() => {
-  measure();
-  window.addEventListener('resize', measure);
   void loadSuggestions();
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', measure);
   stopEvents();
   clearTimeout(doneTimer);
 });
 </script>
 
 <template>
-  <main class="page page-narrow timer-page">
+  <main ref="pageEl" class="page page-narrow timer-page">
     <h1 class="sr-only">{{ t.timer.title }}</h1>
 
     <div class="card timer-card">
       <PhaseTabs :key="tabsKey" :phase="app.timer.phase" :disabled="locked" @select="onSelectPhase" />
 
-      <div class="character" data-test="timer-character">
-        <CharacterView :config="app.prefs.character" :state="characterState" :size="characterSize" interactive />
+      <!-- Character and countdown: one above the other, side by side where the window is short.
+           What the page has to say (the greeting, or the proposal after a phase) sits with them. -->
+      <div class="stage">
+        <div class="character" data-test="timer-character">
+          <CharacterView :config="app.prefs.character" :state="characterState" :size="CHARACTER_SIZE" interactive />
+        </div>
+
+        <!-- Always in the page (it is a live region); it takes room only while it says something. -->
+        <p class="hint" :class="{ 'is-empty': hint === '' }" role="status" data-test="timer-hint">{{ hint }}</p>
+
+        <SessionDoneBanner
+          v-if="banner"
+          class="proposal"
+          :completed="banner.completed"
+          :next-minutes="nextMinutes"
+          @dismiss="dismissBanner"
+        />
+
+        <TimerDial
+          class="dial-slot"
+          :remaining-ms="app.remainingMs"
+          :progress="progress"
+          :phase="app.timer.phase"
+          :status="app.timer.status"
+        />
       </div>
-
-      <p class="hint" role="status" data-test="timer-hint">{{ hint }}</p>
-
-      <TimerDial
-        :remaining-ms="app.remainingMs"
-        :progress="progress"
-        :phase="app.timer.phase"
-        :status="app.timer.status"
-      />
 
       <CycleDots :done="app.timer.cycle_index" :total="app.settings.cycles_before_long" />
 
-      <SessionDoneBanner
-        v-if="banner"
-        :completed="banner.completed"
-        :next-minutes="nextMinutes"
-        @start="onBannerStart"
-        @skip="onBannerSkip"
-        @dismiss="banner = null"
-      />
+      <!-- Today's goal sits with the cycle, above the buttons: the buttons are the last thing in
+           the card, so they are the last thing to leave the window when it is short. -->
+      <GoalProgress compact :pomodoros="app.today.pomodoros" :goal="app.today.goal" @edit="goalDialog = 'edit'" />
 
       <TaskInput
         :task="app.timer.task"
         :locked="app.timer.phase === 'focus' && locked"
+        :for-next="app.timer.phase !== 'focus'"
         :suggestions="suggestions"
         @save="onSaveTask"
+        @committed="onTaskCommitted"
       />
 
       <TimerControls
+        ref="controls"
         :status="app.timer.status"
         :phase="app.timer.phase"
         :mini="miniAvailable"
@@ -277,11 +340,9 @@ onBeforeUnmount(() => {
         @pause="attempt(pause)"
         @resume="attempt(resume)"
         @reset="onReset"
-        @skip="attempt(skip)"
+        @skip="onSkip"
         @mini="onMini"
       />
-
-      <GoalProgress :pomodoros="app.today.pomodoros" :goal="app.today.goal" @edit="goalDialog = 'edit'" />
     </div>
 
     <GoalPrompt
@@ -304,42 +365,126 @@ onBeforeUnmount(() => {
       @confirm="onResetConfirmed"
       @cancel="confirmReset = false"
     />
+
+    <ConfirmDialog
+      :open="confirmSkip"
+      :title="t.timer.skipFocus.title"
+      :message="t.timer.skipFocus.message"
+      :confirm-label="t.timer.skipFocus.confirm"
+      :cancel-label="t.timer.skipFocus.cancel"
+      danger
+      data-test="skip-confirm"
+      @confirm="onSkipConfirmed"
+      @cancel="confirmSkip = false"
+    />
   </main>
 </template>
 
 <style scoped>
-/* Centred in the column when the window is taller than the card. */
-.timer-page { margin-block: auto; }
+/* The whole card is meant to be in view, with Start as its last large thing: character and
+   countdown take the height that everything else leaves free.
+
+   --avail  the height the page really has: the window, less the tab bar at the bottom of a phone
+            (--nav-h is 0 where the navigation is a side rail) and the safe areas;
+   --chrome what the card holds besides character and countdown (tabs, greeting, cycle, goal,
+            task, buttons, paddings), in rem so that it follows the text size;
+   --stage  what is left for the two of them.
+
+   Where that is too little even for their smallest sizes (a very small phone, very large text)
+   the page simply scrolls, and the tab bar never covers the last button (see .shell-main). */
+.timer-page {
+  margin-block: auto;
+  padding-block: var(--sp-3);
+  --avail: calc(100vh - var(--nav-h) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  --avail: calc(100dvh - var(--nav-h) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  --gap: var(--sp-2);
+  --chrome: 27.5rem;
+  --stage: calc(var(--avail) - var(--chrome));
+  /* One above the other: the character takes two fifths of the room, the countdown the rest. */
+  --character: clamp(5.5rem, calc(var(--stage) * 0.38), 12.5rem);
+  --dial: clamp(9rem, calc(var(--stage) * 0.62 - var(--gap)), 20rem);
+}
 
 /* A grid, so every block takes the full width of the card and centres its own content. */
 .timer-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--sp-2);
+  gap: var(--gap);
+  padding-block: var(--sp-4);
 }
-@media (min-width: 30em) and (min-height: 50em) {
-  .timer-card { gap: var(--sp-3); }
+
+.stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--gap);
+  min-width: 0;
 }
 
 .character {
-  display: grid;
-  place-items: center;
+  width: var(--character);
+  max-width: 100%;
   min-width: 0;
   line-height: 0;
 }
+/* The view is as large as its box here, whatever size it was given in pixels. */
+.character :deep(.character-view) { width: 100% !important; }
 
-/* Always present (it is a live region) and tall enough for two lines, so the dial below does
-   not jump when the message comes and goes. */
+/* The dial takes its size from here (TimerDial reads --dial-max). */
+.dial-slot {
+  --dial-max: var(--dial);
+  width: 100%;
+}
+
 .hint {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.7em;
   margin: 0;
   color: var(--text-muted);
   font-size: var(--fs-sm);
   line-height: 1.35;
   text-align: center;
   text-wrap: balance;
+}
+/* With nothing to say it leaves the layout (no row, no gap) but stays in the page, so what it
+   says next is announced. */
+.hint.is-empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.proposal { justify-self: stretch; }
+
+/* A window that is not tall (most phones in a browser, a laptop, the desktop window at its
+   first size): character and countdown share a row, the countdown the larger of the two, and
+   what the page says goes under them. */
+@media (max-height: 49.9375rem) {
+  .timer-page {
+    padding-block: var(--sp-2);
+    --gap: 0.375rem;
+    --chrome: 25.75rem;
+    --dial: clamp(8.5rem, var(--stage), 15rem);
+  }
+  .timer-card { padding-block: var(--sp-3); }
+  .stage {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
+    align-items: center;
+    justify-items: stretch;
+    column-gap: var(--sp-3);
+    width: min(100%, calc(var(--dial) * 1.75 + var(--sp-3)));
+    margin-inline: auto;
+  }
+  .character {
+    width: 100%;
+    justify-self: end;
+  }
+  .dial-slot { order: 1; }
+  .hint,
+  .proposal {
+    order: 2;
+    grid-column: 1 / -1;
+  }
 }
 </style>

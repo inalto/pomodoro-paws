@@ -44,11 +44,16 @@ function onInput(event: Event) {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
+  min-width: 0;
+  max-width: 100%;
   min-height: var(--tap);
 }
 .range {
   -webkit-appearance: none;
   appearance: none;
+  /* Shrinks before it would stick out of a narrow card (large text on a small phone). */
+  flex: 0 1 auto;
+  min-width: 2.5rem;
   width: min(11rem, 42vw);
   height: var(--tap);
   margin: 0;

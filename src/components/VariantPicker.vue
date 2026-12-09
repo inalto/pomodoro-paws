@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { useId } from 'vue';
 import CharacterView from '@/components/CharacterView.vue';
+import PacedSlot from '@/components/PacedSlot.vue';
 import type { CharacterConfig } from '@/types';
 
 const props = defineProps<{
@@ -44,7 +45,9 @@ function previewConfig(optionId: string): CharacterConfig | null {
         />
         <span class="face">
           <span v-if="config" class="mini" aria-hidden="true">
-            <CharacterView :config="previewConfig(option.id)!" state="idle" :size="48" :interactive="false" />
+            <PacedSlot>
+              <CharacterView :config="previewConfig(option.id)!" state="idle" :size="48" :interactive="false" still />
+            </PacedSlot>
           </span>
           <span class="name">{{ option.label }}</span>
         </span>
@@ -117,5 +120,21 @@ function previewConfig(optionId: string): CharacterConfig | null {
   width: 48px;
   height: 48px;
   pointer-events: none;
+}
+
+/* Windows contrast themes: the selected card is marked with system colours, the focused one with
+   an outline (backgrounds are replaced and shadows dropped there). */
+@media (forced-colors: active) {
+  .face { border-color: CanvasText; }
+  .vh:checked + .face {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .vh:focus-visible + .face {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
 }
 </style>

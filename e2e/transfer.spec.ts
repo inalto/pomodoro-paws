@@ -40,7 +40,7 @@ test('export, clear the history, import: the sessions come back, and a second im
   await expect(summary).toContainText('2 sessioni nel file: 2 nuove, 0 aggiornate, 0 già presenti');
   await expect(summary).toContainText('1 obiettivi nuovi');
   await page.getByTestId('import-confirm').click();
-  await expect(hook(page, 'toast').filter({ hasText: 'Import completato: 2 sessioni nuove' })).toBeVisible();
+  await expect(hook(page, 'toast').filter({ hasText: 'Importazione completata: 2 sessioni nuove' })).toBeVisible();
 
   await goTo(page, 'history');
   await expect(page.locator('.day .session')).toHaveCount(2);
@@ -79,4 +79,48 @@ test('a file that is not an export is refused and nothing changes', async ({ pag
 
   await goTo(page, 'history');
   await expect(page.locator('.day .session')).toHaveCount(1);
+});
+
+test('a file whose preferences are damaged cannot break the app: its sessions arrive, the look stays usable', async ({ page }) => {
+  await openApp(page);
+  await goTo(page, 'customize');
+  await page.getByTestId('surprise').click();
+  await goTo(page, 'settings');
+
+  const start = new Date('2026-12-08T10:00:00+01:00').getTime();
+  const session = (id: string, at: number) => ({
+    id, phase: 'focus', task: 'Importata', planned_ms: 25 * 60_000, actual_ms: 25 * 60_000, started_at_ms: at,
+    ended_at_ms: at + 25 * 60_000, completed: true, tz_offset_min: 60, updated_at_ms: at + 25 * 60_000, deleted: false,
+    device_id: 'altro',
+  });
+  // Not preferences at all, then preferences with every part of the wrong kind.
+  const damaged: unknown[] = [
+    'x', 5, [1, 2],
+    { sound: null, background: 5, character: 'x', characterMemory: [], theme: 42 },
+    { sound: { ambient: null }, background: { id: 5, color: 5 }, character: null },
+  ];
+  for (const [index, prefs] of damaged.entries()) {
+    const file = {
+      format: 'pomodoro-kitty', version: 1, exported_at_ms: start, device_id: 'altro', goals: [],
+      sessions: [session(`imp-${index}`, start + index * 60 * 60_000)], prefs,
+    };
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('import').click()]);
+    await chooser.setFiles({ name: 'storico.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+    await page.getByTestId('import-confirm').click();
+    await expect(hook(page, 'toast').filter({ hasText: 'Importazione completata' }).last()).toBeVisible();
+
+    // The app starts again and every page opens.
+    await page.reload();
+    await expect(page.locator('main h1')).toHaveText('Impostazioni');
+    await expect(hook(page, 'fatal')).toHaveCount(0);
+    for (const name of ['timer', 'history', 'stats', 'customize', 'settings'] as const) {
+      await goTo(page, name);
+      await expect(page.locator('main h1')).toBeVisible();
+    }
+    await expect(page.locator('main h1')).toHaveText('Impostazioni');
+  }
+
+  await goTo(page, 'history');
+  await page.locator('[role="gridcell"][data-date="2026-12-08"]').click();
+  await expect(page.locator('.day .session')).toHaveCount(damaged.length);
 });

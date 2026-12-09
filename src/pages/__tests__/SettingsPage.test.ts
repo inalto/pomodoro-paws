@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
 import type { ImportReport } from '@/types';
 
@@ -61,6 +61,9 @@ vi.mock('@/components/ConfirmDialog.vue', () => ({
 
 const permissionRef = ref('default');
 
+import { __resetCommitForTests } from '@/commit';
+import { installDialogPolyfill } from '@/components/__tests__/dialogPolyfill';
+import { t } from '@/i18n';
 import { defaultPrefs } from '@/prefs';
 import SettingsPage from '@/pages/SettingsPage.vue';
 import { app, call, refresh, savePrefs, saveSettings } from '@/stores/app';
@@ -79,8 +82,11 @@ const report = (over: Partial<ImportReport> = {}): ImportReport => ({
 
 const tid = (id: string) => `[data-testid="${id}"]`;
 
+beforeAll(installDialogPolyfill);
+
 beforeEach(() => {
   vi.clearAllMocks();
+  __resetCommitForTests();
   permissionRef.value = 'default';
   mocks.requestPermission.mockImplementation(async () => 'granted');
   mocks.transfer.pickImportFile.mockResolvedValue(null);
@@ -248,12 +254,142 @@ describe('SettingsPage — notifications', () => {
     expect(wrapper.find(tid('notifications-problem')).text()).toContain('bloccate');
   });
 
+  it('a refusal just now is an alert; a block that was already there is plain text tied to the switch', async () => {
+    permissionRef.value = 'denied';
+    mocks.requestPermission.mockImplementation(async () => 'denied');
+    const wrapper = mount(SettingsPage);
+    const note = wrapper.find(tid('notifications-problem'));
+    expect(note.text()).toContain('bloccate');
+    expect(note.attributes('role')).toBeUndefined();
+    const box = wrapper.find(tid('switch-notifications'));
+    expect(box.attributes('aria-describedby')!.split(' ')).toContain(note.attributes('id'));
+
+    await box.setValue(true);
+    await flushPromises();
+    expect(wrapper.find(tid('notifications-problem')).attributes('role')).toBe('alert');
+  });
+
+  it('says nothing, and describes the switch with its hint alone, when there is no problem', () => {
+    permissionRef.value = 'granted';
+    state.settings.notifications = true;
+    const wrapper = mount(SettingsPage);
+    const box = wrapper.find<HTMLInputElement>(tid('switch-notifications'));
+    expect(box.element.checked).toBe(true);
+    expect(wrapper.find(tid('notifications-problem')).exists()).toBe(false);
+    expect(wrapper.find(tid('notifications-permission')).exists()).toBe(false);
+    expect(box.attributes('aria-describedby')!.split(' ')).toHaveLength(1);
+  });
+
+  describe('the setting is on but this browser was never asked', () => {
+    beforeEach(() => { state.settings.notifications = true; });
+
+    it('shows the switch off and explains, without changing what is stored', async () => {
+      const wrapper = mount(SettingsPage);
+      await flushPromises();
+      expect(wrapper.find<HTMLInputElement>(tid('switch-notifications')).element.checked).toBe(false);
+      expect(wrapper.find(tid('notifications-permission')).text()).toContain(t.settings.notifications.needsPermission);
+      expect(saveSettings).not.toHaveBeenCalled();
+      expect(state.settings.notifications).toBe(true);
+    });
+
+    it('"Consenti le notifiche" asks; once granted the switch is on and the note goes away', async () => {
+      mocks.requestPermission.mockImplementation(async () => {
+        permissionRef.value = 'granted';
+        return 'granted';
+      });
+      const wrapper = mount(SettingsPage, { attachTo: document.body });
+      await wrapper.find(tid('notifications-allow')).trigger('click');
+      await flushPromises();
+      expect(mocks.requestPermission).toHaveBeenCalledTimes(1);
+      const box = wrapper.find<HTMLInputElement>(tid('switch-notifications'));
+      expect(box.element.checked).toBe(true);
+      expect(wrapper.find(tid('notifications-permission')).exists()).toBe(false);
+      expect(saveSettings).not.toHaveBeenCalled();
+      // The button that had the focus is gone: the keyboard is on the switch, not lost.
+      expect(document.activeElement).toBe(box.element);
+      wrapper.unmount();
+    });
+
+    it('when the permission is refused the setting is turned off and the reason is announced', async () => {
+      mocks.requestPermission.mockImplementation(async () => {
+        permissionRef.value = 'denied';
+        return 'denied';
+      });
+      const wrapper = mount(SettingsPage);
+      await wrapper.find(tid('notifications-allow')).trigger('click');
+      await flushPromises();
+      expect(saveSettings).toHaveBeenCalledWith({ notifications: false });
+      expect(wrapper.find(tid('notifications-permission')).exists()).toBe(false);
+      const note = wrapper.find(tid('notifications-problem'));
+      expect(note.text()).toContain('bloccate');
+      expect(note.attributes('role')).toBe('alert');
+    });
+  });
+
   it('turns off without asking', async () => {
     state.settings.notifications = true;
+    permissionRef.value = 'granted'; // on for real: the switch shows on only with the permission
     const wrapper = mount(SettingsPage);
     await wrapper.find(tid('switch-notifications')).setValue(false);
     expect(mocks.requestPermission).not.toHaveBeenCalled();
     expect(saveSettings).toHaveBeenCalledWith({ notifications: false });
+  });
+});
+
+describe('SettingsPage — a save that fails', () => {
+  it('is told once per burst, in Italian, and never becomes an unhandled rejection', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    vi.mocked(saveSettings).mockRejectedValue(new Error('quota'));
+    vi.mocked(savePrefs).mockRejectedValue(new Error('quota'));
+    const wrapper = mount(SettingsPage);
+
+    await wrapper.find(`${tid('stepper-focus_min')} button:last-of-type`).trigger('click');
+    await wrapper.find(tid('switch-auto-breaks')).setValue(true);
+    await wrapper.find(tid('switch-ask-goal')).setValue(false);
+    await wrapper.find(`${tid('volume-master')} input`).setValue('40');
+    await wrapper.find('input[name="pk-theme"][value="dark"]').setValue(true);
+    await flushPromises();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(mocks.toast).toHaveBeenCalledTimes(1);
+    expect(mocks.toast).toHaveBeenCalledWith(t.settings.saveFailed, 'error');
+    expect(error).toHaveBeenCalledTimes(5);
+    expect(unhandled).not.toHaveBeenCalled();
+    process.off('unhandledRejection', unhandled);
+    error.mockRestore();
+  });
+
+  it('a later failure, after the burst, is told again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.mocked(saveSettings).mockRejectedValue(new Error('quota'));
+    const wrapper = mount(SettingsPage);
+    await wrapper.find(tid('switch-auto-breaks')).setValue(true);
+    await flushPromises();
+    vi.setSystemTime(Date.now() + 10_000);
+    await wrapper.find(tid('switch-auto-focus')).setValue(true);
+    await flushPromises();
+    expect(mocks.toast).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('a notification switch whose save fails goes back to off', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(saveSettings).mockRejectedValue(new Error('quota'));
+    mocks.requestPermission.mockImplementation(async () => {
+      permissionRef.value = 'granted';
+      return 'granted';
+    });
+    const wrapper = mount(SettingsPage);
+    const box = wrapper.find<HTMLInputElement>(tid('switch-notifications'));
+    await box.setValue(true);
+    await flushPromises();
+    expect(box.element.checked).toBe(false);
+    expect(mocks.toast).toHaveBeenCalledWith(t.settings.saveFailed, 'error');
+    vi.restoreAllMocks();
   });
 });
 
@@ -316,6 +452,61 @@ describe('SettingsPage — data', () => {
     expect(refresh).toHaveBeenCalled();
     expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('40 sessioni nuove'), 'success');
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('the import preview is a native modal dialog: Cancel has the focus, and closing gives it back to the button', async () => {
+    mocks.transfer.pickImportFile.mockResolvedValue('FILE');
+    mocks.transfer.previewImport.mockResolvedValue(report());
+    const wrapper = mount(SettingsPage, { attachTo: document.body });
+    const button = wrapper.find<HTMLButtonElement>(tid('import'));
+    button.element.focus();
+    await button.trigger('click');
+    await flushPromises();
+
+    const dialog = wrapper.find<HTMLDialogElement>('dialog.import-dialog');
+    expect(dialog.exists()).toBe(true);
+    expect(dialog.element.hasAttribute('open')).toBe(true);
+    expect(document.activeElement).toBe(wrapper.find(tid('import-cancel')).element);
+
+    // Esc: the platform fires `cancel`, which the dialog turns into its own way of closing.
+    const cancel = new Event('cancel', { cancelable: true });
+    dialog.element.dispatchEvent(cancel);
+    await flushPromises();
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(wrapper.find('dialog.import-dialog').exists()).toBe(false);
+    expect(document.activeElement).toBe(button.element);
+    wrapper.unmount();
+  });
+
+  it('Esc and the scrim do nothing while the import is being written', async () => {
+    mocks.transfer.pickImportFile.mockResolvedValue('FILE');
+    mocks.transfer.previewImport.mockResolvedValue(report());
+    let finish: (r: ImportReport) => void = () => {};
+    mocks.transfer.runImport.mockReturnValue(new Promise<ImportReport>((resolve) => { finish = resolve; }));
+    const wrapper = mount(SettingsPage, { attachTo: document.body });
+    await wrapper.find(tid('import')).trigger('click');
+    await flushPromises();
+    await wrapper.find(tid('import-confirm')).trigger('click');
+
+    const dialog = wrapper.find<HTMLDialogElement>('dialog.import-dialog');
+    dialog.element.dispatchEvent(new Event('cancel', { cancelable: true }));
+    await dialog.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('dialog.import-dialog').exists()).toBe(true);
+
+    finish(report({ dry_run: false }));
+    await flushPromises();
+    expect(wrapper.find('dialog.import-dialog').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('a cancelled file picker leaves the keyboard on the Import button', async () => {
+    const wrapper = mount(SettingsPage, { attachTo: document.body });
+    const button = wrapper.find<HTMLButtonElement>(tid('import'));
+    await button.trigger('click');
+    await flushPromises();
+    expect(document.activeElement).toBe(button.element);
     wrapper.unmount();
   });
 

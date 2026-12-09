@@ -13,9 +13,20 @@ const props = withDefaults(defineProps<{
   locked?: boolean;
   /** Recent tasks, most recent first. */
   suggestions?: string[];
-}>(), { locked: false, suggestions: () => [] });
+  /** The field is shown during a break: the task is for the focus that comes next. */
+  forNext?: boolean;
+}>(), { locked: false, suggestions: () => [], forNext: false });
 
-const emit = defineEmits<{ save: [task: string] }>();
+const emit = defineEmits<{
+  save: [task: string];
+  /** Enter was pressed with a keyboard in an unlocked field: the parent decides where the focus goes next. */
+  committed: [];
+}>();
+
+/** A phone or tablet: Enter there means "close the on-screen keyboard". */
+function isTouch(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+}
 
 const uid = useId();
 const inputId = `${uid}-input`;
@@ -54,7 +65,10 @@ function onBlur(): void {
 async function onEnter(): Promise<void> {
   commit();
   if (!props.locked) {
-    input.value?.blur(); // closes the on-screen keyboard
+    // Touch: closing the on-screen keyboard is the point. With a real keyboard a blur would drop
+    // the focus on the page: the parent moves it on instead (to Start).
+    if (isTouch()) input.value?.blur();
+    else emit('committed');
     return;
   }
   // Back to the text view: keep the keyboard where the user was.
@@ -111,7 +125,7 @@ async function startEditing(): Promise<void> {
 
     <div v-else class="field">
       <label class="label" :for="inputId">
-        {{ t.timer.task.label }}
+        {{ forNext ? t.timer.task.labelNext : t.timer.task.label }}
         <span class="optional">({{ t.timer.task.optional }})</span>
       </label>
       <input

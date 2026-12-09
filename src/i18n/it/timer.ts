@@ -7,6 +7,11 @@ export const timer = {
 
   /** Shown while idle and nothing has been completed today. Keep the sentence exactly as it is. */
   emptyState: 'Il gatto è pronto. Premi Start quando lo sei anche tu.',
+  /** The same greeting with another companion as its subject: "La volpe è pronta. Premi Start…". */
+  emptyStateFor: (subject: string, feminine: boolean) =>
+    `${subject} è ${feminine ? 'pronta' : 'pronto'}. Premi Start quando lo sei anche tu.`,
+  /** And for a character the copy has no article for (see common.companions). */
+  emptyStateOther: 'Tutto pronto. Premi Start quando lo sei anche tu.',
   pausedHint: 'In pausa. Riprendi quando vuoi.',
 
   shell: {
@@ -27,7 +32,7 @@ export const timer = {
     /** Accessible name of the countdown, e.g. "Tempo rimasto, Focus". */
     label: (phase: string) => `Tempo rimasto, ${phase}`,
     paused: 'In pausa',
-    /** Announced once per whole minute while the timer runs. */
+    /** Announced near the end of a running phase (5 minutes left, then 1). */
     minutesLeft: (n: number) => (n === 1 ? 'Manca 1 minuto' : `Mancano ${n} minuti`),
     /** Announced when the phase changes. */
     phaseChanged: (phase: string, n: number) => `${phase}: ${minutes(n)}`,
@@ -35,11 +40,13 @@ export const timer = {
 
   cycle: {
     label: (done: number, total: number) =>
-      `Ciclo: ${done} focus completati su ${total} prima della pausa lunga`,
+      `Ciclo: ${done === 1 ? '1 focus completato' : `${done} focus completati`} su ${total} prima della pausa lunga`,
   },
 
   task: {
     label: 'Cosa farai in questa sessione?',
+    /** The same field during a break, where the task is for the focus that comes next. */
+    labelNext: 'Cosa farai nel prossimo focus?',
     placeholder: 'Es. ripassare il capitolo 3',
     optional: 'facoltativo',
     current: 'Task di questa sessione',
@@ -57,6 +64,13 @@ export const timer = {
     skip: 'Salta',
     skipBreak: 'Salta la pausa',
     mini: 'Apri la mini finestra',
+  },
+
+  skipFocus: {
+    title: 'Saltare questo focus?',
+    message: 'Il pomodoro in corso non verrà contato.',
+    confirm: 'Salta',
+    cancel: 'Continua',
   },
 
   reset: {
@@ -90,9 +104,6 @@ export const timer = {
     region: 'Sessione completata',
     afterFocus: (n: number) => `Ottimo lavoro! Pausa di ${minutes(n)}?`,
     afterBreak: 'Pronto per un altro focus?',
-    startBreak: 'Inizia la pausa',
-    skipBreak: 'Salta la pausa',
-    startFocus: 'Inizia',
     dismiss: 'Chiudi il messaggio',
     /** Toasts: the next phase started on its own, or the user is on another page. */
     focusAutoStarted: 'Focus completato: la pausa è iniziata.',
@@ -107,10 +118,11 @@ export const timer = {
     space: 'Spazio',
     toggle: 'Avvia, metti in pausa o riprendi',
     reset: 'Azzera la sessione',
-    skip: 'Salta la fase in corso',
+    skip: 'Salta la fase in corso (chiede conferma durante un focus)',
     mini: 'Apri la mini finestra',
     help: 'Mostra questa lista',
-    note: 'Le scorciatoie non si attivano mentre scrivi in un campo.',
+    note: 'Spazio, R, S e M valgono nella pagina Timer, quando la tastiera non è su un campo o su un pulsante. Puoi disattivarle in Impostazioni.',
+    off: 'Le scorciatoie sono disattivate. Puoi riattivarle in Impostazioni, alla voce Aspetto.',
   },
 
   toast: {

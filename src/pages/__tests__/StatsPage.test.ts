@@ -5,7 +5,7 @@ import { makeStats, zeroStats } from '@/components/__tests__/historyFixtures';
 
 vi.mock('@/stores/app', async () => {
   const { reactive } = await import('vue');
-  return { app: reactive({ dataVersion: 0 }), call: vi.fn() };
+  return { app: reactive({ dataVersion: 0, today: { date: '2026-12-09' } }), call: vi.fn() };
 });
 vi.mock('@/toast', () => ({ toast: vi.fn() }));
 
@@ -14,7 +14,7 @@ import { app, call } from '@/stores/app';
 
 const callMock = vi.mocked(call);
 enableAutoUnmount(afterEach);
-const state = app as unknown as { dataVersion: number };
+const state = app as unknown as { dataVersion: number; today: { date: string } };
 
 function serve(stats: Stats): void {
   callMock.mockImplementation((async () => ({ type: 'stats', stats })) as unknown as typeof call);
@@ -35,6 +35,7 @@ function tile(wrapper: Awaited<ReturnType<typeof mountPage>>, label: string): st
 beforeEach(() => {
   vi.clearAllMocks();
   state.dataVersion = 0;
+  state.today.date = '2026-12-09';
   serve(makeStats());
 });
 
@@ -90,6 +91,30 @@ describe('StatsPage', () => {
     expect(wrapper.text()).toContain('Chiudi il tuo primo pomodoro');
     expect(wrapper.findAll('.tile')).toHaveLength(0);
     expect(wrapper.findAll('figure.chart')).toHaveLength(0);
+  });
+
+  it('reloads when the day changes at midnight, though nothing new was recorded', async () => {
+    const wrapper = await mountPage();
+    expect(callMock).toHaveBeenCalledTimes(1);
+    expect(tile(wrapper, 'Oggi')).toContain(String(makeStats().today.pomodoros));
+
+    serve(makeStats({ today: { pomodoros: 0, focus_ms: 0 } }));
+    state.today.date = '2026-12-10';
+    await flushPromises();
+    expect(callMock).toHaveBeenCalledTimes(2);
+    expect(tile(wrapper, 'Oggi')).toContain('0 pomodori');
+  });
+
+  it('still opens when the stats carry a date the calendar does not have', async () => {
+    const stats = makeStats();
+    stats.best_day = { date: '285428-06-01', pomodoros: 9 };
+    stats.last_30_days[0] = { ...stats.last_30_days[0], date: '2026-02-31' };
+    serve(stats);
+    const wrapper = await mountPage();
+    expect(wrapper.find('[data-testid="stats-error"]').exists()).toBe(false);
+    expect(wrapper.findAll('.tile')).toHaveLength(9);
+    expect(tile(wrapper, 'Giorno migliore')).toContain('285428-06-01');
+    expect(wrapper.findAll('figure.chart')[0].findAll('tbody tr')[0].text()).toContain('2026-02-31');
   });
 
   it('reloads when dataVersion changes', async () => {

@@ -59,6 +59,8 @@ export interface FakeBackend extends Backend {
 
 const MIN = 60_000;
 const MAX_TASK_CHARS = 120;
+/** pk-core's `AUTO_START_GRACE_MS`: how late a completion can be noticed and still chain the next phase. */
+const AUTO_START_GRACE_MS = 120_000;
 
 function localDate(ms: number): string {
   const d = new Date(ms);
@@ -262,7 +264,19 @@ export function createFakeBackend(overrides: FakeOverrides = {}): FakeBackend {
         break;
       }
       case 'tick': {
-        if (t.status !== 'running' || t.ends_at_ms === null || now < t.ends_at_ms) break;
+        if (t.status !== 'running' || t.ends_at_ms === null) break;
+        if (t.ends_at_ms - now > t.duration_ms && now >= 0) {
+          // As in the core (`Timer::reanchor`): an end further away than the whole phase means the
+          // clock was set back. The countdown restarts from what was left at the last start or
+          // resume, and the start moves with it.
+          const left = Math.min(Math.max(0, t.remaining_ms), t.duration_ms);
+          fake.timer = {
+            ...t, ends_at_ms: now + left,
+            started_at_ms: t.started_at_ms === null ? null : Math.min(t.started_at_ms, now - (t.duration_ms - left)),
+          };
+          break;
+        }
+        if (now < t.ends_at_ms) break;
         const session = record(now, true);
         if (session === null) break;
         // A session counts on the local day it started.
@@ -273,8 +287,12 @@ export function createFakeBackend(overrides: FakeOverrides = {}): FakeBackend {
         }
         const next = advance(session.phase, true);
         toIdle(next);
-        const autoStarted = next === 'focus' ? fake.settings.auto_start_focus : fake.settings.auto_start_breaks;
-        if (autoStarted) begin(session.ended_at_ms);
+        // As in the core: a completion noticed long after the fact starts nothing by itself, and a
+        // phase that does start by itself starts now, not when the last one ended.
+        const fresh = now - session.ended_at_ms <= AUTO_START_GRACE_MS;
+        const autoStarted = fresh
+          && (next === 'focus' ? fake.settings.auto_start_focus : fake.settings.auto_start_breaks);
+        if (autoStarted) begin(now);
         events.push(
           { type: 'phase_completed', phase: session.phase, session, next_phase: next, auto_started: autoStarted },
           { type: 'data_changed' },
@@ -287,6 +305,10 @@ export function createFakeBackend(overrides: FakeOverrides = {}): FakeBackend {
       case 'select_phase':
         if (t.status !== 'idle') {
           return { response: { type: 'error', message: 'La fase si può cambiare solo a timer fermo.' }, events };
+        }
+        // As in the core: turning down a long break that is due starts a new cycle.
+        if (command.phase !== 'long_break' && t.cycle_index >= fake.settings.cycles_before_long) {
+          fake.timer = { ...t, cycle_index: 0 };
         }
         toIdle(command.phase);
         break;

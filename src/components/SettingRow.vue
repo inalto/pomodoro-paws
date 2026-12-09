@@ -37,7 +37,8 @@ const hintId = `${uid}-hint`;
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  flex: 1 1 12rem;
+  /* Narrow enough that "Prova" + switch stay beside the label on a 375px phone. */
+  flex: 1 1 8rem;
   min-width: 0;
 }
 .setting-label {
@@ -55,5 +56,9 @@ const hintId = `${uid}-hint`;
   gap: var(--sp-2);
   min-width: 0;
   max-width: 100%;
+  /* When the control wraps under its label it stays at the right edge, where every other
+     control of the page is, instead of jumping to the left. */
+  margin-left: auto;
+  justify-content: flex-end;
 }
 </style>

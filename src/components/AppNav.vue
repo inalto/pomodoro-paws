@@ -153,6 +153,11 @@ const items: { name: IconId; label: string }[] = [
   outline: 2px solid transparent;
   box-shadow: inset 0 0 0 3px var(--accent);
 }
+/* Windows contrast themes drop the pill's tint and give every link the same colour: the page you
+   are on would look like the others. There the pill is drawn as an outline in the selection colour. */
+@media (forced-colors: active) {
+  .link[aria-current='page']::before { border: 2px solid Highlight; }
+}
 
 .icon {
   position: relative;

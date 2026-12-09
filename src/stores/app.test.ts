@@ -202,6 +202,45 @@ describe('countdown', () => {
     expect(ticks()).toBe(0);
   });
 
+  it('never shows more than the length of the phase when the clock is set backwards', async () => {
+    await start();
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    expect(app.remainingMs).toBe(20 * MIN);
+
+    // The wall clock jumps back three hours while the session runs.
+    vi.setSystemTime(T0 - 180 * MIN);
+    window.dispatchEvent(new Event('focus'));
+    expect(app.remainingMs).toBe(app.timer.duration_ms);
+    expect(progress.value).toBeGreaterThanOrEqual(0);
+    expect(progress.value).toBeLessThanOrEqual(1);
+  });
+
+  it('asks the engine for a new end when the clock was set back, so the countdown does not stall', async () => {
+    await start();
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    expect(ticks()).toBe(0);
+
+    const back = T0 - 180 * MIN;
+    vi.setSystemTime(back);
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    expect(ticks()).toBe(1);
+    expect(app.timer).toMatchObject({ status: 'running', ends_at_ms: back + 25 * MIN });
+
+    // The countdown moves again, and no further tick is sent until the phase is over.
+    await vi.advanceTimersByTimeAsync(MIN);
+    expect(app.remainingMs).toBe(24 * MIN);
+    expect(ticks()).toBe(1);
+  });
+
+  it('does not tick for a clock that is only a moment behind', async () => {
+    await start();
+    vi.setSystemTime(T0 - 1500);
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    expect(ticks()).toBe(0);
+  });
+
   it('also refreshes on focus and pageshow', async () => {
     await start();
     vi.setSystemTime(T0 + MIN);

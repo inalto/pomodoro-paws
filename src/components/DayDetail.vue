@@ -1,6 +1,6 @@
 <!-- Everything about one day: goal vs done, focus time, time per task, and the sessions timeline. -->
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
 import type { DayDetail, Session } from '@/types';
 import { t } from '@/i18n';
 import { LIMITS } from '@/config';
@@ -11,11 +11,13 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import SessionRow from '@/components/SessionRow.vue';
 import TaskBreakdown from '@/components/TaskBreakdown.vue';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   day: DayDetail;
   /** Today's goal can be changed here. */
   isToday?: boolean;
-}>();
+  /** What an empty today says: it names the companion on the timer, which the owner knows. */
+  emptyToday?: string;
+}>(), { isToday: false, emptyToday: t.history.emptyToday });
 
 /** Fired after a session or the goal changed, so the owner can reload. */
 const emit = defineEmits<{ changed: [] }>();
@@ -56,6 +58,32 @@ async function updateTask(session: Session, task: string): Promise<void> {
   }
 }
 
+const root = ref<HTMLElement | null>(null);
+const heading = ref<HTMLElement | null>(null);
+
+const deleteButtons = () => Array.from(root.value?.querySelectorAll<HTMLElement>('[data-test="session-delete"]') ?? []);
+
+/** Position, among the delete buttons, of the one whose session is being deleted. */
+let refocusAt: number | null = null;
+
+// The deleted row takes the keyboard focus away with it (the dialog had given it back to that
+// row's button). Once the list is drawn again the focus goes to the row that took its place,
+// or the one before, or the heading of the day when the list is empty: never to nowhere.
+watch(
+  () => sessions.value.map((s) => s.id).join(' '),
+  async () => {
+    if (refocusAt === null) return;
+    const index = refocusAt;
+    refocusAt = null;
+    await nextTick();
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && active.isConnected) return;
+    const buttons = deleteButtons();
+    (buttons[index] ?? buttons[buttons.length - 1] ?? heading.value)?.focus();
+  },
+  { flush: 'post' },
+);
+
 const pendingDelete = ref<Session | null>(null);
 const deleteMessage = computed(() =>
   pendingDelete.value ? t.history.deleteMessage(formatTime(pendingDelete.value.started_at_ms)) : '',
@@ -65,19 +93,23 @@ async function confirmDelete(): Promise<void> {
   const session = pendingDelete.value;
   pendingDelete.value = null;
   if (!session) return;
+  const focusRows = sessions.value.filter((s) => s.phase === 'focus');
+  const index = focusRows.findIndex((s) => s.id === session.id);
   try {
     await call({ type: 'delete_session', id: session.id }, 'ok');
+    refocusAt = index < 0 ? 0 : index;
     toast(t.history.deleted, 'success');
     emit('changed');
   } catch {
+    refocusAt = null;
     toast(t.history.deleteError, 'error');
   }
 }
 </script>
 
 <template>
-  <section class="day stack" :aria-labelledby="headingId">
-    <h2 :id="headingId" class="section-title date">{{ formatDateLong(day.date) }}</h2>
+  <section ref="root" class="day stack" :aria-labelledby="headingId">
+    <h2 :id="headingId" ref="heading" class="section-title date" tabindex="-1">{{ formatDateLong(day.date) }}</h2>
 
     <dl class="summary">
       <div class="figure">
@@ -125,7 +157,7 @@ async function confirmDelete(): Promise<void> {
     </form>
 
     <p v-if="sessions.length === 0" class="empty muted">
-      {{ isToday ? t.history.emptyToday : t.history.emptyDay }}
+      {{ isToday ? emptyToday : t.history.emptyDay }}
     </p>
 
     <template v-else>
@@ -164,6 +196,7 @@ async function confirmDelete(): Promise<void> {
 <style scoped>
 .day { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); min-width: 0; }
 .date { margin: 0; }
+.date:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 4px; }
 .date::first-letter { text-transform: uppercase; }
 
 .summary {
@@ -214,6 +247,13 @@ async function confirmDelete(): Promise<void> {
 .goal-bar::-webkit-progress-bar { background: var(--surface-2); }
 .goal-bar::-webkit-progress-value { background: var(--accent); border-radius: var(--radius-pill); }
 .goal-bar::-moz-progress-bar { background: var(--accent); border-radius: var(--radius-pill); }
+/* Windows contrast themes: an edge for the track, the system highlight for what is done. */
+@media (forced-colors: active) {
+  .goal-bar { border: 1px solid CanvasText; background: Canvas; }
+  .goal-bar::-webkit-progress-bar { background: Canvas; }
+  .goal-bar::-webkit-progress-value { background: Highlight; }
+  .goal-bar::-moz-progress-bar { background: Highlight; }
+}
 .reached {
   font-size: var(--fs-sm);
   font-weight: 600;

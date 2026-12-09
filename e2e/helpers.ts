@@ -56,7 +56,8 @@ export async function runPhase(page: Page, minutes: number): Promise<void> {
 export async function focusAndSkipBreak(page: Page, task: string, minutes = 25): Promise<void> {
   await setTask(page, task);
   await runPhase(page, minutes);
-  await hook(page, 'done-skip').click();
+  // The proposal is a message; the break is skipped with the usual button (one click, no question).
+  await hook(page, 'timer-skip').click();
   await expect(page.locator('html')).toHaveAttribute('data-phase', 'focus');
   await expect(hook(page, 'timer-primary')).toContainText('Start');
 }

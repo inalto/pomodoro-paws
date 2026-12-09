@@ -111,7 +111,10 @@ const summary = computed(() => {
       </text>
     </svg>
 
-    <table class="sr-only">
+    <!-- The wrapper is what hides the table: a <table> takes the width its content asks for
+         whatever its own width says, and a wide hidden table made the page scroll sideways. -->
+    <div class="sr-only">
+    <table>
       <caption>{{ title }}</caption>
       <thead>
         <tr>
@@ -126,6 +129,7 @@ const summary = computed(() => {
         </tr>
       </tbody>
     </table>
+    </div>
   </figure>
 </template>
 
@@ -140,6 +144,11 @@ const summary = computed(() => {
   font-variant-numeric: tabular-nums;
 }
 .bar { fill: var(--accent); }
+@media (forced-colors: active) {
+  .bar { fill: Highlight; }
+  .guide, .baseline { stroke: CanvasText; }
+  .axis { fill: CanvasText; }
+}
 .bar:hover { opacity: 0.8; }
 .guide {
   stroke: var(--border);

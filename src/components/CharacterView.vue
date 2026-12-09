@@ -16,7 +16,9 @@ const props = withDefaults(defineProps<{
   interactive?: boolean;
   /** Accessible name; decorative (aria-hidden) when omitted. */
   label?: string;
-}>(), { state: 'idle', size: 200, interactive: true, label: undefined });
+  /** A still picture (a thumbnail): no loops, no blink, no pointer tracking, whatever the motion preference. */
+  still?: boolean;
+}>(), { state: 'idle', size: 200, interactive: true, label: undefined, still: false });
 
 const host = ref<HTMLElement | null>(null);
 let engine: CharacterEngine | null = null;
@@ -40,16 +42,28 @@ function mount(): void {
   engine?.destroy();
   const asset = getCharacter(props.config.id);
   mountedId.value = asset.manifest.id;
-  engine = new CharacterEngine(el, asset, { interactive: props.interactive, reducedMotion: prefersReducedMotion() });
+  engine = new CharacterEngine(el, asset, {
+    interactive: props.interactive,
+    reducedMotion: prefersReducedMotion(),
+    still: props.still,
+  });
   engine.setConfig(props.config);
   engine.setState(props.state);
 }
 
-onMounted(() => {
-  mount();
+/** Follow the motion preference of the page. A still picture has nothing to follow. */
+function watchMotion(on: boolean): void {
+  observer?.disconnect();
+  observer = null;
+  if (!on || typeof MutationObserver === 'undefined') return;
   observer = new MutationObserver(() => engine?.setOptions({ reducedMotion: prefersReducedMotion() }));
   const targets = new Set([document.documentElement, host.value?.ownerDocument.documentElement ?? document.documentElement]);
   for (const target of targets) observer.observe(target, { attributes: true, attributeFilter: ['data-motion'] });
+}
+
+onMounted(() => {
+  mount();
+  watchMotion(!props.still);
 });
 
 onBeforeUnmount(() => {
@@ -69,6 +83,11 @@ watch(
 );
 watch(() => props.state, (state) => engine?.setState(state));
 watch(() => props.interactive, (interactive) => engine?.setOptions({ interactive }));
+watch(() => props.still, (still) => {
+  // The preference may have changed while nobody was watching it.
+  engine?.setOptions({ still, reducedMotion: prefersReducedMotion() });
+  watchMotion(!still);
+});
 </script>
 
 <template>

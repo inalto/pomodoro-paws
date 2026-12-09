@@ -2,7 +2,7 @@
 // The real WebAssembly core is not needed here (its own test is wasm-pkg.test.ts).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Envelope, Outcome, PkEvent, Request, Session, TimerState } from '@/types';
-import { CORRUPT_KEY, STATE_KEY, createWasmBackend, newId } from './wasm';
+import { CORRUPT_KEY, CORRUPT_LATER_KEY, STATE_KEY, createWasmBackend, newId } from './wasm';
 import type { BackendWarning, EngineFactory, EventChannel, PkEngineLike, StorageLike, WasmBackend } from './wasm';
 
 const PHASE_MS = 60_000;
@@ -391,6 +391,47 @@ describe('WasmBackend', () => {
     expect(await readNote(backend)).toEqual(['mine']);
   });
 
+  it('puts its own state back over an unreadable one from another tab, after keeping a copy', async () => {
+    const { factory } = stubEngines();
+    const storage = memoryStorage();
+    const backend = await create({ engineFactory: factory, storage });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await backend.call({ type: 'set_prefs', prefs: 'mine' as never });
+    const good = storage.getItem(STATE_KEY);
+
+    storage.writeFromElsewhere(STATE_KEY, '{not json');
+    window.dispatchEvent(new StorageEvent('storage', { key: STATE_KEY }));
+
+    // A reload now would find a state it can read, and the odd text is not lost either.
+    expect(storage.getItem(STATE_KEY)).toBe(good);
+    expect(storage.getItem(CORRUPT_KEY)).toBe('{not json');
+    expect(errors).toHaveBeenCalledTimes(1);
+
+    // The tab still follows what other tabs save afterwards.
+    const other = { ...(JSON.parse(good ?? '{}') as StubState), note: 'theirs' };
+    storage.writeFromElsewhere(STATE_KEY, JSON.stringify(other));
+    expect(await readNote(backend)).toEqual(['theirs']);
+  });
+
+  it('does not write over an unreadable state from another tab when no copy of it can be kept', async () => {
+    const { factory } = stubEngines();
+    const storage = memoryStorage();
+    const warnings: BackendWarning[] = [];
+    const backend = await create({ engineFactory: factory, storage, onWarning: (w) => warnings.push(w) });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await backend.call({ type: 'set_prefs', prefs: 'mine' as never });
+
+    storage.writeFromElsewhere(STATE_KEY, '{not json');
+    storage.failing = true;
+    window.dispatchEvent(new StorageEvent('storage', { key: STATE_KEY }));
+    storage.failing = false;
+    await backend.call({ type: 'set_prefs', prefs: 'still mine' as never });
+
+    expect(storage.getItem(STATE_KEY)).toBe('{not json');
+    expect(warnings).toEqual(['storage_unavailable']);
+    expect(await readNote(backend)).toEqual(['still mine']);
+  });
+
   it('keeps the timer working in memory when storage fails, and warns exactly once', async () => {
     const { factory } = stubEngines();
     const storage = memoryStorage();
@@ -458,6 +499,100 @@ describe('WasmBackend', () => {
     expect(created).toHaveLength(1);
     expect(created[0].saved).toBeUndefined();
     expect((await backend.call(START)).type).toBe('timer');
+  });
+
+  it('recovers what can still be read of a damaged state, keeps a copy of it and saves the result', async () => {
+    const { factory, created } = stubEngines();
+    const damaged = '{"device_id":"dev-1","note":"kept","completed":["a","b"],"ends_at":null,"session_id":null,';
+    const recovering: EngineFactory = (saved, seed) => factory(saved, seed);
+    recovering.recover = (saved, seed) => {
+      expect(saved).toBe(damaged);
+      const whole = factory(`${saved.slice(0, -1)}}`, seed);
+      return { ...whole, skipped_rows: () => 3 };
+    };
+    const storage = memoryStorage({ [STATE_KEY]: damaged });
+    const warnings: BackendWarning[] = [];
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const backend = await create({ engineFactory: recovering, storage, onWarning: (w) => warnings.push(w) });
+
+    expect(warnings).toEqual(['state_recovered']);
+    expect(storage.getItem(CORRUPT_KEY)).toBe(damaged);
+    expect(created).toHaveLength(1); // no empty engine was made on the way
+    expect(await readNote(backend)).toEqual(['kept', 'a', 'b']);
+    // Saved at once: a reload loads it with the plain constructor.
+    const stored = storage.getItem(STATE_KEY) ?? '';
+    expect(() => factory(stored, 'other-seed')).not.toThrow();
+    expect((JSON.parse(stored) as StubState).device_id).toBe('dev-1');
+    expect(errors.mock.calls.some((call) => String(call[0]).includes('3 unreadable entries'))).toBe(true);
+  });
+
+  it('starts fresh when nothing of the damaged state can be recovered', async () => {
+    const { factory, created } = stubEngines();
+    const hopeless: EngineFactory = (saved, seed) => factory(saved, seed);
+    hopeless.recover = () => {
+      throw new Error('saved state cannot be recovered');
+    };
+    const storage = memoryStorage({ [STATE_KEY]: 'not json' });
+    const warnings: BackendWarning[] = [];
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await create({ engineFactory: hopeless, storage, onWarning: (w) => warnings.push(w) });
+
+    expect(warnings).toEqual(['state_corrupt']);
+    expect(storage.getItem(CORRUPT_KEY)).toBe('not json');
+    expect(created).toHaveLength(1);
+    expect(created[0].saved).toBeUndefined();
+  });
+
+  it('never replaces the first copy of a damaged state: a later one goes next to it', async () => {
+    const { factory } = stubEngines();
+    const storage = memoryStorage({ [STATE_KEY]: '{"second":', [CORRUPT_KEY]: '{"first":' });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await create({ engineFactory: factory, storage });
+
+    expect(storage.getItem(CORRUPT_KEY)).toBe('{"first":');
+    expect(storage.getItem(CORRUPT_LATER_KEY)).toBe('{"second":');
+  });
+
+  it('keeps one copy when the same damaged state is met again', async () => {
+    const { factory } = stubEngines();
+    const storage = memoryStorage({ [STATE_KEY]: '{"first":', [CORRUPT_KEY]: '{"first":' });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await create({ engineFactory: factory, storage });
+
+    expect(storage.getItem(CORRUPT_KEY)).toBe('{"first":');
+    expect(storage.getItem(CORRUPT_LATER_KEY)).toBeNull();
+  });
+
+  it('leaves a damaged state where it is when no copy of it can be stored', async () => {
+    const { factory } = stubEngines();
+    const storage = memoryStorage({ [STATE_KEY]: '{"broken":' });
+    storage.failing = true;
+    const warnings: BackendWarning[] = [];
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const backend = await create({ engineFactory: factory, storage, onWarning: (w) => warnings.push(w) });
+    storage.failing = false;
+    expect((await backend.call(START)).type).toBe('timer');
+
+    // The only copy of the unreadable text is the one in place: nothing was written over it.
+    expect(storage.getItem(STATE_KEY)).toBe('{"broken":');
+    expect(warnings).toEqual(['state_corrupt', 'storage_unavailable']);
+  });
+
+  it('sends the technical reason of a failed call to the console, not to the caller', async () => {
+    const { factory } = stubEngines();
+    let detail: string | undefined;
+    const telling: EngineFactory = (saved, seed) => ({ ...factory(saved, seed), last_error_detail: () => detail });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const backend = await create({ engineFactory: telling, storage: memoryStorage() });
+
+    await backend.call(SNAPSHOT);
+    expect(errors).not.toHaveBeenCalled();
+
+    detail = 'EOF while parsing an object at line 1 column 40';
+    const response = await backend.call(SNAPSHOT);
+    expect(errors).toHaveBeenCalledTimes(1);
+    expect(errors.mock.calls[0].join(' ')).toContain(detail);
+    expect(JSON.stringify(response)).not.toContain(detail);
   });
 
   it('rejects when the engine itself fails', async () => {

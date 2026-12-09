@@ -22,7 +22,8 @@ const tint = computed(() => props.modelValue.color ?? active.value.color);
 function swatchStyle(id: string): Record<string, string> {
   const bg = getBackground(id);
   // The custom tint follows the user from one background to the next.
-  return bg.css(props.modelValue.color ?? bg.color, props.dark);
+  const paint = bg.preview ?? bg.css;
+  return paint(props.modelValue.color ?? bg.color, props.dark);
 }
 
 function selectBackground(id: string) {
@@ -153,7 +154,7 @@ function setTint(color: string | null) {
   width: var(--tap);
   height: var(--tap);
   padding: 2px;
-  border: 2px solid var(--border);
+  border: 2px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
   cursor: pointer;
@@ -161,5 +162,26 @@ function setTint(color: string | null) {
 .tint-input:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+
+/* Windows contrast themes: the thumbnails are the content and keep their colours; the selected
+   card is marked with system colours, the focused one with an outline (shadows are dropped). */
+@media (forced-colors: active) {
+  .swatch {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+  }
+  .face { border-color: CanvasText; }
+  .vh:checked + .face {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .vh:focus-visible + .face,
+  .tint-input:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
 }
 </style>

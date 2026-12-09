@@ -41,28 +41,41 @@ describe('TimerDial', () => {
     expect(w.find('[data-test="timer-ring"]').attributes('stroke-dasharray')).toBe('1 1');
   });
 
-  it('announces politely once per whole minute, not every second', async () => {
+  it('announces politely only near the end: at five minutes and at one, not every minute', async () => {
     const w = render({ status: 'running' });
     const region = w.find('[data-test="timer-announce"]');
     expect(region.attributes('aria-live')).toBe('polite');
     expect(announced(w)).toBe('');
 
-    // 24:59 … 24:01: the clock moves, nothing is said.
-    for (const ms of [25 * MIN - 1000, 25 * MIN - 30_000, 24 * MIN + 1000]) {
+    // 24:59 … 5:01: the clock moves, whole minutes go by, nothing is said.
+    for (const ms of [25 * MIN - 1000, 24 * MIN, 23 * MIN, 10 * MIN, 6 * MIN, 5 * MIN + 1000]) {
       await w.setProps({ remainingMs: ms });
-      expect(announced(w)).toBe('');
+      expect(announced(w), `${ms} ms left`).toBe('');
     }
-    // The display reaches 24:00.
-    await w.setProps({ remainingMs: 24 * MIN });
-    expect(announced(w)).toBe(t.timer.dial.minutesLeft(24));
-    await w.setProps({ remainingMs: 24 * MIN - 20_000 });
-    expect(announced(w)).toBe(t.timer.dial.minutesLeft(24));
-    await w.setProps({ remainingMs: 23 * MIN });
-    expect(announced(w)).toBe(t.timer.dial.minutesLeft(23));
+    // The display reaches 5:00.
+    await w.setProps({ remainingMs: 5 * MIN });
+    expect(announced(w)).toBe('Mancano 5 minuti');
+    // 4, 3 and 2 minutes pass in silence.
+    for (const ms of [4 * MIN, 3 * MIN, 2 * MIN, MIN + 1000]) {
+      await w.setProps({ remainingMs: ms });
+      expect(announced(w)).toBe('Mancano 5 minuti');
+    }
     await w.setProps({ remainingMs: MIN });
     expect(announced(w)).toBe('Manca 1 minuto');
     // Nothing for "0 minutes": the phase change speaks instead.
     await w.setProps({ remainingMs: 0 });
+    expect(announced(w)).toBe('Manca 1 minuto');
+  });
+  it('a countdown that jumps past a mark (a sleeping tab) says where it is now', async () => {
+    const w = render({ status: 'running' });
+    await w.setProps({ remainingMs: 4 * MIN - 20_000 });
+    expect(announced(w)).toBe(t.timer.dial.minutesLeft(4));
+  });
+  it('a short phase that starts below five minutes speaks only at the last one', async () => {
+    const w = render({ status: 'running', phase: 'short_break', remainingMs: 3 * MIN });
+    await w.setProps({ remainingMs: 2 * MIN });
+    expect(announced(w)).toBe('');
+    await w.setProps({ remainingMs: MIN });
     expect(announced(w)).toBe('Manca 1 minuto');
   });
 
@@ -78,7 +91,7 @@ describe('TimerDial', () => {
 
   it('clears the announcement when the timer goes back to idle', async () => {
     const w = render({ status: 'running' });
-    await w.setProps({ remainingMs: 24 * MIN });
+    await w.setProps({ remainingMs: 5 * MIN });
     expect(announced(w)).not.toBe('');
     await w.setProps({ status: 'idle', remainingMs: 25 * MIN });
     expect(announced(w)).toBe('');

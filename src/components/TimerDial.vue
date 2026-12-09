@@ -1,6 +1,8 @@
 <!-- The countdown: a large tabular mm:ss inside a progress ring in the colour of the phase.
      The visible time changes every second, so it is not a live region; a separate polite one
-     speaks only when the phase changes and once per whole minute. -->
+     speaks only when the phase changes and near the end of a running phase: when five minutes
+     are left, and when one is. (Once a minute, for 25 minutes, was an interruption to the very
+     work the timer is there to protect.) -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { formatClock } from '@/format';
@@ -26,6 +28,14 @@ const wholeMinutes = computed(() => Math.ceil(Math.max(0, Math.ceil(props.remain
 
 const announcement = ref('');
 
+/** The minutes at which a running countdown speaks. */
+const ANNOUNCE_AT = [5, 1] as const;
+
+/** True when the countdown has just reached, or jumped past (a sleeping tab), one of those marks. */
+function crossed(before: number, now: number): boolean {
+  return ANNOUNCE_AT.some((mark) => before > mark && now <= mark);
+}
+
 watch(
   () => [props.phase, wholeMinutes.value, props.status] as const,
   ([phase, minutes, status], [oldPhase, oldMinutes, oldStatus]) => {
@@ -34,7 +44,7 @@ watch(
     } else if (status === 'idle' && oldStatus !== 'idle') {
       // After a reset the same minute can come round again: an unchanged text would not be spoken.
       announcement.value = '';
-    } else if (status === 'running' && minutes < oldMinutes && minutes >= 1) {
+    } else if (status === 'running' && minutes >= 1 && crossed(oldMinutes, minutes)) {
       announcement.value = t.timer.dial.minutesLeft(minutes);
     }
   },
@@ -90,8 +100,9 @@ watch(
   position: relative;
   display: grid;
   place-items: center;
-  width: min(100%, 20rem, 30vh);
-  min-width: min(100%, 11rem);
+  /* --dial-max comes from the page that lays the dial out; alone, a quarter of the window. */
+  width: min(100%, var(--dial-max, min(20rem, 26vh)));
+  min-width: min(100%, 8.5rem);
   aspect-ratio: 1;
   container-type: inline-size;
   --dial: var(--focus-accent);

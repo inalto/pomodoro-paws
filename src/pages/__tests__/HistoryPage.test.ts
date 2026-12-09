@@ -1,16 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import type { Request } from '@/types';
-import { TODAY, emptyDay, makeDay, makeStats, shift } from '@/components/__tests__/historyFixtures';
+import { TODAY, emptyDay, makeDay, makeHeatmap, makeStats, shift } from '@/components/__tests__/historyFixtures';
+
+const clock = vi.hoisted(() => ({ today: '2026-12-09' }));
 
 vi.mock('@/stores/app', async () => {
   const { reactive } = await import('vue');
   return {
-    app: reactive({ dataVersion: 0 }),
+    app: reactive({
+      dataVersion: 0,
+      today: { date: '2026-12-09' },
+      prefs: { character: { id: 'cat', colors: {}, variants: {} } },
+    }),
     call: vi.fn(),
     setTodayGoal: vi.fn(async () => undefined),
     localDate: (d?: Date) => {
-      if (!d) return '2026-12-09';
+      if (!d) return clock.today;
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     },
   };
@@ -36,7 +42,11 @@ import { app, call } from '@/stores/app';
 import { toast } from '@/toast';
 
 const callMock = vi.mocked(call);
-const state = app as unknown as { dataVersion: number };
+const state = app as unknown as {
+  dataVersion: number;
+  today: { date: string };
+  prefs: { character: { id: string } };
+};
 
 function respond(request: Request): unknown {
   if (request.type === 'get_stats') return { type: 'stats', stats: makeStats() };
@@ -64,6 +74,9 @@ async function mountPage() {
 beforeEach(() => {
   vi.clearAllMocks();
   state.dataVersion = 0;
+  clock.today = TODAY;
+  state.today.date = TODAY;
+  state.prefs.character.id = 'cat';
   serve();
 });
 
@@ -138,6 +151,90 @@ describe('HistoryPage', () => {
     await flushPromises();
     expect(requests('get_stats')).toHaveLength(2);
     expect(requests('get_day')).toHaveLength(2);
+    wrapper.unmount();
+  });
+
+  it('follows the day across midnight while it is open: today moves, and so do the heatmap and the day', async () => {
+    const wrapper = await mountPage();
+    expect(wrapper.find('[role="gridcell"][aria-current="date"]').attributes('data-date')).toBe(TODAY);
+    expect(requests('get_stats')).toHaveLength(1);
+
+    // Midnight: the clock and the store are on the new day; nothing was recorded, so
+    // dataVersion does not move.
+    const tomorrow = shift(TODAY, 1);
+    clock.today = tomorrow;
+    callMock.mockImplementation((async (request: Request) => {
+      if (request.type === 'get_stats') return { type: 'stats', stats: makeStats({ heatmap: makeHeatmap(tomorrow) }) };
+      return respond(request);
+    }) as unknown as typeof call);
+    state.today.date = tomorrow;
+    await flushPromises();
+
+    expect(requests('get_stats')).toHaveLength(2);
+    expect(requests('get_day').at(-1)).toEqual({ type: 'get_day', date: tomorrow });
+    expect(wrapper.find('[role="gridcell"][aria-current="date"]').attributes('data-date')).toBe(tomorrow);
+    expect(wrapper.find('[role="gridcell"][aria-selected="true"]').attributes('data-date')).toBe(tomorrow);
+    // "Oggi" is where the user already is.
+    expect(wrapper.find<HTMLButtonElement>('.today-btn').element.disabled).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('is laid out wide, for the whole year, with the day in a narrower column', async () => {
+    const wrapper = await mountPage();
+    expect(wrapper.find('main').classes()).toEqual(expect.arrayContaining(['page', 'page-wide']));
+    wrapper.unmount();
+  });
+
+  it('the empty state of today names the companion that is on the timer', async () => {
+    callMock.mockImplementation((async (request: Request) => {
+      if (request.type === 'get_day') return { type: 'day', day: emptyDay(request.date) };
+      return respond(request);
+    }) as unknown as typeof call);
+    const withCat = await mountPage();
+    expect(withCat.find('.empty').text()).toBe('Ancora nessun pomodoro oggi. Il gatto ti aspetta al timer.');
+    withCat.unmount();
+
+    state.prefs.character.id = 'penguin';
+    const withPenguin = await mountPage();
+    expect(withPenguin.find('.empty').text()).toBe('Ancora nessun pomodoro oggi. Il pinguino ti aspetta al timer.');
+    withPenguin.unmount();
+  });
+
+  it('after a delete the keyboard lands on the next row, not on the page', async () => {
+    let day = makeDay();
+    callMock.mockImplementation((async (request: Request) => {
+      if (request.type === 'get_day') return { type: 'day', day };
+      if (request.type === 'delete_session') {
+        day = makeDay({ sessions: day.sessions.filter((s) => s.id !== request.id) });
+        return { type: 'ok' };
+      }
+      return respond(request);
+    }) as unknown as typeof call);
+    const wrapper = await mountPage();
+    const deleteButtons = () => wrapper.findAll('[data-test="session-delete"]');
+    expect(deleteButtons()).toHaveLength(3);
+
+    // The first focus session goes: the one that follows takes its place.
+    await deleteButtons()[0].trigger('click');
+    await wrapper.find('[data-test="confirm-yes"]').trigger('click');
+    await flushPromises();
+    expect(deleteButtons()).toHaveLength(2);
+    expect(document.activeElement).toBe(deleteButtons()[0].element);
+
+    // The last one goes: the row before it.
+    await deleteButtons()[1].trigger('click');
+    await wrapper.find('[data-test="confirm-yes"]').trigger('click');
+    await flushPromises();
+    expect(deleteButtons()).toHaveLength(1);
+    expect(document.activeElement).toBe(deleteButtons()[0].element);
+
+    // No focus session left to delete: the heading of the day.
+    await deleteButtons()[0].trigger('click');
+    await wrapper.find('[data-test="confirm-yes"]').trigger('click');
+    await flushPromises();
+    expect(deleteButtons()).toHaveLength(0);
+    expect(document.activeElement).toBe(wrapper.find('.day h2').element);
+    expect(document.activeElement).not.toBe(document.body);
     wrapper.unmount();
   });
 

@@ -33,4 +33,13 @@ export const notifications = {
   /** The saved data could not be read and the app started from scratch. */
   stateCorrupt:
     'I dati salvati non erano leggibili: si riparte da zero. Una copia è stata conservata nel browser.',
+  /** The saved data was damaged: what could be read is back, the rest was left out. */
+  stateRecovered:
+    'Una parte dei dati salvati non era leggibile: ho recuperato tutto il resto. Una copia dei dati originali è stata conservata nel browser.',
+
+  /** The sentence for each warning of the backend layer. */
+  warning: (kind: 'storage_unavailable' | 'state_corrupt' | 'state_recovered'): string => {
+    if (kind === 'state_corrupt') return notifications.stateCorrupt;
+    return kind === 'state_recovered' ? notifications.stateRecovered : notifications.storageUnavailable;
+  },
 };

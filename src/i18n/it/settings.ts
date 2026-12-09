@@ -5,6 +5,7 @@ const sessions = (n: number) => (n === 1 ? '1 sessione' : `${n} sessioni`);
 export const settings = {
   title: 'Impostazioni',
   intro: 'Ogni modifica viene salvata e applicata subito.',
+  saveFailed: 'Non sono riuscito a salvare la modifica. Riprova.',
   minutes: 'minuti',
   decrease: (label: string) => `Diminuisci: ${label}`,
   increase: (label: string) => `Aumenta: ${label}`,
@@ -58,6 +59,8 @@ export const settings = {
     denied:
       'Le notifiche sono bloccate per questa app. Per attivarle, consenti le notifiche nelle impostazioni del browser o del sistema, poi riprova qui.',
     unsupported: 'Questo dispositivo non supporta le notifiche.',
+    needsPermission: 'Le notifiche sono attive, ma qui manca ancora il permesso di mostrarle: senza, non arriveranno.',
+    allow: 'Consenti le notifiche',
   },
 
   appearance: {
@@ -66,6 +69,8 @@ export const settings = {
     themes: { system: 'Sistema', light: 'Chiaro', dark: 'Scuro' } satisfies Record<ThemeChoice, string>,
     motion: 'Animazioni',
     motions: { system: 'Sistema', reduced: 'Ridotte', full: 'Complete' } satisfies Record<MotionChoice, string>,
+    shortcuts: 'Scorciatoie da tastiera',
+    shortcutsHint: 'Spazio, R, S e M comandano il timer dalla pagina Timer; «?» mostra l’elenco.',
   },
 
   data: {
@@ -104,7 +109,7 @@ export const settings = {
     confirm: 'Importa',
     importing: 'Importo…',
     done: (r: ImportReport) =>
-      `Import completato: ${r.sessions_added} sessioni nuove, ${r.sessions_updated} aggiornate, ` +
+      `Importazione completata: ${r.sessions_added} sessioni nuove, ${r.sessions_updated} aggiornate, ` +
       `${r.sessions_deleted} eliminate · ${r.goals_added} obiettivi nuovi` +
       (r.settings_applied ? ' · impostazioni applicate' : ''),
   },

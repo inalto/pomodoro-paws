@@ -315,6 +315,33 @@ input.switch:disabled,
   cursor: not-allowed;
 }
 
+/* Windows contrast themes replace every background: on and off would differ only by the place of
+   a thumb nobody could see. Track and thumb are drawn with system colours instead. */
+@media (forced-colors: active) {
+  input.switch,
+  .switch > input[type='checkbox'] {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    background-color: Canvas;
+  }
+  input.switch::before,
+  .switch > input[type='checkbox']::before { background-color: ButtonText; }
+  input.switch:checked,
+  .switch > input[type='checkbox']:checked {
+    border-color: Highlight;
+    background-color: Highlight;
+  }
+  input.switch:checked::before,
+  .switch > input[type='checkbox']:checked::before { background-color: HighlightText; }
+  input.switch:disabled,
+  .switch > input[type='checkbox']:disabled {
+    opacity: 1;
+    border-color: GrayText;
+  }
+  input.switch:disabled::before,
+  .switch > input[type='checkbox']:disabled::before { background-color: GrayText; }
+}
+
 /* Range: a slim track filled up to the thumb where the engine allows it. */
 :where(input[type='range']) {
   appearance: none;
@@ -420,6 +447,18 @@ a.chip:active { transform: scale(0.97); }
 button.chip:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+/* Windows contrast themes: the selected chip is marked with system colours. */
+@media (forced-colors: active) {
+  .chip.is-active,
+  .chip[aria-pressed='true'],
+  .chip[aria-checked='true'],
+  .chip[aria-current='true'] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+  }
 }
 
 /* --- Dialogs ------------------------------------------------------------- */

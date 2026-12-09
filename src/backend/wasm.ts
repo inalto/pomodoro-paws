@@ -7,22 +7,41 @@ import type { Backend } from './backend';
 import type { Envelope, Outcome, PkEvent, Request, Response } from '@/types';
 
 export const STATE_KEY = 'pk.state.v1';
-/** Where an unreadable saved state is moved, so nothing is destroyed silently. */
+/** Where an unreadable saved state is copied before anything overwrites it: nothing is destroyed silently. */
 export const CORRUPT_KEY = 'pk.state.v1.corrupt';
+/** A later unreadable state, when `CORRUPT_KEY` already holds an earlier one (which is never overwritten). */
+export const CORRUPT_LATER_KEY = 'pk.state.v1.corrupt.later';
 export const CHANNEL_NAME = 'pk-events';
 
-/** Problems the user should hear about once. */
-export type BackendWarning = 'storage_unavailable' | 'state_corrupt';
+/**
+ * Problems the user should hear about once.
+ * - `storage_unavailable`: nothing can be written (private mode, quota, site data blocked).
+ * - `state_recovered`: the saved state was damaged; what could still be read was kept.
+ * - `state_corrupt`: the saved state was unreadable as a whole; the app started empty.
+ */
+export type BackendWarning = 'storage_unavailable' | 'state_corrupt' | 'state_recovered';
 
 /** The part of the wasm `PkEngine` this backend needs. Tests inject a stub. */
 export interface PkEngineLike {
   call(envelope_json: string, now_ms: number, new_id: string): string;
   save(): string;
   next_wake_ms(): number | undefined;
+  /** Entries a recovered state had to leave out (0 for a state that loaded whole). */
+  skipped_rows?(): number;
+  /** The technical reason behind the last call that failed, for the console only. */
+  last_error_detail?(): string | undefined;
   free?(): void;
 }
 
-export type EngineFactory = (savedStateJson: string | undefined, seedDeviceId: string) => PkEngineLike;
+/**
+ * Makes an engine from a saved state. It throws when that state cannot be read in full: the
+ * backend then keeps a copy of the text and asks `recover` for whatever is still readable.
+ */
+export interface EngineFactory {
+  (savedStateJson: string | undefined, seedDeviceId: string): PkEngineLike;
+  /** Loads every row that can still be read. Throws only if nothing can. Optional for stubs. */
+  recover?(savedStateJson: string, seedDeviceId: string): PkEngineLike;
+}
 
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -86,7 +105,14 @@ async function loadEngineFactory(): Promise<EngineFactory> {
   if (!load) throw new Error('WebAssembly core missing: run "npm run build:wasm".');
   const wasm = await load();
   await wasm.default();
-  return (saved, seed) => new wasm.PkEngine(saved, seed);
+  return engineFactoryOf(wasm.PkEngine);
+}
+
+/** The factory over the wasm `PkEngine` class (already initialised). */
+export function engineFactoryOf(PkEngine: WasmModule['PkEngine']): EngineFactory {
+  const factory: EngineFactory = (saved, seed) => new PkEngine(saved, seed);
+  factory.recover = (saved, seed) => PkEngine.recover(saved, seed);
+  return factory;
 }
 
 function defaultStorage(): StorageLike | null {
@@ -123,6 +149,13 @@ export async function createWasmBackend(options: WasmBackendOptions = {}): Promi
   let lastPersisted: string | null = null;
   /** The last write failed: memory is ahead of storage, so storage must not be loaded over it. */
   let dirty = false;
+  /**
+   * Storage holds a damaged state that could not be copied aside: writing over it would destroy
+   * the only copy of what this build cannot read. The app runs in memory until the next load.
+   */
+  let frozen = false;
+  /** The last text from another tab that could not be loaded (reported once, not at every wake-up). */
+  let rejected: string | null = null;
   let wakeTimer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
 
@@ -143,7 +176,7 @@ export async function createWasmBackend(options: WasmBackendOptions = {}): Promi
 
   function persist(): boolean {
     const json = engine.save();
-    if (storage) {
+    if (storage && !frozen) {
       try {
         storage.setItem(STATE_KEY, json);
         lastPersisted = json;
@@ -158,28 +191,53 @@ export async function createWasmBackend(options: WasmBackendOptions = {}): Promi
     return false;
   }
 
+  /**
+   * Keep a copy of a saved state that cannot be read, before anything is written over it.
+   * The first copy ever made is never replaced (it is the one with the most history in it);
+   * a later one goes next to it. Returns false when the copy could not be stored.
+   */
+  function keepCopy(saved: string): boolean {
+    if (!storage) return false;
+    try {
+      const first = storage.getItem(CORRUPT_KEY);
+      if (first === saved) return true;
+      storage.setItem(first === null ? CORRUPT_KEY : CORRUPT_LATER_KEY, saved);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function startEngine(): PkEngineLike {
     const saved = read();
-    if (saved !== null) {
-      try {
-        const loaded = factory(saved, seed);
-        lastPersisted = saved;
-        return loaded;
-      } catch (error) {
-        console.error('[pk] saved state is unreadable, starting fresh', error);
-        try {
-          storage?.setItem(CORRUPT_KEY, saved);
-        } catch {
-          // No room for a copy. Starting fresh still beats an app that can never open again.
-        }
-        warn('state_corrupt');
-      }
+    if (saved === null) return factory(undefined, seed);
+    try {
+      const loaded = factory(saved, seed);
+      lastPersisted = saved;
+      return loaded;
+    } catch (error) {
+      console.error('[pk] saved state is unreadable', error);
     }
+    // From here on the stored text is damaged. It is overwritten only once a copy of it is safe.
+    if (!keepCopy(saved)) frozen = true;
+    try {
+      const recovered = factory.recover?.(saved, seed);
+      if (recovered) {
+        const skipped = recovered.skipped_rows?.() ?? 0;
+        console.error(`[pk] recovered the saved state, ${skipped} unreadable entries left out`);
+        warn('state_recovered');
+        return recovered;
+      }
+    } catch (error) {
+      console.error('[pk] nothing of the saved state could be recovered, starting fresh', error);
+    }
+    warn('state_corrupt');
     return factory(undefined, seed);
   }
 
   let engine = startEngine();
-  // A fresh engine has just created its device id: store it so the id is stable from the first visit.
+  // A fresh engine has just created its device id, and a recovered one differs from the damaged
+  // text it came from: store it at once, so the next load finds a state it can read.
   if (lastPersisted === null) persist();
 
   /** Adopt what another tab saved. Returns true if the engine was replaced. */
@@ -194,7 +252,15 @@ export async function createWasmBackend(options: WasmBackendOptions = {}): Promi
       lastPersisted = saved;
       return true;
     } catch (error) {
-      console.error('[pk] could not load the state saved by another tab', error);
+      // This tab keeps its own good state and puts it back in storage, so that the next load (of
+      // this or any other tab) finds something it can read. A copy of the text is kept first, as
+      // at start-up; if neither can be written the tab goes on in memory.
+      if (saved !== rejected) {
+        rejected = saved;
+        console.error('[pk] could not load the state saved by another tab', error);
+        if (!keepCopy(saved)) frozen = true;
+        persist();
+      }
       return false;
     }
   }
@@ -230,6 +296,9 @@ export async function createWasmBackend(options: WasmBackendOptions = {}): Promi
   function run(request: Request, wakeFloorMs = 0): Outcome {
     const envelope: Envelope = { request, tz_offset_min: -new Date().getTimezoneOffset() };
     const outcome = JSON.parse(engine.call(JSON.stringify(envelope), Date.now(), newId())) as Outcome;
+    // The answer carries the sentence for the user; the technical reason goes to the console.
+    const detail = engine.last_error_detail?.();
+    if (detail !== undefined && detail !== null) console.error(`[pk] ${request.type} failed in the core:`, detail);
     const events = Array.isArray(outcome.events) ? outcome.events : [];
     const stored = events.length > 0 || writes(request) ? persist() : !dirty;
     if (events.length > 0) {
@@ -306,6 +375,7 @@ export async function createWasmBackend(options: WasmBackendOptions = {}): Promi
     },
 
     dispose(): void {
+      if (disposed) return; // the wasm engine must be freed exactly once
       disposed = true;
       if (wakeTimer !== undefined) clearTimeout(wakeTimer);
       wakeTimer = undefined;

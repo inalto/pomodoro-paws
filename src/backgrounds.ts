@@ -12,6 +12,9 @@ export interface BackgroundDef {
   color: string;
   /** Returns CSS declarations for the full-page layer given a tint and the theme. */
   css(tint: string, dark: boolean): Record<string, string>;
+  /** The same drawing made to fit a small thumbnail, for backgrounds whose subject would fall
+   *  outside one (the shelf sits at the bottom of a large tile). Without it, `css` is the preview. */
+  preview?(tint: string, dark: boolean): Record<string, string>;
 }
 
 type Rgb = [number, number, number];
@@ -24,7 +27,10 @@ const COCOA: Rgb = [36, 31, 27];
 const SUN: Rgb = [240, 163, 107];
 const FALLBACK_TINT = '#f3e6d3';
 
-function parseHex(hex: string): Rgb {
+function parseHex(hex: unknown): Rgb {
+  // Stored tints come from user data (an import file included): anything that is not a colour
+  // falls back to the default tint instead of breaking the page.
+  if (typeof hex !== 'string') return parseHex(FALLBACK_TINT);
   const short = /^#?([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(hex.trim());
   if (short) return [1, 2, 3].map((i) => parseInt(short[i] + short[i], 16)) as Rgb;
   const long = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
@@ -125,6 +131,32 @@ function blob(color: string, shape: string, at: string): string {
   return `radial-gradient(${shape} at ${at}, ${color} 96%, transparent)`;
 }
 
+/** The shelf with its two pots, drawn at scale `k` on a tile anchored at `position`. */
+function shelf(tint: string, dark: boolean, k: number, position?: string): Record<string, string> {
+  const c = tones(tint, dark);
+  const px = (n: number) => `${Number((n * k).toFixed(2))}px`;
+  const tile = `${px(280)} ${px(240)}`;
+  const on = (image: string) => ({ image, size: tile, position });
+  const circle = (r: number) => `circle ${px(r)}`;
+  const ellipse = (rx: number, ry: number) => `ellipse ${px(rx)} ${px(ry)}`;
+  const at = (x: number, y: number) => `${px(x)} ${px(y)}`;
+  return layers(c.base, [
+    // The board, in front of the pots.
+    on(`linear-gradient(180deg, transparent calc(100% - ${px(10)}), ${c.deep} calc(100% - ${px(10)}))`),
+    // Two round pots standing on it.
+    on(blob(c.deep, ellipse(22, 17), at(62, 216))),
+    on(blob(c.deep, ellipse(18, 15), at(196, 218))),
+    // A leafy bush …
+    on(blob(c.soft, circle(19), at(62, 184))),
+    on(blob(c.soft, circle(13), at(45, 194))),
+    on(blob(c.soft, circle(14), at(80, 193))),
+    // … and a cactus with two arms.
+    on(blob(c.soft, ellipse(12, 32), at(196, 176))),
+    on(blob(c.soft, ellipse(6, 12), at(178, 184))),
+    on(blob(c.soft, ellipse(6, 11), at(214, 172))),
+  ]);
+}
+
 const L = timer.backgrounds;
 
 export const BACKGROUNDS: BackgroundDef[] = [
@@ -214,24 +246,12 @@ export const BACKGROUNDS: BackgroundDef[] = [
     label: L.shelf,
     color: '#a8bfa0',
     css(tint, dark) {
-      const c = tones(tint, dark);
-      const tile = '280px 240px';
-      const on = (image: string) => ({ image, size: tile });
-      return layers(c.base, [
-        // The board, in front of the pots.
-        on(`linear-gradient(180deg, transparent calc(100% - 10px), ${c.deep} calc(100% - 10px))`),
-        // Two round pots standing on it.
-        on(blob(c.deep, 'ellipse 22px 17px', '62px 216px')),
-        on(blob(c.deep, 'ellipse 18px 15px', '196px 218px')),
-        // A leafy bush …
-        on(blob(c.soft, 'circle 19px', '62px 184px')),
-        on(blob(c.soft, 'circle 13px', '45px 194px')),
-        on(blob(c.soft, 'circle 14px', '80px 193px')),
-        // … and a cactus with two arms.
-        on(blob(c.soft, 'ellipse 12px 32px', '196px 176px')),
-        on(blob(c.soft, 'ellipse 6px 12px', '178px 184px')),
-        on(blob(c.soft, 'ellipse 6px 11px', '214px 172px')),
-      ]);
+      return shelf(tint, dark, 1);
+    },
+    // The board is 240 px down the tile and a thumbnail is 56 px tall: drawn as it is, the
+    // thumbnail shows an empty wall. A smaller tile hung from the bottom edge shows the shelf.
+    preview(tint, dark) {
+      return shelf(tint, dark, 0.3, '0 100%');
     },
   },
   {

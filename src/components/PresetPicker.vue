@@ -133,4 +133,23 @@ const activeId = computed(
   background: var(--surface-2);
   color: var(--text);
 }
+
+/* Windows contrast themes: the selected card is marked with system colours, the focused one with
+   an outline (backgrounds are replaced and shadows dropped there). */
+@media (forced-colors: active) {
+  .card-face { border-color: CanvasText; }
+  .vh:checked + .card-face {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  /* The two lines of the card set their own colour: on the selection they take the system one. */
+  .vh:checked + .card-face .preset-name,
+  .vh:checked + .card-face .preset-values { color: HighlightText; }
+  .vh:focus-visible + .card-face {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+}
 </style>

@@ -46,13 +46,18 @@ const rows = computed(() =>
   display: grid;
   gap: var(--sp-3);
 }
+/* Name and figures share a line while there is room for a readable name; in a narrow card (a
+   small phone, large text) the figures go under it, instead of squeezing the name into a column
+   one letter wide. */
 .task {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-1) var(--sp-3);
   align-items: baseline;
 }
 .name {
+  flex: 1 1 6rem;
+  min-width: 0;
   overflow-wrap: anywhere;
   color: var(--text);
 }
@@ -61,7 +66,11 @@ const rows = computed(() =>
   font-style: italic;
 }
 .amount {
-  white-space: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow-wrap: anywhere;
+  text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
@@ -70,7 +79,7 @@ const rows = computed(() =>
   font-size: var(--fs-sm);
 }
 .track {
-  grid-column: 1 / -1;
+  flex: 0 0 100%;
   height: 10px;
   border-radius: var(--radius-pill);
   background: var(--surface-2);
@@ -81,5 +90,10 @@ const rows = computed(() =>
   height: 100%;
   border-radius: var(--radius-pill);
   background: var(--accent);
+}
+/* Windows contrast themes: an edge for the track, the system highlight for the share. */
+@media (forced-colors: active) {
+  .track { border: 1px solid CanvasText; background: Canvas; }
+  .fill { forced-color-adjust: none; background: Highlight; }
 }
 </style>

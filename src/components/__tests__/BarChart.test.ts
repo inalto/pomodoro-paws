@@ -23,7 +23,10 @@ describe('BarChart', () => {
     const data = week.map((label, i) => ({ label, value: i }));
     const wrapper = mount(BarChart, { props: { title: 'Per giorno', data } });
     const table = wrapper.find('table');
-    expect(table.classes()).toContain('sr-only');
+    // Hidden by a wrapper, which (unlike a table) really can be one pixel wide.
+    expect(table.classes()).not.toContain('sr-only');
+    expect(table.element.parentElement!.tagName).toBe('DIV');
+    expect(table.element.parentElement!.classList.contains('sr-only')).toBe(true);
     expect(table.find('caption').text()).toBe('Per giorno');
     const rows = table.findAll('tbody tr');
     expect(rows).toHaveLength(7);

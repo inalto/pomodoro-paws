@@ -5,7 +5,7 @@ import type { Stats } from '@/types';
 import { t } from '@/i18n';
 import { app, call } from '@/stores/app';
 import { toast } from '@/toast';
-import { formatDateLong, formatDuration } from '@/format';
+import { formatDateLong, formatDuration, parseLocalDate } from '@/format';
 import BarChart, { type BarDatum } from '@/components/BarChart.vue';
 import StatTile from '@/components/StatTile.vue';
 import TaskBreakdown from '@/components/TaskBreakdown.vue';
@@ -36,6 +36,8 @@ async function load(): Promise<void> {
 
 onMounted(load);
 watch(() => app.dataVersion, () => void load());
+// Midnight with the page open: "oggi", the week, the streak and the last 30 days all move on.
+watch(() => app.today.date, () => void load());
 
 const integer = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -69,8 +71,9 @@ const tiles = computed(() => {
 
 const last30 = computed<BarDatum[]>(() =>
   (stats.value?.last_30_days ?? []).map((cell) => {
-    const [y, m, d] = cell.date.split('-').map(Number);
-    return { label: dayMonth.format(new Date(y, m - 1, d)).replace('.', ''), name: formatDateLong(cell.date), value: cell.pomodoros };
+    const day = parseLocalDate(cell.date);
+    const label = day === null ? cell.date : dayMonth.format(day).replace('.', '');
+    return { label, name: formatDateLong(cell.date), value: cell.pomodoros };
   }),
 );
 const byHour = computed<BarDatum[]>(() =>
@@ -145,14 +148,17 @@ const byWeekday = computed<BarDatum[]>(() =>
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Nine tiles: two columns on phones (the last one takes the whole row), three from tablets up.
+     A tile is never narrower than 8rem: with large text on a small phone they go one per row,
+     instead of breaking every word into single letters. */
+  --tile-min: 8rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tile-min)), 1fr));
   gap: var(--sp-3);
   margin: 0;
 }
-/* Nine tiles: two columns on phones (the last one takes the whole row), three from tablets up. */
 .tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 @media (min-width: 36em) {
-  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tiles { --tile-min: max(8rem, calc((100% - 2 * var(--sp-3)) / 3)); }
   .tiles > :last-child:nth-child(odd) { grid-column: auto; }
 }
 .chart-card {

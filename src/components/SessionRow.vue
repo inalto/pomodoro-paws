@@ -47,11 +47,13 @@ function save(): void {
 
 <template>
   <li class="session" :data-phase="session.phase">
-    <span class="time">
-      <span aria-hidden="true">{{ t.history.timeRange(start, end) }}</span>
-      <span class="sr-only">{{ t.history.timeRangeLabel(start, end) }}</span>
+    <span class="head">
+      <span class="time">
+        <span aria-hidden="true">{{ t.history.timeRange(start, end) }}</span>
+        <span class="sr-only">{{ t.history.timeRangeLabel(start, end) }}</span>
+      </span>
+      <span class="chip phase">{{ t.common.phase[session.phase] }}</span>
     </span>
-    <span class="chip phase">{{ t.common.phase[session.phase] }}</span>
 
     <form v-if="editing" class="edit" @submit.prevent="save" @keydown.esc.stop.prevent="stopEdit">
       <label class="sr-only" :for="inputId">{{ t.history.taskFieldLabel }}</label>
@@ -97,6 +99,7 @@ function save(): void {
         <button
           type="button"
           class="btn btn-icon btn-ghost delete"
+          data-test="session-delete"
           :aria-label="t.history.deleteSession(start)"
           :title="t.history.deleteSession(start)"
           @click="emit('delete')"
@@ -116,11 +119,14 @@ function save(): void {
 <style scoped>
 .session {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  /* A phone: time and phase share the first row, and the phase goes under the time when the two
+     do not fit (large text); the two buttons sit beside the task and the figures under it, where
+     the text can wrap to make room (on the first row they pushed a 320px page sideways). */
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
-    'time phase actions'
-    'task task actions'
-    'meta meta actions';
+    'head head'
+    'task actions'
+    'meta actions';
   align-items: center;
   gap: var(--sp-1) var(--sp-3);
   padding: var(--sp-3) 0;
@@ -132,6 +138,14 @@ function save(): void {
 .session[data-phase='short_break'] { --phase-accent: var(--short-accent); --phase-soft: var(--short-soft); }
 .session[data-phase='long_break'] { --phase-accent: var(--long-accent); --phase-soft: var(--long-soft); }
 
+.head {
+  grid-area: head;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  min-width: 0;
+}
 .time {
   grid-area: time;
   font-variant-numeric: tabular-nums;
@@ -141,6 +155,7 @@ function save(): void {
 .phase {
   grid-area: phase;
   justify-self: start;
+  max-width: 100%;
   background: var(--phase-soft);
   color: var(--phase-accent);
   border-color: transparent;
@@ -197,6 +212,8 @@ function save(): void {
     grid-template-areas: 'time phase task meta actions';
     gap: var(--sp-3);
   }
+  /* Time and phase are columns of the row again. */
+  .head { display: contents; }
   .meta { justify-content: flex-end; }
 }
 </style>

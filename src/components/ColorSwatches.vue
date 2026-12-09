@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
 import { t } from '@/i18n';
+import { colorNames } from '@/lib/colorName';
 
 const props = withDefaults(defineProps<{
   /** Name of what is being coloured, e.g. "Pelo". */
@@ -17,6 +18,8 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 const name = useId();
 const current = computed(() => props.modelValue.toLowerCase());
 const options = computed(() => [...new Set(props.presets.map((c) => c.toLowerCase()))]);
+/** What each swatch is called: a colour in words, never its hex code. */
+const names = computed(() => colorNames(options.value));
 /** The native input only accepts #rrggbb. */
 const pickerValue = computed(() => (/^#[0-9a-f]{6}$/.test(current.value) ? current.value : '#000000'));
 
@@ -30,14 +33,14 @@ function pick(color: string) {
   <fieldset class="swatches">
     <legend class="legend">{{ label }}</legend>
     <div class="row-wrap">
-      <label v-for="color in options" :key="color" class="swatch">
+      <label v-for="(color, index) in options" :key="color" class="swatch" :title="names[index]">
         <input
           class="vh"
           type="radio"
           :name="name"
           :value="color"
           :checked="current === color"
-          :aria-label="t.customize.colors.preset(label, color)"
+          :aria-label="t.customize.colors.preset(label, names[index])"
           @change="pick(color)"
         />
         <span class="dot" :style="{ background: color }" aria-hidden="true" />
@@ -92,10 +95,12 @@ function pick(color: string) {
   opacity: 0;
   cursor: pointer;
 }
+/* The edge is what tells a swatch from the card behind it (a cream swatch on a cream card):
+   it uses the strong border, which keeps 3:1 against the surface in both themes. */
 .dot {
   width: 34px;
   height: 34px;
-  border: 2px solid var(--border);
+  border: 2px solid var(--border-strong);
   border-radius: 50%;
   transition: transform var(--dur-fast) var(--ease);
 }
@@ -108,6 +113,10 @@ function pick(color: string) {
 }
 .vh:focus-visible + .dot {
   box-shadow: var(--focus-ring);
+}
+/* Focused and selected at once: both rings show. */
+.vh:checked:focus-visible + .dot {
+  box-shadow: 0 0 0 3px var(--text), var(--focus-ring);
 }
 .free {
   display: inline-flex;
@@ -123,7 +132,7 @@ function pick(color: string) {
   width: var(--tap);
   height: var(--tap);
   padding: 2px;
-  border: 2px solid var(--border);
+  border: 2px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
   cursor: pointer;
@@ -131,5 +140,32 @@ function pick(color: string) {
 .picker:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+
+/* Windows contrast themes: the swatch keeps its own colour (it is the content), and the marks
+   that box-shadow drew (selected, focused) become outlines in system colours. */
+@media (forced-colors: active) {
+  .dot {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+  }
+  .vh:checked + .dot {
+    border-color: Canvas;
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+  .vh:focus-visible + .dot {
+    outline: 2px solid CanvasText;
+    outline-offset: 4px;
+  }
+  .vh:checked:focus-visible + .dot {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 7px CanvasText;
+  }
+  .picker:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
 }
 </style>

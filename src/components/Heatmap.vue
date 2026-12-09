@@ -3,7 +3,7 @@
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue';
 import type { DayCell } from '@/types';
 import { t } from '@/i18n';
-import { formatDateLong, formatDuration } from '@/format';
+import { formatDateLong, formatDuration, parseLocalDate } from '@/format';
 
 const props = defineProps<{
   /** 53 × 7 cells, oldest first, each week Monday→Sunday (Stats.heatmap). */
@@ -68,10 +68,8 @@ const monthLabels = computed(() => {
       // Skip a first label that would collide with the next month's label.
       const next = props.cells[(week + 2) * 7];
       const crowded = week === 0 && next !== undefined && monthOf(next.date) !== month;
-      if (!crowded) {
-        const [y, m] = monday.date.split('-').map(Number);
-        labels.push({ week, text: monthFormat.format(new Date(y, m - 1, 1)).replace('.', '') });
-      }
+      const day = parseLocalDate(monday.date);
+      if (!crowded && day !== null) labels.push({ week, text: monthFormat.format(day).replace('.', '') });
       previous = month;
     }
   }
@@ -212,10 +210,20 @@ watch(() => props.cells.length, () => void nextTick(scrollToRecent));
   display: grid;
   gap: var(--sp-3);
   min-width: 0;
+  /* The grid below sizes its squares from the width of this box. */
+  container-type: inline-size;
 }
 @media (pointer: coarse) {
   /* Bigger squares for fingers: 26px + 4px gap keeps targets ≥ 24px apart. */
   .heatmap { --cell: 26px; --gap: 4px; }
+}
+@media not (pointer: coarse) {
+  /* With a mouse the squares shrink (down to 11px) until the whole year fits the card, so the
+     newest weeks and the oldest are in view together; 3.5rem is the column of weekday names.
+     Narrower than that, the grid scrolls sideways as before. */
+  .grid {
+    --cell: clamp(11px, calc((100cqi - 3.5rem) / var(--weeks, 53) - var(--gap)), 16px);
+  }
 }
 
 .scroller {
@@ -275,8 +283,10 @@ watch(() => props.cells.length, () => void nextTick(scrollToRecent));
   /* A focused square scrolls clear of the sticky labels. */
   scroll-margin-inline: 3.5rem var(--sp-2);
 }
-.cell[data-level='1'] { background: var(--heat-1); box-shadow: none; }
-.cell[data-level='2'] { background: var(--heat-2); box-shadow: none; }
+/* The two palest levels are close to the card: an edge in the strongest green keeps them
+   distinguishable from it, and from an empty day, without relying on the fill alone. */
+.cell[data-level='1'] { background: var(--heat-1); box-shadow: inset 0 0 0 1px var(--heat-4); }
+.cell[data-level='2'] { background: var(--heat-2); box-shadow: inset 0 0 0 1px var(--heat-4); }
 .cell[data-level='3'] { background: var(--heat-3); box-shadow: none; }
 .cell[data-level='4'] { background: var(--heat-4); box-shadow: none; }
 .cell.future { visibility: hidden; cursor: default; }
@@ -287,7 +297,6 @@ watch(() => props.cells.length, () => void nextTick(scrollToRecent));
   outline-offset: 1px;
   z-index: 1;
 }
-.cell:focus { outline: none; }
 .cell:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 1px;
@@ -307,4 +316,33 @@ watch(() => props.cells.length, () => void nextTick(scrollToRecent));
 .legend > span:first-child { margin-right: var(--sp-1); }
 .legend > span:last-child { margin-left: var(--sp-1); }
 .swatch { cursor: default; }
+
+/* Windows contrast themes replace every background with the page colour: the scale is rebuilt
+   from system colours (empty = page colour with an edge; then more and more Highlight), and the
+   marks drawn with shadows (today, focus) become borders and outlines. */
+@media (forced-colors: active) {
+  .cell {
+    forced-color-adjust: none;
+    background: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  .cell[data-level='1'] { background: color-mix(in srgb, Highlight 30%, Canvas); box-shadow: none; }
+  .cell[data-level='2'] { background: color-mix(in srgb, Highlight 55%, Canvas); box-shadow: none; }
+  .cell[data-level='3'] { background: color-mix(in srgb, Highlight 80%, Canvas); }
+  .cell[data-level='4'] { background: Highlight; }
+  .cell[data-today] {
+    border-width: 2px;
+    box-shadow: none;
+  }
+  .cell[aria-selected='true'] {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+  .cell:focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+}
 </style>
