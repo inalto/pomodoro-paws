@@ -13,3 +13,16 @@ crate-type = ["cdylib", "rlib"]
 pk-core = { path = "../pk-core" }
 serde_json.workspace = true
 wasm-bindgen = "0.2"
+
+# wasm-opt must be told about the WebAssembly features current Rust turns on by default,
+# otherwise it rejects the module. -Os: this ships to browsers, size matters more than speed.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = [
+    "-Os",
+    "--enable-bulk-memory",
+    "--enable-nontrapping-float-to-int",
+    "--enable-sign-ext",
+    "--enable-mutable-globals",
+    "--enable-multivalue",
+    "--enable-reference-types",
+]
