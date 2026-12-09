@@ -24,19 +24,41 @@ dispositivo a meno che tu non decida di esportarli.
 
 ## Cosa non esce mai
 
-L'app non fa richieste di rete mentre la usi: niente telemetria, niente analisi d'uso, niente
-rapporti sugli arresti, niente controllo degli aggiornamenti. Il carattere (Nunito), i suoni e i
-disegni sono inclusi nell'app o generati sul tuo dispositivo, quindi non si carica nulla da una
-CDN. L'app per computer ha anche una politica di sicurezza dei contenuti che blocca ogni indirizzo
-remoto.
+Niente telemetria, niente analisi d'uso, niente rapporti sugli arresti. Le app per telefono non fanno
+richieste di rete mentre le usi, e la versione web chiede soltanto altri suoi file al sito da cui
+l'hai aperta (sotto). L'app per computer ne fa di un solo tipo,
+il **controllo degli aggiornamenti** (sotto). Il carattere (Nunito), i suoni e i disegni sono
+inclusi nell'app o generati sul tuo dispositivo, quindi non si carica nulla da una CDN. L'app per
+computer ha anche una politica di sicurezza dei contenuti che blocca ogni indirizzo remoto nella
+sua finestra (il controllo degli aggiornamenti lo fa la parte nativa dell'app, non la pagina).
 
 Due limiti detti con onestà:
 
 - **Caricare la versione web è una richiesta normale** a chi serve la pagina (per il sito del
   progetto, GitHub Pages), che come ogni server web vede che una pagina è stata chiesta. Dopo il
-  caricamento l'app non parla con la rete. L'app per computer non ha bisogno della rete per niente.
-- I **collegamenti** al repository o ai personaggi della comunità si aprono nel tuo browser, solo
-  quando li clicchi.
+  caricamento la versione web chiede a quel sito solo altri suoi file (una pagina o il disegno di
+  un personaggio, la prima volta che servono), senza dati tuoi, e non parla con nessun altro. L'app per computer usa la rete solo per il controllo
+  degli aggiornamenti, e senza rete funziona allo stesso modo.
+- I **collegamenti** (repository, personaggi della comunità, guida per disegnarne uno e, se un
+  aggiornamento non si può installare dall'app, pagina dell'ultima release) si aprono nel tuo
+  browser, solo quando li clicchi.
+
+## Il controllo degli aggiornamenti (app per computer)
+
+- **Cosa:** all'avvio (dopo qualche secondo) e poi una volta al giorno se resta aperta, l'app per
+  computer scarica `latest.json` dall'ultima release pubblicata del progetto su GitHub
+  (`https://github.com/inalto/pomodoro-paws/releases/latest/download/latest.json`) per sapere se
+  esiste una versione più recente. Se poi scegli **Aggiorna ora**, scarica dalla stessa release il
+  pacchetto di aggiornamento, ne controlla la firma e lo installa.
+- **Cosa viene inviato:** una richiesta normale, senza dati tuoi: nessun identificativo, nessuna
+  impostazione, nessuno storico. GitHub, come ogni server web, vede la richiesta (il tuo indirizzo
+  IP, l'ora e uno `User-Agent` con il nome e la versione del componente di aggiornamento).
+- **Spegnerlo:** *Impostazioni → Aggiornamenti → Controlla aggiornamenti*. Spento, l'app non fa
+  nessuna richiesta; le nuove versioni puoi sempre scaricarle tu dalla
+  [pagina delle release](https://github.com/inalto/pomodoro-paws/releases/latest). Importare un
+  backup con le impostazioni non lo riaccende mai: è una scelta di ogni computer.
+- **Non sui telefoni, non nel browser:** le app Android e iOS si aggiornano dai loro store e la
+  versione web è sempre l'ultima; nessuna delle due controlla nulla.
 
 ## Personaggi da file
 

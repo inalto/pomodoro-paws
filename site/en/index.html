@@ -171,7 +171,7 @@
             <ul class="links">
               <li><a href="https://github.com/inalto/pomodoro-paws-characters" rel="noopener">Community collection</a></li>
               <li><a href="https://github.com/inalto/pomodoro-paws/blob/main/docs/guide/creating-characters.en.md" rel="noopener">Guide to creating a character</a></li>
-              <li><a href="https://github.com/inalto/pomodoro-paws/blob/main/docs/character-format.md" rel="noopener">PKC format (specification, in Italian)</a></li>
+              <li><a href="https://github.com/inalto/pomodoro-paws/blob/main/docs/character-format.en.md" rel="noopener">PKC format (specification)</a></li>
             </ul>
             <p class="note">Characters in the community collection are licensed CC BY 4.0, with the author named in their file. The ones bundled in the app are original and follow the project’s MIT licence.</p>
           </div>
@@ -187,7 +187,7 @@
           <p class="muted">A timer does not need to know who you are.</p>
           <ul class="checks">
             <li><span>No account to create.</span></li>
-            <li><span>No telemetry, no ads, no tracking: the app makes no network requests while you use it.</span></li>
+            <li><span>No telemetry, no ads, no tracking: while you use them, the phone apps make no network requests and the web version only asks the site it came from for more of its own files (pages, character drawings). The desktop app makes one: at start and then once a day it asks GitHub whether a newer version exists, sending no data of yours; you can turn it off in Settings.</span></li>
             <li><span>History and settings live on your device: in a SQLite file in the desktop app, in the browser’s localStorage in the web version.</span></li>
             <li><span>The typeface, sounds and illustrations are bundled or generated on the device: no CDN.</span></li>
             <li><span>Export your history as a readable JSON file that stays wherever you save it, import it again whenever you like, and wipe everything with one click.</span></li>
@@ -215,10 +215,10 @@
                 <thead><tr><th scope="col">Platform</th><th scope="col">Status</th><th scope="col">How to get it</th></tr></thead>
                 <tbody>
               <tr><th scope="row">Web</th><td><span class="pill ok">Available</span></td><td>Opens in the browser, nothing to install. History is stored in the browser’s localStorage (about 5 MB).</td></tr>
-              <tr><th scope="row">Windows</th><td><span class="pill ok">Tried by the author</span></td><td>.exe and .msi installers with the first release, or build from source. They are unsigned for now, so Windows will show a warning (SmartScreen).</td></tr>
+              <tr><th scope="row">Windows</th><td><span class="pill ok">Tried by the author</span></td><td>.exe and .msi installers with the first release, or build from source. The .exe installer is in English and Italian. They are unsigned for now, so Windows will show a warning (SmartScreen).</td></tr>
               <tr><th scope="row">macOS</th><td><span class="pill soon">Not tried yet</span></td><td>.dmg with the first release, or build from source. It is not notarised: on first launch you need &quot;Open Anyway&quot; in system settings.</td></tr>
               <tr><th scope="row">Linux</th><td><span class="pill soon">Not tried yet</span></td><td>AppImage, .deb and .rpm with the first release, or build from source. On Wayland the system may ignore &quot;always on top&quot; for the mini window.</td></tr>
-              <tr><th scope="row">Android</th><td><span class="pill soon">Prepared, not verified</span></td><td>An experimental APK with the release, or build from source (needs the Android SDK). Never run on a real phone.</td></tr>
+              <tr><th scope="row">Android</th><td><span class="pill soon">Tried in an emulator</span></td><td>A debug APK was built on Windows and run in an Android 16 emulator (phase-end notification included). Not tried on real phones or as a signed release build. An experimental APK with the release, or build from source (needs the Android SDK).</td></tr>
               <tr><th scope="row">iOS</th><td><span class="pill soon">Prepared, not verified</span></td><td>Build from source only, on a Mac with Xcode and an Apple developer account. No package in the release.</td></tr>
                 </tbody>
               </table>

@@ -172,7 +172,14 @@ arrivano con l'import di uno storico. **Esporta personaggio** salva qualsiasi pe
 
 ## Privacy
 
-- Nessun account, nessuna telemetria, nessuna richiesta di rete durante l'uso.
+- Nessun account, nessuna telemetria. Le app per telefono non fanno richieste di rete durante
+  l'uso; la versione web chiede solo altri suoi file (pagine, disegni dei personaggi) al sito
+  da cui è stata aperta. L'app per computer ne fa una sola: il **controllo degli
+  aggiornamenti**, all'avvio e poi una volta al giorno, verso GitHub
+  (`releases/latest/download/latest.json` del repository), senza dati dell'utente; si spegne in
+  *Impostazioni → Aggiornamenti* e, spento, l'app non chiede nulla. Un aggiornamento si scarica
+  e si installa solo quando lo chiedi tu, mai durante una sessione, e solo se la firma è
+  valida. Dettagli in [src-tauri/README.md](src-tauri/README.md#aggiornamenti-solo-desktop).
 - I dati stanno in un file SQLite nella cartella dati dell'app (versione nativa) o nel
   `localStorage` del browser (versione web).
 - **Cancella tutto lo storico** in Impostazioni elimina fisicamente sessioni e obiettivi.
@@ -237,6 +244,20 @@ Il progetto è predisposto ma non include nulla di tutto questo.
   fino a circa 80 KB l'uno.
 - Il nome è cambiato da quello del primo prototipo: una vecchia installazione nativa di quel
   prototipo (altro identificativo, altro file di dati) non viene ritrovata dalla nuova.
+- Aggiornamenti dall'app (desktop): finché non esiste una release **pubblicata** su GitHub il
+  controllo riceve un 404 e non mostra nulla (con *Controlla ora* dice che non c'è una versione
+  pubblicata). Provato su Windows con un server HTTP locale al posto di GitHub e due build di
+  debug firmate (0.1.0 → 0.1.1): avviso dopo il ritardo iniziale, note mostrate come testo,
+  domanda e rinvio durante una sessione (in corso o in pausa), download con avanzamento e
+  annullamento, firma verificata; rifiutati un pacchetto alterato, uno firmato con un'altra
+  chiave e uno firmato senza versione; nessun avviso per la stessa versione, una più vecchia o
+  una pre-release; 404 e server irraggiungibile muti in background e spiegati con "Controlla
+  ora"; con il controllo spento nessuna richiesta. **L'installazione e il riavvio non sono stati
+  eseguiti**: l'installer NSIS installa nella cartella già registrata sul computer (quella
+  dell'app vera), quindi la prova si è fermata prima. Non provati: la notifica di sistema, macOS
+  e Linux. Le installazioni da `.deb`/`.rpm` si aggiornano chiedendo la password
+  di amministratore, quelle da `.msi` (per tutto il computer) l'autorizzazione di Windows (UAC); un AppImage o un `.app` in una cartella non scrivibile, o un eseguibile
+  costruito a mano, mostrano solo l'avviso con il link alla pagina della release.
 
 ## Crediti e licenza
 
@@ -253,6 +274,8 @@ Costruito con [Tauri](https://tauri.app), [Vue](https://vuejs.org), [Vite](https
 
 Le release si costruiscono su GitHub Actions: `npm run release:version -- X.Y.Z`, commit, tag
 `vX.Y.Z` e push; il workflow crea una **bozza** di release con gli installer per Windows, macOS
-e Linux (e, in modo sperimentale, Android). Procedura, segreti di firma e passi manuali per iOS
+e Linux (e, in modo sperimentale, Android) e i pacchetti di aggiornamento firmati con
+`latest.json`; le app già installate li vedono solo quando la bozza viene pubblicata.
+Procedura, segreti di firma e passi manuali per iOS
 in [docs/releasing.md](docs/releasing.md) ([English](docs/releasing.en.md)). I workflow non sono
 ancora mai stati eseguiti su GitHub.

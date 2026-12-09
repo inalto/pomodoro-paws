@@ -72,13 +72,16 @@ eseguito su GitHub), esporta/importa con il selettore di documenti, il link dell
 - `vite.config.ts` usa `TAURI_DEV_HOST`, necessario per il dev server su un dispositivo.
 - Icone per Android e iOS già generate in `src-tauri/icons/android` e `src-tauri/icons/ios`;
   quelle Android sono anche copiate nel progetto (`src-tauri/gen/android/app/src/main/res`).
-- I permessi delle finestre (`src-tauri/capabilities/`) valgono anche su mobile; quello
-  della mini finestra è limitato a Linux, macOS e Windows.
+- I permessi delle finestre (`src-tauri/capabilities/`) valgono anche su mobile; quelli
+  della mini finestra e degli aggiornamenti (`mini.json`, `updates.json`) sono limitati a
+  Linux, macOS e Windows.
 - `src-tauri/src/host.rs`: la notifica di fine fase viene **programmata nel sistema** per
   l'ora di fine appena la fase parte (vedi sotto), perché un telefono sospende l'app in
   background.
 - Il link al repository nella pagina Info si apre nel browser del sistema tramite il plugin
-  `opener` (l'unico indirizzo consentito è quello in `src-tauri/capabilities/main.json`).
+  `opener` (gli indirizzi consentiti sono solo i quattro elencati in
+  `src-tauri/capabilities/main.json`: repository, raccolta dei personaggi, guida per crearli,
+  pagina dell'ultima release).
 
 ### Il progetto Android (`src-tauri/gen/android`)
 
@@ -138,6 +141,7 @@ con codice 0, senza tombstone).
 | Esporta / importa con le finestre di dialogo del sistema | Uguale, con il selettore di documenti del sistema. I percorsi restituiti (`content://…` su Android, `file://…` su iOS) sono aperti dal lato Rust tramite il plugin `fs`. |
 | Database in `%APPDATA%`, `~/.local/share`, `~/Library/Application Support` | Database nella cartella privata dell'app (sandbox). Disinstallando l'app si perde: esporta prima lo storico. |
 | Finestra 420×760 ridimensionabile | Schermo intero; l'interfaccia è mobile-first. |
+| Aggiornamenti: controllo su GitHub e installazione dall'app (`src-tauri/src/updates.rs`) | Nessun controllo e nessuna richiesta di rete: il plugin `updater` non è registrato e l'interfaccia non mostra l'avviso. L'app si aggiorna dallo store o installando a mano un APK più recente. |
 
 ### La notifica di fine fase
 

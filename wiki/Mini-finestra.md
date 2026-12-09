@@ -49,5 +49,5 @@ Picture-in-Picture mostra la stessa vista; quando la chiudi non cambia altro.
 
 Su Android e iOS la mini-finestra non esiste: il sistema non permette a un'app normale di restare
 sopra le altre. Il pulsante non viene mostrato. Su telefono l'app invece programma una notifica di
-sistema per la fine della fase (se hai attivato le notifiche). Il codice è scritto ma non è stato
-provato su un telefono vero.
+sistema per la fine della fase (se hai attivato le notifiche). Su Android è stato provato solo in
+un emulatore, dove la notifica arriva puntuale; non su un telefono vero, e su iOS non è provato.

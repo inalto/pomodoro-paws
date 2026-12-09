@@ -28,8 +28,27 @@ pacchetti (`.deb`, `.rpm`) si installano nel modo consueto.
 ### Android chiede di consentire le origini sconosciute
 
 La build non firmata è un `.apk` di debug, con «DEBUG-unsigned-for-testing-only» nel nome del file.
-Il telefono chiede di consentire le installazioni da origini sconosciute. È sperimentale e non è
-stata provata su un telefono vero.
+Il telefono chiede di consentire le installazioni da origini sconosciute. È sperimentale: è stata
+provata solo in un emulatore, non su un telefono vero.
+
+### Non compare nessun aggiornamento
+
+Solo l'app per computer si aggiorna da sola (su telefono ci pensa lo store, la versione web è
+sempre l'ultima). Se non vedi l'avviso:
+
+1. Il controllo può essere spento: **Impostazioni → Aggiornamenti → Controlla aggiornamenti**. Lì
+   **Controlla ora** chiede subito a GitHub e dice cosa ha trovato.
+2. Finché non esiste una release **pubblicata** non c'è niente da trovare: **Controlla ora** dice
+   «Non ho trovato una versione pubblicata».
+3. Se hai scelto **Salta questa versione**, quella versione non viene più proposta (una più
+   recente sì).
+4. Senza rete il controllo in background tace; **Controlla ora** dice che non riesce a raggiungere
+   GitHub.
+
+Alcune installazioni non possono aggiornarsi da sole: un AppImage o un'app per macOS in una cartella
+non scrivibile, o un eseguibile compilato a mano. Mostrano l'avviso con **Scarica dal sito**, che
+apre la pagina dell'ultima release. Le installazioni da `.deb` e `.rpm` chiedono la password di
+amministratore, quelle da `.msi` l'autorizzazione di Windows.
 
 ## Notifiche e suoni
 
@@ -59,7 +78,8 @@ solo una. Vedi [Suoni](Suoni).
 ### Su telefono il miao è sostituito da un suono di sistema
 
 Quando l'app è in background su un telefono, la notifica di fine fase è programmata con il sistema,
-e il suono è quello del sistema. Non è ancora provato su un telefono vero.
+e il suono è quello del sistema. Non è ancora provato su un telefono vero (su Android solo in un
+emulatore).
 
 ## Il timer
 
@@ -154,7 +174,9 @@ Nessun account e nessuna sincronizzazione. Per spostare i dati si usano esporta 
 
 ### Manda qualcosa da qualche parte?
 
-No. Vedi [Privacy](Privacy-it).
+Nessun dato tuo. L'unica richiesta che parte da sola è il controllo degli aggiornamenti dell'app
+per computer, verso GitHub, senza dati tuoi; si spegne in **Impostazioni → Aggiornamenti**. Vedi
+[Privacy](Privacy-it).
 
 ### Come segnalo un errore o chiedo una funzione?
 

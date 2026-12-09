@@ -14,7 +14,7 @@
 | **Windows** | Tried by the author: tests, build and launch of the desktop app were run on Windows 11. Installers are planned (`.exe` and `.msi`). |
 | **macOS** | Same code, not tried yet. Installer planned (`.dmg`, Apple Silicon and Intel). |
 | **Linux** | Same code, not tried yet on a desktop. Packages planned (`.AppImage`, `.deb`, `.rpm`). |
-| **Android** | Set up and documented, not verified on a device. An experimental `.apk` is planned. |
+| **Android** | A debug APK was built on Windows and run in an Android 16 emulator; not tried on real phones or as a signed release build. An experimental `.apk` is planned. |
 | **iOS** | Set up and documented, not verified. It can only be built from source, on a Mac, with an Apple developer account. |
 
 There are no store listings (no Microsoft Store, Mac App Store, Google Play or App Store).
@@ -36,6 +36,14 @@ published by hand after trying at least one installer.
 
 The installers are **not signed** for now, so each system shows a warning the first time. See
 [Troubleshooting and FAQ](Troubleshooting-and-FAQ) for what to do on each one.
+
+On Windows there is a single `.exe` installer, in English and Italian: you pick the language at
+start, preset to the system's. It installs for your user, without administrator rights. The
+`.msi` files are two, one per language, and install for the whole computer.
+
+The desktop app can update itself: it tells you when a new version is published and installs it
+only when you ask, never during a session (**Impostazioni → Aggiornamenti**, Settings → Updates;
+see [Privacy](Privacy)). Until a release is published the check finds nothing.
 
 ## Building from source
 

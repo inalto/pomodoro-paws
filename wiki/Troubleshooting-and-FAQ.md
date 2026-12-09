@@ -27,8 +27,28 @@ Make it executable first: `chmod +x Pomodoro-Paws*.AppImage`. There is no other 
 ### Android asks to allow unknown sources
 
 The unsigned build is a debug `.apk`, with "DEBUG-unsigned-for-testing-only" in its file name. The
-phone asks you to allow installs from unknown sources. It is experimental and has not been tried on
-a real phone.
+phone asks you to allow installs from unknown sources. It is experimental: it has been tried only in
+an emulator, not on a real phone.
+
+### No update appears
+
+Only the desktop app updates itself (on a phone the store does it, and the web version is always
+the latest). If you see no notice:
+
+1. The check may be off: **Impostazioni → Aggiornamenti → Controlla aggiornamenti** (Settings →
+   Updates → Check for updates). There, **Controlla ora** (check now) asks GitHub at once and says
+   what it found.
+2. Until a release is **published** there is nothing to find: **Controlla ora** says "Non ho
+   trovato una versione pubblicata" (no published version found).
+3. If you chose **Salta questa versione** (skip this version), that version is not offered again
+   (a newer one is).
+4. Without a network the background check stays silent; **Controlla ora** says it cannot reach
+   GitHub.
+
+Some installs cannot update themselves: an AppImage or a macOS app in a folder you cannot write to,
+or an executable you built yourself. They show the notice with **Scarica dal sito** (download from
+the site), which opens the latest release page. Installs from `.deb` and `.rpm` ask for the
+administrator password, installs from `.msi` for Windows' approval.
 
 ## Notifications and sounds
 
@@ -58,7 +78,8 @@ Browsers keep a page silent until you have clicked, touched or pressed a key on 
 ### On a phone, the meow is replaced by a system sound
 
 When the app is in the background on a phone, the phase-end notification is scheduled with the
-system, and the sound is the system's. This is not tried on a real phone yet.
+system, and the sound is the system's. This is not tried on a real phone yet (on Android, only in an
+emulator).
 
 ## The timer
 
@@ -154,7 +175,8 @@ No account and no sync. Use export and import to move data.
 
 ### Does it send anything anywhere?
 
-No. See [Privacy](Privacy).
+No data of yours. The only request made on its own is the desktop app's update check, to GitHub,
+with no data of yours; turn it off in **Impostazioni → Aggiornamenti**. See [Privacy](Privacy).
 
 ### How do I report a bug or ask for a feature?
 

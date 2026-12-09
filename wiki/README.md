@@ -77,6 +77,9 @@ remove it from the wiki repository too: copying never deletes.
 - **Some links point to files on the `main` branch** (`docs/guide/…`, `docs/character-format*.md`,
   `docs/releasing*.md`, `docs/mobile.md`). They work once those files are committed and the
   repository is public.
+- **Links to the community collection** (`https://github.com/inalto/pomodoro-paws-characters`, on
+  several pages, in the app, the site, the README and the character guides) work only once that
+  repository is published too (its content is prepared locally in `characters-repo/`).
 
 ---
 
@@ -130,3 +133,7 @@ toglierla anche dal repository della wiki: la copia non cancella mai.
 - **Alcuni collegamenti puntano a file del ramo `main`** (`docs/guide/…`, `docs/character-format*.md`,
   `docs/releasing*.md`, `docs/mobile.md`). Funzionano quando quei file sono nel repository e il
   repository è pubblico.
+- **I collegamenti alla raccolta della comunità** (`https://github.com/inalto/pomodoro-paws-characters`,
+  in diverse pagine, nell'app, nel sito, nel README e nelle guide ai personaggi) funzionano solo
+  quando anche quel repository è pubblicato (il suo contenuto è preparato in locale in
+  `characters-repo/`).

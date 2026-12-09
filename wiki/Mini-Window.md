@@ -49,5 +49,5 @@ window shows the same view; when you close it, nothing else changes.
 
 There is no mini window on Android or iOS: the system does not let an ordinary app stay on top of
 the others. The button is not shown. On a phone the app instead schedules a system notification for
-the end of the phase (if you turned notifications on). The code for this is written but has not been
-tried on a real phone.
+the end of the phase (if you turned notifications on). On Android it has been tried only in an
+emulator, where the notification arrives on time; not on a real phone, and not at all on iOS.

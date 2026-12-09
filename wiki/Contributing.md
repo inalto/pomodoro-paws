@@ -14,7 +14,8 @@ Android, iOS or the browser), and the version, which is on the **Info** page. Pl
 personal data: the app stores everything on your device, and there is nothing to share.
 
 A request has to fit the project's rules: the app has no accounts, no tracking and no network use
-while running, and proposals should respect that.
+while running, except the desktop app's update check (one request to GitHub, no user data, can be
+turned off), and proposals should respect that.
 
 ## Changing the code
 
@@ -45,7 +46,8 @@ The template asks you to confirm:
 - `npm run build`, `npx vitest run` and `npx playwright test` pass;
 - new or changed text in the interface is Italian and lives in `src/i18n`;
 - keyboard use, visible focus, contrast and reduced motion were checked for interface changes;
-- there are no network requests at runtime and no assets from a CDN.
+- there are no new network requests at runtime (the update check of the desktop app is the only
+  one) and no assets from a CDN.
 
 The **CI** workflow runs on pushes to `main` and on pull requests: `cargo fmt --all -- --check`,
 Clippy and the Rust tests on one job, and the web build, the unit tests and the end-to-end tests on

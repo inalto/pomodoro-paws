@@ -14,7 +14,8 @@ Android, iOS o il browser) e la versione, che trovi nella pagina **Info**. Per f
 dati personali: l'app salva tutto sul tuo dispositivo e non c'è niente da condividere.
 
 Una richiesta deve stare nelle regole del progetto: l'app non ha account, non traccia e non usa la
-rete mentre gira, e le proposte devono rispettarlo.
+rete mentre gira, salvo il controllo degli aggiornamenti dell'app per computer (una richiesta a
+GitHub, senza dati dell'utente, disattivabile), e le proposte devono rispettarlo.
 
 ## Cambiare il codice
 
@@ -46,7 +47,8 @@ Il modulo chiede di confermare che:
 - i testi nuovi o cambiati dell'interfaccia sono in italiano e stanno in `src/i18n`;
 - per le modifiche all'interfaccia sono stati controllati tastiera, focus visibile, contrasto e
   movimento ridotto;
-- non ci sono richieste di rete a runtime né risorse da una CDN.
+- non ci sono nuove richieste di rete a runtime (il controllo degli aggiornamenti dell'app per
+  computer è l'unica) né risorse da una CDN.
 
 Il workflow **CI** gira a ogni push su `main` e a ogni pull request: `cargo fmt --all -- --check`,
 Clippy e i test Rust in un lavoro, la build web, i test unitari e quelli end-to-end in un altro.

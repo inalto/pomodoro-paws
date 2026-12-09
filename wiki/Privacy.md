@@ -23,18 +23,41 @@ you decide to export it.
 
 ## What is never sent
 
-The app makes no network requests while you use it: no telemetry, no analytics, no crash
-reports, no update check. The font (Nunito), the sounds and the drawings are included in the app or
-generated on your device, so nothing is loaded from a CDN. The desktop app also carries a content
-security policy that blocks every remote address.
+No telemetry, no analytics, no crash reports. The phone apps make no network requests while you use
+them, and the web version only asks the site it came from for more of its own files (below). The desktop app makes exactly one kind, the **update check**
+(below). The font (Nunito), the sounds and the drawings are included in the app or generated on
+your device, so nothing is loaded from a CDN. The desktop app also carries a content security
+policy that blocks every remote address in its window (the update check is made by the app's
+native side, not by the page).
 
 Two honest limits:
 
 - **Loading the web version is an ordinary request** to whoever serves the page (for the project's
   site, GitHub Pages), which, like any web server, sees that a page was asked for. After the page
-  is loaded the app does not talk to the network. The desktop app does not need the network at all.
-- **Links** to the repository or to the community characters open in your own browser, only when
-  you click them.
+  is loaded, the web version asks that same site only for more of its own files (a page or a
+  character drawing, the first time it is shown), sending nothing of yours; it talks to no one
+  else. The desktop app needs the network only for
+  the update check, and works the same without it.
+- **Links** (the repository, the community characters, the guide to drawing one and, when an
+  update cannot be installed from the app, the latest release page) open in your own browser,
+  only when you click them.
+
+## The update check (desktop app)
+
+- **What:** at start (after a few seconds) and then once a day while it stays open, the desktop
+  app downloads `latest.json` from the project's latest published release on GitHub
+  (`https://github.com/inalto/pomodoro-paws/releases/latest/download/latest.json`) to see
+  whether a newer version exists. If you then choose **Aggiorna ora**, it downloads the update
+  package from the same release, checks its signature and installs it.
+- **What is sent:** an ordinary request with no data of yours: no identifier, no settings, no
+  history. GitHub, like any web server, sees the request (your IP address, the time, and a
+  `User-Agent` naming the updater component and its version).
+- **Turning it off:** *Impostazioni → Aggiornamenti → Controlla aggiornamenti*. When it is off the
+  app makes no request at all; you can still download new versions yourself from the
+  [releases page](https://github.com/inalto/pomodoro-paws/releases/latest). Importing a backup
+  with settings never turns it back on: that choice stays with each computer.
+- **Not on phones, not in the browser:** the Android and iOS apps are updated by their stores, and
+  the web version is always the latest one; neither checks anything.
 
 ## Characters from files
 

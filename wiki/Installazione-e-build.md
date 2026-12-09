@@ -15,7 +15,7 @@
 | **Windows** | Provata dall'autore: test, build e avvio dell'app per computer sono stati eseguiti su Windows 11. Gli installer sono previsti (`.exe` e `.msi`). |
 | **macOS** | Stesso codice, non ancora provata. Installer previsto (`.dmg`, Apple Silicon e Intel). |
 | **Linux** | Stesso codice, non ancora provata su un desktop. Pacchetti previsti (`.AppImage`, `.deb`, `.rpm`). |
-| **Android** | Predisposta e documentata, non verificata su un dispositivo. È previsto un `.apk` sperimentale. |
+| **Android** | APK di debug costruito su Windows e provato in un emulatore Android 16; non provata su telefoni veri né come build di release firmata. È previsto un `.apk` sperimentale. |
 | **iOS** | Predisposta e documentata, non verificata. Si può costruire solo dal sorgente, su un Mac, con un account sviluppatore Apple. |
 
 Non ci sono schede negli store (né Microsoft Store, né Mac App Store, né Google Play, né App Store).
@@ -37,6 +37,14 @@ pubblicata a mano dopo aver provato almeno un installer.
 
 Per ora gli installer **non sono firmati**, quindi ogni sistema mostra un avviso la prima volta.
 In [Problemi e FAQ](Problemi-e-FAQ) c'è cosa fare su ciascuno.
+
+Su Windows l'installer `.exe` è uno solo, in italiano e in inglese: all'avvio scegli la lingua, già
+impostata su quella del sistema. Installa per il tuo utente, senza diritti di amministratore. Gli
+`.msi` sono due, uno per lingua, e installano per tutto il computer.
+
+L'app per computer può aggiornarsi da sola: avvisa quando c'è una versione nuova pubblicata e la
+installa solo se lo chiedi tu, mai durante una sessione (**Impostazioni → Aggiornamenti**; vedi
+[Privacy](Privacy-it)). Finché non esiste una release pubblicata il controllo non trova nulla.
 
 ## Compilare dal sorgente
 

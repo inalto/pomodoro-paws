@@ -171,7 +171,7 @@
             <ul class="links">
               <li><a href="https://github.com/inalto/pomodoro-paws-characters" rel="noopener">Raccolta della comunità</a></li>
               <li><a href="https://github.com/inalto/pomodoro-paws/blob/main/docs/guide/creare-personaggi.it.md" rel="noopener">Guida per creare un personaggio</a></li>
-              <li><a href="https://github.com/inalto/pomodoro-paws/blob/main/docs/character-format.md" rel="noopener">Formato PKC (specifica, in italiano)</a></li>
+              <li><a href="https://github.com/inalto/pomodoro-paws/blob/main/docs/character-format.md" rel="noopener">Formato PKC (specifica)</a></li>
             </ul>
             <p class="note">I personaggi della raccolta della comunità sono sotto licenza CC BY 4.0, con l’autore scritto nel loro file. Quelli inclusi nell’app sono originali e seguono la licenza MIT del progetto.</p>
           </div>
@@ -187,7 +187,7 @@
           <p class="muted">Un timer non ha bisogno di sapere chi sei.</p>
           <ul class="checks">
             <li><span>Nessun account da creare.</span></li>
-            <li><span>Nessuna telemetria, nessuna pubblicità, nessun tracciamento: durante l’uso l’app non fa richieste di rete.</span></li>
+            <li><span>Nessuna telemetria, nessuna pubblicità, nessun tracciamento: durante l’uso le app per telefono non fanno richieste di rete e la versione web chiede solo altri suoi file (pagine, disegni dei personaggi) al sito da cui l’hai aperta. L’app per computer ne fa una sola: all’avvio e poi una volta al giorno chiede a GitHub se esiste una versione più recente, senza inviare dati tuoi; si spegne in Impostazioni.</span></li>
             <li><span>Storico e impostazioni stanno sul tuo dispositivo: in un file SQLite nell’app per computer, nel localStorage del browser nella versione web.</span></li>
             <li><span>Carattere, suoni e illustrazioni sono inclusi o generati sul dispositivo: nessuna CDN.</span></li>
             <li><span>Esporti lo storico in un file JSON leggibile che resta dove lo salvi tu, lo reimporti quando vuoi e cancelli tutto con un clic.</span></li>
@@ -215,10 +215,10 @@
                 <thead><tr><th scope="col">Piattaforma</th><th scope="col">Stato</th><th scope="col">Come averla</th></tr></thead>
                 <tbody>
               <tr><th scope="row">Web</th><td><span class="pill ok">Disponibile</span></td><td>Si apre nel browser, senza installare. Lo storico sta nel localStorage del browser (circa 5 MB).</td></tr>
-              <tr><th scope="row">Windows</th><td><span class="pill ok">Provata dall’autore</span></td><td>Installer .exe e .msi con la prima release, o dal sorgente. Al momento non sono firmati: Windows mostrerà un avviso (SmartScreen).</td></tr>
+              <tr><th scope="row">Windows</th><td><span class="pill ok">Provata dall’autore</span></td><td>Installer .exe e .msi con la prima release, o dal sorgente. L’installer .exe è in italiano e in inglese. Al momento non sono firmati: Windows mostrerà un avviso (SmartScreen).</td></tr>
               <tr><th scope="row">macOS</th><td><span class="pill soon">Non ancora provata</span></td><td>.dmg con la prima release, o dal sorgente. Non è notarizzato: al primo avvio serve «Apri comunque» nelle impostazioni di sistema.</td></tr>
               <tr><th scope="row">Linux</th><td><span class="pill soon">Non ancora provata</span></td><td>AppImage, .deb e .rpm con la prima release, o dal sorgente. Su Wayland il sistema può ignorare «sempre in primo piano» per la mini-finestra.</td></tr>
-              <tr><th scope="row">Android</th><td><span class="pill soon">Predisposta, non verificata</span></td><td>APK sperimentale con la release, o dal sorgente (serve l’Android SDK). Mai provata su un telefono vero.</td></tr>
+              <tr><th scope="row">Android</th><td><span class="pill soon">Provata in emulatore</span></td><td>APK di debug costruito su Windows e provato in un emulatore Android 16 (notifica di fine fase compresa). Non provata su telefoni veri né come build di release firmata. APK sperimentale con la release, o dal sorgente (serve l’Android SDK).</td></tr>
               <tr><th scope="row">iOS</th><td><span class="pill soon">Predisposta, non verificata</span></td><td>Solo dal sorgente, su un Mac con Xcode e un account sviluppatore Apple. Nessun pacchetto in release.</td></tr>
                 </tbody>
               </table>
