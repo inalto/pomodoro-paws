@@ -64,6 +64,12 @@ export interface EngineOptions {
   interactive: boolean;
   /** No loops, no blink, pupils stay centred. Colors, variants and states still apply. */
   reducedMotion: boolean;
+  /**
+   * A still picture (a thumbnail in a picker): like `reducedMotion`, but a property of this one
+   * view, whatever the motion preference says. A still character also stays out of the shared
+   * pointer loop and has no blink timer, so a page can show dozens of them for free.
+   */
+  still?: boolean;
   /** Pointer → viewBox mapping. Defaults to `getScreenCTM()`; injectable for tests. */
   mapper?: PointerMapper;
 }
@@ -71,6 +77,18 @@ export interface EngineOptions {
 // ---------------------------------------------------------------------------
 // Sanitizer
 // ---------------------------------------------------------------------------
+
+/**
+ * The only CSS functions a character may use, in any attribute: colours, `var()` for the slot
+ * variables, `calc()`, references inside the file and transforms. Everything else is refused,
+ * which is what keeps out the functions that fetch (`image-set()`, `image()`, `cross-fade()`,
+ * `element()`, `src()`, vendor-prefixed twins and whatever CSS adds next).
+ */
+export const PKC_ALLOWED_FUNCTIONS: ReadonlySet<string> = new Set([
+  'var', 'rgb', 'rgba', 'hsl', 'hsla', 'calc', 'url',
+  'translate', 'translatex', 'translatey', 'scale', 'scalex', 'scaley', 'rotate',
+  'skew', 'skewx', 'skewy', 'matrix',
+]);
 
 /** True for attributes that could run code or fetch something: they never reach the page. */
 export function isUnsafeAttribute(name: string, value: string): boolean {
@@ -80,10 +98,18 @@ export function isUnsafeAttribute(name: string, value: string): boolean {
   const local = n.includes(':') ? n.slice(n.indexOf(':') + 1) : n;
   if (local === 'href' || local === 'src') return !value.trim().startsWith('#');
   const v = value.toLowerCase();
-  if (n === 'style' && v.includes('\\')) return true;
+  if (n === 'style') {
+    // No escapes and no strings (a quoted URL needs no url()), and no custom properties of its
+    // own: a value hidden in `--x` and used through `var(--x)` would dodge every check below.
+    if (v.includes('\\') || v.includes('"') || v.includes("'")) return true;
+    if (/(^|;)\s*--/.test(v)) return true;
+  }
   const compact = v.replace(/\s+/g, '');
   if (compact.includes('javascript:') || compact.includes('vbscript:') || compact.includes('data:')) return true;
   if (compact.includes('@import') || compact.includes('expression(')) return true;
+  for (const match of compact.matchAll(/([a-z0-9_-]*)\(/g)) {
+    if (!PKC_ALLOWED_FUNCTIONS.has(match[1])) return true;
+  }
   for (const match of compact.matchAll(/url\((['"]?)([^)]*)/g)) {
     if (!match[2].startsWith('#')) return true;
   }
@@ -135,6 +161,23 @@ export function sanitizeSvg(svgText: string): SVGSVGElement | null {
     }
   }
   return root;
+}
+
+/** Sanitized artwork by source text: parsing and cleaning happen once per character, not per view. */
+const cleanCache = new Map<string, SVGSVGElement | null>();
+const CLEAN_CACHE_MAX = 64;
+
+/**
+ * `sanitizeSvg`, remembered. The returned tree is shared: callers must clone it
+ * (`document.importNode(tree, true)`) and never change it.
+ */
+export function sanitizedTemplate(svgText: string): SVGSVGElement | null {
+  const known = cleanCache.get(svgText);
+  if (known !== undefined) return known;
+  const clean = sanitizeSvg(svgText);
+  if (cleanCache.size >= CLEAN_CACHE_MAX) cleanCache.clear();
+  cleanCache.set(svgText, clean);
+  return clean;
 }
 
 // ---------------------------------------------------------------------------
@@ -366,6 +409,9 @@ interface Toggle {
   variant: string | null;
 }
 
+/** The CSS properties a colour slot can drive. */
+export type PaintProperty = 'fill' | 'stroke' | 'stop-color';
+
 let instances = 0;
 
 function prefixIds(root: SVGSVGElement, prefix: string): void {
@@ -417,10 +463,11 @@ export class CharacterEngine {
   /** Variant group → options that exist in the artwork. */
   private readonly groups = new Map<string, string[]>();
   private readonly selected = new Map<string, string>();
-  private readonly hub: Hub | null = null;
+  private hub: Hub | null = null;
   private state: CharacterState = 'idle';
   private interactive: boolean;
   private reducedMotion: boolean;
+  private still: boolean;
   private mapper: PointerMapper;
   private blinkTimer = 0;
   private blinkEndTimer = 0;
@@ -431,11 +478,12 @@ export class CharacterEngine {
     this.manifest = asset.manifest;
     this.interactive = options.interactive;
     this.reducedMotion = options.reducedMotion;
+    this.still = options.still ?? false;
     this.mapper = options.mapper ?? screenMapper;
     const doc = host.ownerDocument;
     this.win = doc.defaultView;
 
-    const clean = sanitizeSvg(asset.svg);
+    const clean = sanitizedTemplate(asset.svg);
     if (!clean || !this.win) {
       host.replaceChildren();
       return;
@@ -449,8 +497,24 @@ export class CharacterEngine {
     this.setState('idle');
     this.applyMotion();
     host.replaceChildren(svg);
-    this.hub = joinHub(this.win, this);
+    this.syncHub();
     this.scheduleBlink();
+  }
+
+  /** Nothing moves: by preference (reduced motion) or because this view is a still picture. */
+  private get motionOff(): boolean {
+    return this.reducedMotion || this.still;
+  }
+
+  /** A still character has no business in the shared pointer loop. */
+  private syncHub(): void {
+    if (!this.win || !this.svg || this.destroyed) return;
+    if (this.still && this.hub) {
+      leaveHub(this.win, this);
+      this.hub = null;
+    } else if (!this.still && !this.hub) {
+      this.hub = joinHub(this.win, this);
+    }
   }
 
   /** Apply colors and shape variants. Unknown or invalid entries fall back to the manifest defaults. */
@@ -472,8 +536,10 @@ export class CharacterEngine {
   setOptions(options: Partial<EngineOptions>): void {
     if (options.interactive !== undefined) this.interactive = options.interactive;
     if (options.reducedMotion !== undefined) this.reducedMotion = options.reducedMotion;
+    if (options.still !== undefined) this.still = options.still;
     if (options.mapper !== undefined) this.mapper = options.mapper;
     if (!this.svg) return;
+    this.syncHub();
     this.applyMotion();
     this.scheduleBlink();
     this.hub?.schedule();
@@ -487,6 +553,7 @@ export class CharacterEngine {
       this.win.clearTimeout(this.blinkTimer);
       this.win.clearTimeout(this.blinkEndTimer);
       if (this.hub) leaveHub(this.win, this);
+      this.hub = null;
     }
     if (this.svg && this.svg.parentNode === this.host) this.host.replaceChildren();
   }
@@ -499,7 +566,7 @@ export class CharacterEngine {
   frame(pointer: Point | null, dt: number): boolean {
     const svg = this.svg;
     if (!svg || this.destroyed || this.eyes.length === 0) return false;
-    if (this.reducedMotion) {
+    if (this.motionOff) {
       for (const eye of this.eyes) this.place(eye, 0, 0);
       return false;
     }
@@ -535,9 +602,14 @@ export class CharacterEngine {
 
     for (const el of Array.from(svg.querySelectorAll<SVGElement>('[data-pk-fill], [data-pk-stroke]'))) {
       // Read both colors first: writing one inline style makes the browser re-serialize the other.
+      if (el.localName === 'stop') {
+        // A gradient stop has no fill: its colour is `stop-color`, and that is what the slot drives.
+        this.bindColor(el, 'fill', 'stop-color', ownPaint(el, 'stop-color'));
+        continue;
+      }
       const own = { fill: ownPaint(el, 'fill'), stroke: ownPaint(el, 'stroke') };
-      this.bindColor(el, 'fill', own.fill);
-      this.bindColor(el, 'stroke', own.stroke);
+      this.bindColor(el, 'fill', 'fill', own.fill);
+      this.bindColor(el, 'stroke', 'stroke', own.stroke);
     }
 
     for (const el of Array.from(svg.querySelectorAll<SVGElement>('[data-pk-state], [data-pk-variant-group]'))) {
@@ -580,12 +652,15 @@ export class CharacterEngine {
     }
   }
 
-  /** Point a paint at its slot variable, keeping the file's own color as the fallback. */
-  private bindColor(el: SVGElement, paint: 'fill' | 'stroke', own: string | null): void {
-    const ref = el.getAttribute(`data-pk-${paint}`);
+  /**
+   * Point a paint at its slot variable, keeping the file's own color as the fallback.
+   * `hook` is the `data-pk-*` attribute naming the slot, `property` the CSS property it drives.
+   */
+  private bindColor(el: SVGElement, hook: 'fill' | 'stroke', property: PaintProperty, own: string | null): void {
+    const ref = el.getAttribute(`data-pk-${hook}`);
     if (!ref) return;
     const fallback = own && !own.includes('var(') ? `, ${own}` : '';
-    el.style.setProperty(paint, `var(${slotVar(ref)}${fallback})`);
+    el.style.setProperty(property, `var(${slotVar(ref)}${fallback})`);
   }
 
   // -- config ---------------------------------------------------------------
@@ -631,8 +706,8 @@ export class CharacterEngine {
   private applyMotion(): void {
     const svg = this.svg;
     if (!svg) return;
-    svg.setAttribute('data-pk-motion', this.reducedMotion ? 'reduced' : 'full');
-    if (this.reducedMotion) {
+    svg.setAttribute('data-pk-motion', this.motionOff ? 'reduced' : 'full');
+    if (this.motionOff) {
       svg.classList.remove('pk-blink');
       for (const eye of this.eyes) this.place(eye, 0, 0);
     }
@@ -685,10 +760,10 @@ export class CharacterEngine {
     if (!win || !svg || this.destroyed) return;
     win.clearTimeout(this.blinkTimer);
     this.blinkTimer = 0;
-    if (this.reducedMotion || svg.querySelector('[data-pk-blink]') === null) return;
+    if (this.motionOff || svg.querySelector('[data-pk-blink]') === null) return;
     const wait = BLINK_MIN_MS + Math.random() * (BLINK_MAX_MS - BLINK_MIN_MS);
     this.blinkTimer = win.setTimeout(() => {
-      if (!win.document.hidden && !this.reducedMotion) {
+      if (!win.document.hidden && !this.motionOff) {
         svg.classList.add('pk-blink');
         win.clearTimeout(this.blinkEndTimer);
         this.blinkEndTimer = win.setTimeout(() => svg.classList.remove('pk-blink'), BLINK_MS + 40);
@@ -702,7 +777,7 @@ export class CharacterEngine {
  * The color an element declares for itself: the inline style wins over the presentation
  * attribute, as in CSS (Inkscape writes `style="fill:#…"`, most other tools `fill="#…"`).
  */
-export function ownPaint(el: Element, paint: 'fill' | 'stroke'): string | null {
+export function ownPaint(el: Element, paint: PaintProperty): string | null {
   let value = el.getAttribute(paint)?.trim() ?? '';
   for (const declaration of (el.getAttribute('style') ?? '').split(';')) {
     const colon = declaration.indexOf(':');

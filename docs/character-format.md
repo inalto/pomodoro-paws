@@ -44,6 +44,12 @@ Indice: [Il file SVG](#il-file-svg) · [Colori](#colori) · [Occhi](#occhi) ·
   niente filtri: le animazioni le fa il motore.
 - Nessun riferimento esterno: `href` e `url(...)` possono puntare solo dentro il file
   (`#frammento`). Niente font, niente `@import`, niente `data:`.
+- Negli attributi (compreso `style`) sono ammesse solo queste funzioni CSS: `var()`, `rgb()`,
+  `rgba()`, `hsl()`, `hsla()`, `calc()`, `url(#…)` e le trasformazioni (`translate`,
+  `translateX`, `translateY`, `scale`, `scaleX`, `scaleY`, `rotate`, `skew`, `skewX`, `skewY`,
+  `matrix`). Tutte le altre sono rifiutate, a partire da quelle che scaricano qualcosa
+  (`image-set()`, `image()`, `cross-fade()`…). In uno `style` non si possono usare virgolette
+  né definire proprietà personalizzate (`--nome: …`).
 - Gli `id` non sono richiesti. Se li usi (per `clipPath`, sfumature, `<use>`) il motore li
   rinomina per ogni copia del personaggio in pagina, quindi non possono entrare in conflitto.
 - **Il file deve essere bello anche aperto da solo**, senza motore: mostra il personaggio con
@@ -71,6 +77,22 @@ Un elemento dichiara da quale *slot* prende il colore:
 - Il motore imposta sulla radice una proprietà CSS per ogni slot, `--pk-<slot>`, e fa puntare
   l'elemento a `var(--pk-<slot>, <colore del file>)`. Cambiare colore costa una sola scrittura.
 - Messo su un `<g>`, il colore si eredita come sempre in SVG.
+- **Sfumature**: per far seguire uno slot a una sfumatura metti `data-pk-fill` sui suoi
+  `<stop>`, ciascuno con un normale `stop-color`: il motore collega `stop-color` (non `fill`)
+  a `var(--pk-<slot>, <stop-color del file>)`. Su uno `<stop>` si usa solo `data-pk-fill`.
+
+  ```xml
+  <linearGradient id="pelo" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffd76a" data-pk-fill="body-light"/>
+    <stop offset="1" stop-color="#e8b11b" data-pk-fill="body-dark"/>
+  </linearGradient>
+  <ellipse cx="100" cy="118" rx="60" ry="66" fill="url(#pelo)"/>
+  ```
+
+- `data-pk-fill` e `data-pk-stroke` non hanno effetto, e sono un errore, sugli elementi che
+  non vengono mai disegnati: `linearGradient`, `radialGradient`, `defs`, `clipPath`, `mask`,
+  `title`, `desc`. Per un `<use>` vale l'ereditarietà: funziona solo se le forme copiate non
+  hanno un colore proprio.
 
 ### Tonalità derivate
 
@@ -128,9 +150,11 @@ Scegli tu colori che funzionino su sfondo chiaro e scuro.
 
 ### Battito di ciglia
 
-`data-pk-blink` marca ciò che si schiaccia quando il personaggio sbatte le palpebre: una
-palpebra, oppure l'intero occhio come nell'esempio. A intervalli casuali fra 2,5 e 6 secondi
-il motore applica per 200 ms una riduzione verticale attorno al centro dell'elemento.
+`data-pk-blink` marca ciò che si schiaccia quando il personaggio sbatte le palpebre: l'intero
+occhio (bianco, pupilla e riflesso), oppure un gruppo che lo contiene, come nell'esempio. A
+intervalli casuali fra 2,5 e 6 secondi il motore applica per 200 ms una riduzione verticale
+attorno al centro dell'elemento: l'occhio si chiude schiacciandosi, quindi una palpebra
+disegnata a parte non serve (si schiaccerebbe lei, lasciando l'occhio aperto).
 
 ## Stati
 
@@ -193,9 +217,12 @@ sempre uguale per tutti i personaggi, così l'insieme resta coerente.
 
 Opzioni, valide solo insieme a `data-pk-anim`:
 
-- `data-pk-origin="x y"` — il perno di rotazione/scala, in unità del viewBox (per esempio il
-  punto in cui la coda è attaccata al corpo). Senza, il perno è il centro del lato inferiore
-  dell'elemento.
+- `data-pk-origin="x y"` — il perno di rotazione/scala (per esempio il punto in cui la coda è
+  attaccata al corpo), nel sistema di coordinate dell'elemento stesso. Coincide con le unità
+  del viewBox solo se nessun elemento che lo contiene ha un attributo `transform`: per questo
+  **un elemento con `data-pk-origin` non può stare dentro un gruppo trasformato** (togli il
+  `transform` dai gruppi attorno, o applicalo alle forme). Senza `data-pk-origin`, il perno è
+  il centro del lato inferiore dell'elemento.
 - `data-pk-speed="n"` — moltiplicatore di velocità da 0,25 a 4 (predefinito 1).
 - `data-pk-phase="n"` — da 0 a 1: sposta l'inizio del ciclo, per non far muovere all'unisono
   due elementi uguali (due stelline, due zampe).
@@ -277,17 +304,17 @@ Il tipo TypeScript è `CharacterManifest` in `src/types.ts`. La scelta dell'uten
 | --- | --- | --- | --- |
 | `data-pk` | radice `<svg>` | `1` | dichiara la versione del formato |
 | `viewBox` | radice `<svg>` | `0 0 200 200` | sistema di coordinate comune a tutti i personaggi |
-| `data-pk-fill` | qualsiasi elemento | `<slot>`, `<slot>-dark`, `<slot>-light`, `<slot>-ink` | il riempimento segue lo slot |
-| `data-pk-stroke` | qualsiasi elemento | come sopra | il contorno segue lo slot |
+| `data-pk-fill` | forme e gruppi; `<stop>` di una sfumatura | `<slot>`, `<slot>-dark`, `<slot>-light`, `<slot>-ink` | il riempimento segue lo slot (su uno `<stop>`: il suo `stop-color`) |
+| `data-pk-stroke` | forme e gruppi (non gli `<stop>`) | come sopra | il contorno segue lo slot |
 | `data-pk-eye` | un elemento per occhio | `1` | l'occhio: contiene la pupilla |
 | `data-pk-eye-range` | elemento `data-pk-eye` | `r` oppure `rx ry`, da 0 a 20 (predefinito 4) | corsa massima della pupilla |
 | `data-pk-pupil` | dentro un `data-pk-eye` | `1` | la parte che segue il puntatore |
-| `data-pk-blink` | palpebra o occhio | `1` | si schiaccia a ogni battito di ciglia |
+| `data-pk-blink` | l'occhio intero, o un gruppo che lo contiene | `1` | si schiaccia a ogni battito di ciglia |
 | `data-pk-state` | qualsiasi elemento | uno o più fra `idle focus break done` | visibile solo in quegli stati |
 | `data-pk-variant-group` | qualsiasi elemento | nome del gruppo | insieme a `data-pk-variant` |
 | `data-pk-variant` | qualsiasi elemento | nome dell'opzione | visibile solo se è l'opzione scelta |
 | `data-pk-anim` | qualsiasi elemento tranne la radice | `breathe` `sway` `bob` `wag` `float` `wiggle` | animazione ciclica |
-| `data-pk-origin` | elemento `data-pk-anim` | `x y` | perno dell'animazione |
+| `data-pk-origin` | elemento `data-pk-anim`, non dentro gruppi con `transform` | `x y` | perno dell'animazione |
 | `data-pk-speed` | elemento `data-pk-anim` | da `0.25` a `4` | velocità relativa |
 | `data-pk-phase` | elemento `data-pk-anim` | da `0` a `1` | sfasamento del ciclo |
 | `display="none"` | elementi con stato o variante | — | nasconde nel file ciò che non è l'aspetto predefinito |
@@ -416,10 +443,12 @@ Altri due riferimenti nel repository:
 
 ## Consigli di disegno
 
-Il personaggio viene mostrato da 64 px (mini-finestra) a 320 px.
+Il personaggio viene mostrato da 48 px a 220 px: 48 px nelle miniature delle forme in
+*Personalizza*, 64 px nell'elenco dei personaggi, circa 96 px nella mini-finestra, fino a
+200 px nella pagina Timer e 220 px nell'anteprima.
 
 - **Forme grandi e piene.** Testa grande, corpo piccolo, occhi grandi con un riflesso bianco:
-  è ciò che resta leggibile a 64 px.
+  è ciò che resta leggibile a 48 px.
 - **Tratti di almeno 3 unità**, meglio 4, con estremità e giunzioni arrotondate
   (`stroke-linecap="round" stroke-linejoin="round"`). Niente dettagli sottili.
 - **Contorni colorati**: usa `<slot>-dark` invece del nero, l'effetto è più morbido e segue il
@@ -484,7 +513,9 @@ dei problemi (vuoto = valido). Le regole:
 4. Contiene solo gli elementi ammessi (vedi [Il file SVG](#il-file-svg)); nessun `<svg>`
    annidato.
 5. Nessun attributo `on…`, nessun `href` / `xlink:href` che non inizi con `#`, nessun
-   `url(...)` che non punti a `#…`, niente `javascript:`, `data:`, `@import`, `xml:base`.
+   `url(...)` che non punti a `#…`, niente `javascript:`, `data:`, `@import`, `xml:base`;
+   nessuna funzione CSS fuori dall'elenco ammesso (vedi [Il file SVG](#il-file-svg)) e, negli
+   `style`, niente virgolette né proprietà personalizzate.
 
 **Colori**
 
@@ -492,7 +523,10 @@ dei problemi (vuoto = valido). Le regole:
    dichiarato in `manifest.colors`.
 7. Ogni slot del manifest è usato almeno una volta (anche solo tramite una tonalità derivata).
 8. Un elemento collegato a uno slot ha anche un colore normale (`fill` / `stroke` come
-   attributo o nello `style`), diverso da `none` e senza `var(...)`.
+   attributo o nello `style`; `stop-color` per uno `<stop>`), diverso da `none` e senza
+   `var(...)`. Uno `<stop>` usa solo `data-pk-fill`; `linearGradient`, `radialGradient`,
+   `defs`, `clipPath`, `mask`, `title` e `desc` non portano né `data-pk-fill` né
+   `data-pk-stroke`.
 9. Nel manifest: slot unici, nome valido e non riservato, etichetta presente, `default` in
    formato `#rrggbb`, `presets` (se presenti) tutti `#rrggbb`.
 
@@ -524,7 +558,8 @@ dei problemi (vuoto = valido). Le regole:
 20. `data-pk-origin` sono due numeri; `data-pk-speed` è fra 0,25 e 4; `data-pk-phase` è fra 0
     e 1; tutti e tre richiedono `data-pk-anim` sullo stesso elemento.
 21. Un elemento ha al più uno fra `data-pk-anim`, `data-pk-blink`, `data-pk-pupil`, non ha un
-    attributo `transform` e non è la radice.
+    attributo `transform` e non è la radice. Un elemento con `data-pk-origin` non ha, sotto la
+    radice, antenati con un attributo `transform`.
 
 **Manifest**
 
@@ -545,7 +580,15 @@ ripulisce (`sanitizeSvg`):
 - elimina ogni elemento fuori dall'elenco ammesso: `script`, `foreignObject`, `iframe`,
   `object`, `embed`, `audio`, `video`, `style`, `image`, `text`, `a`, animazioni SMIL…;
 - elimina ogni attributo `on…`, ogni `href` / `xlink:href` che non sia un `#frammento` dello
-  stesso documento e ogni valore con `url(...)` esterni, `javascript:`, `data:`, `@import`.
+  stesso documento e ogni valore con `url(...)` esterni, `javascript:`, `data:`, `@import`;
+- elimina ogni attributo il cui valore usa una funzione CSS fuori dall'elenco ammesso (così
+  `image-set()`, `image()`, `cross-fade()` e simili non arrivano mai alla pagina) e ogni
+  `style` con virgolette, sequenze di escape o proprietà personalizzate (`--nome: …`), che
+  potrebbero nascondere un indirizzo dietro a `var()`.
+
+In più, la pagina dell'app dichiara una *Content Security Policy* che permette di caricare
+immagini, font e script solo dall'app stessa: anche un indirizzo sfuggito ai controlli non
+verrebbe richiesto.
 
 Il file non può quindi eseguire codice né fare richieste di rete. Un file che non passa la
 validazione viene comunque mostrato per quanto possibile, senza le parti eliminate.
@@ -581,6 +624,6 @@ Per aggiungere un personaggio all'app:
 1. copia `src/characters/_template` in `src/characters/<id>`;
 2. disegna, aggiorna `manifest.json` (`id` uguale al nome della cartella);
 3. `npx vitest run src/characters` finché non è verde;
-4. guardalo in tutti gli stati, a 64 px e a 320 px, con colori chiari e scuri.
+4. guardalo in tutti gli stati, a 48 px e a 220 px, con colori chiari e scuri.
 
 Non serve toccare altro codice.

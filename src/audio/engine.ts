@@ -51,6 +51,8 @@ export const AMBIENT_FADE_TAU = 0.45;
 /** A faded-out bed is dismantled after this long (it is then below −45 dB). */
 export const AMBIENT_RELEASE_MS = 2500;
 export const AMBIENT_PREVIEW_MS = 6000;
+/** "Ascolta" on a bed whose slider is at zero plays it at this level, so the button always answers. */
+export const AMBIENT_PREVIEW_LEVEL = 0.5;
 const LEVEL_TAU = 0.05;
 const MASTER_TAU = 0.03;
 const TICK_HORIZON_MS = 1500;
@@ -132,8 +134,10 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
   }
 
   function bedTarget(id: AmbientId): number {
-    const audible = (prefs.enabled && ambientActive) || preview?.id === id;
-    return audible ? volumeCurve(prefs.ambient[id]) : 0;
+    const level = prefs.ambient[id];
+    // A preview is always heard: at the slider's level, or at a fixed one when the slider is at zero.
+    if (preview?.id === id) return volumeCurve(level > 0 ? level : AMBIENT_PREVIEW_LEVEL);
+    return prefs.enabled && ambientActive ? volumeCurve(level) : 0;
   }
 
   function dropBed(id: AmbientId): void {
@@ -196,8 +200,14 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
   function scheduleTicks(): void {
     const c = ctx;
     const end = tickTarget;
-    // A stopped clock would pile every tick onto the same instant: wait until it runs.
-    if (!c || !tickBus || end === null || c.state !== 'running') return;
+    if (!c || !tickBus || end === null) return;
+    // A stopped clock would pile every tick onto the same instant: wait until it runs. Ticks already
+    // queued were placed on a clock that has since stood still: they would all sound late, out of
+    // step with the countdown, when it starts again. Drop them; the grid is rebuilt on resume.
+    if (c.state !== 'running') {
+      if (pendingTicks.length) cancelTicks();
+      return;
+    }
     tickBuffers ??= [renderTick(c, 0, deps.rand), renderTick(c, 1, deps.rand)];
     const now = deps.now();
     const earliest = now + 30;
@@ -246,7 +256,10 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
           if (!created) return;
           ctx = created;
           build(created);
-          created.onstatechange = () => { if (created.state === 'running') sync(); };
+          created.onstatechange = () => {
+            if (created.state === 'running') sync();
+            else cancelTicks();
+          };
         }
         const c = ctx;
         if (c.state === 'closed') return;

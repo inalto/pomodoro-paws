@@ -8,6 +8,7 @@ import {
   parseOrigin,
   pupilOffset,
   sanitizeSvg,
+  sanitizedTemplate,
   type PointerMapper,
 } from '../engine';
 import { shade } from '../palette';
@@ -193,6 +194,79 @@ describe('sanitizeSvg', () => {
     expect(isUnsafeAttribute('fill', '#ff0000')).toBe(false);
     expect(isUnsafeAttribute('d', 'M0 0 L10 10')).toBe(false);
     expect(isUnsafeAttribute('data-pk-origin', '100 180')).toBe(false);
+  });
+
+  it('refuses every CSS function that is not on the short list, wherever it is written', () => {
+    const fetching = [
+      ['style', 'background-image:image-set(url(#a) 1x)'],
+      ['style', 'background-image: image-set( "https://evil.example/x.png" 1x )'],
+      ['style', 'cursor:image-set("https://evil.example/c.png" 1x), auto'],
+      ['style', '-webkit-mask-image:-webkit-image-set(url(#a) 1x)'],
+      ['style', 'background:image("https://evil.example/x.png")'],
+      ['style', 'background:cross-fade(url(#a), url(#b))'],
+      ['style', 'content:element(#x)'],
+      ['style', 'background:src("https://evil.example/x.png")'],
+      ['cursor', 'image-set("https://evil.example/c.png" 1x), auto'],
+      ['fill', 'image-set("https://evil.example/c.png" 1x)'],
+      ['mask', 'IMAGE-SET("https://evil.example/c.png" 1x)'],
+    ] as const;
+    for (const [name, value] of fetching) expect(isUnsafeAttribute(name, value), `${name}="${value}"`).toBe(true);
+  });
+
+  it('refuses strings and custom properties in a style, so nothing hides behind var()', () => {
+    expect(isUnsafeAttribute('style', '--u: url(https://evil.example/x.png); fill: var(--u)')).toBe(true);
+    expect(isUnsafeAttribute('style', 'fill:#fff;--u:image-set("https://evil.example/x.png" 1x)')).toBe(true);
+    expect(isUnsafeAttribute('style', "font-family:'x'")).toBe(true);
+    expect(isUnsafeAttribute('style', 'cursor:"https://evil.example/c.png"')).toBe(true);
+  });
+
+  it('keeps what characters really use', () => {
+    const fine = [
+      ['style', 'fill:var(--pk-fur, #f0a36b);stroke:var(--pk-fur-dark)'],
+      ['style', 'fill:#88ccaa;stroke:#559977;stroke-width:4;display:none'],
+      ['style', 'transform:translate(4px, 2px) rotate(12deg) scale(1.1)'],
+      ['style', 'clip-path:url(#clip);opacity:calc(1 - 0.2)'],
+      ['transform', 'translate(10 20) rotate(-15 100 100) scale(0.9) skewX(4) matrix(1 0 0 1 0 0)'],
+      ['fill', 'rgb(240, 163, 107)'],
+      ['fill', 'hsla(20, 80%, 60%, 0.5)'],
+      ['fill', 'url(#gradient)'],
+      ['clip-path', 'url(#clip)'],
+      ['d', 'M157 106 C166 126 154 155 121 166 Z'],
+      ['points', '10,10 20,20 30,10'],
+    ] as const;
+    for (const [name, value] of fine) expect(isUnsafeAttribute(name, value), `${name}="${value}"`).toBe(false);
+  });
+
+  it('strips image-set() and friends from the tree, on the root and on children', () => {
+    const root = sanitizeSvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" style="background-image:image-set('https://evil.example/a.png' 1x)">
+        <circle id="a" r="5" style="cursor:image-set(url(https://evil.example/c.png) 1x), auto"/>
+        <circle id="b" r="5" style="-webkit-mask-image:-webkit-image-set(url(https://evil.example/m.png) 1x)"/>
+        <circle id="c" r="5" style="--u:url(https://evil.example/v.png);fill:var(--u)"/>
+        <circle id="d" r="5" cursor="image-set('https://evil.example/c.png' 1x), auto"/>
+        <circle id="e" r="5" style="fill:var(--pk-body, #88ccaa)" transform="translate(4 4) rotate(10)" clip-path="url(#clip)"/>
+      </svg>`,
+    )!;
+    expect(root.hasAttribute('style')).toBe(false);
+    for (const id of ['a', 'b', 'c']) expect(root.querySelector(`#${id}`)!.hasAttribute('style'), id).toBe(false);
+    expect(root.querySelector('#d')!.hasAttribute('cursor')).toBe(false);
+    const kept = root.querySelector('#e')!;
+    expect(kept.getAttribute('style')).toBe('fill:var(--pk-body, #88ccaa)');
+    expect(kept.getAttribute('transform')).toBe('translate(4 4) rotate(10)');
+    expect(kept.getAttribute('clip-path')).toBe('url(#clip)');
+    expect(new XMLSerializer().serializeToString(root)).not.toContain('evil.example');
+  });
+
+  it('sanitizes each artwork once and hands out the same clean tree', () => {
+    const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
+    const text = SVG.replace('Blob', 'Cached blob');
+    const first = sanitizedTemplate(text);
+    const second = sanitizedTemplate(text);
+    expect(first).not.toBeNull();
+    expect(second).toBe(first);
+    expect(parse).toHaveBeenCalledTimes(1);
+    expect(sanitizedTemplate('not svg')).toBeNull();
+    parse.mockRestore();
   });
 });
 
@@ -578,6 +652,81 @@ describe('CharacterEngine', () => {
       point('pointermove', 2000, 100);
       run(1000);
       expect(offsetOf(pupil)).toEqual({ x: 0, y: 0 });
+    });
+  });
+
+  describe('a still picture (thumbnail)', () => {
+    it('runs no loop, no blink timer and no pointer tracking, whatever the motion preference', () => {
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      const timeouts = vi.spyOn(window, 'setTimeout');
+      const before = activeEngineCount();
+      const { engine, svg, byId } = mount({ still: true });
+      expect(svg.getAttribute('data-pk-motion')).toBe('reduced');
+      expect(activeEngineCount()).toBe(before);
+      expect(timeouts).not.toHaveBeenCalled();
+
+      point('pointermove', 2000, 100);
+      run(7000);
+      expect(offsetOf(byId('pupil-l'))).toEqual({ x: 0, y: 0 });
+      expect(svg.classList.contains('pk-blink')).toBe(false);
+
+      // The motion preference changing (the page observer of a live view) does not wake it up.
+      engine.setOptions({ reducedMotion: false });
+      expect(svg.getAttribute('data-pk-motion')).toBe('reduced');
+      expect(activeEngineCount()).toBe(before);
+      run(7000);
+      expect(svg.classList.contains('pk-blink')).toBe(false);
+    });
+
+    it('still shows colours, variants and states', () => {
+      const { engine, svg, byId } = mount({ still: true });
+      engine.setConfig({ id: 'blob', colors: { body: '#123456' }, variants: { hat: 'cap' } });
+      engine.setState('break');
+      expect(svg.style.getPropertyValue('--pk-body')).toBe('#123456');
+      expect(isHidden(byId('hat-cap'))).toBe(false);
+      expect(isHidden(byId('closed-eyes'))).toBe(false);
+    });
+
+    it('can be brought to life and put back to rest', () => {
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      const before = activeEngineCount();
+      const { engine, svg, byId } = mount({ still: true });
+      engine.setOptions({ still: false });
+      expect(svg.getAttribute('data-pk-motion')).toBe('full');
+      expect(activeEngineCount()).toBe(before + 1);
+      point('pointermove', 2000, 100);
+      run(1000);
+      expect(offsetOf(byId('pupil-l')).x).toBeGreaterThan(3);
+
+      engine.setOptions({ still: true });
+      expect(svg.getAttribute('data-pk-motion')).toBe('reduced');
+      expect(activeEngineCount()).toBe(before);
+      expect(offsetOf(byId('pupil-l'))).toEqual({ x: 0, y: 0 });
+      engine.destroy();
+      expect(activeEngineCount()).toBe(before);
+    });
+  });
+
+  describe('gradients', () => {
+    const GRADIENT_SVG = SVG.replace(
+      '<defs>',
+      '<defs><linearGradient id="shade"><stop id="s0" offset="0" stop-color="#88ccaa" data-pk-fill="body"/>' +
+        '<stop id="s1" offset="1" style="stop-color:#559977" data-pk-fill="body-dark"/>' +
+        '<stop id="s2" offset="1" stop-color="#ffffff"/></linearGradient>',
+    ).replace('<circle id="spot" ', '<circle id="shaded" cx="100" cy="100" r="20" fill="url(#shade)"/><circle id="spot" ');
+
+    it('a stop follows its slot through stop-color, with the file colour as fallback', () => {
+      const { byId } = mount({}, { manifest: MANIFEST, svg: GRADIENT_SVG });
+      expect(byId('s0').style.getPropertyValue('stop-color')).toBe('var(--pk-body, #88ccaa)');
+      expect(byId('s1').style.getPropertyValue('stop-color')).toBe('var(--pk-body-dark, #559977)');
+      expect(byId('s0').style.getPropertyValue('fill')).toBe('');
+      expect(byId('s2').style.getPropertyValue('stop-color')).toBe('');
+    });
+
+    it('the shape keeps pointing at the gradient, under its per-instance id', () => {
+      const { byId } = mount({}, { manifest: MANIFEST, svg: GRADIENT_SVG });
+      const gradient = byId('shade');
+      expect(byId('shaded').getAttribute('fill')).toBe(`url(#${gradient.id})`);
     });
   });
 

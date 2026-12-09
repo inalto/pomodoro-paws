@@ -169,7 +169,8 @@ function playChime(ctx: BaseAudioContext, dest: AudioNode, at: number): void {
 // low-passed noise click; the tock is tuned lower.
 const TICK_SEC = 0.06;
 const TICK_BODY_HZ = [1900, 1500] as const;
-export const TICK_LEVEL = 0.07;
+// Loud enough to be heard on laptop speakers at the default volume (the bell peaks around 0.3).
+export const TICK_LEVEL = 0.15;
 
 export function renderTick(ctx: BaseAudioContext, kind: 0 | 1, rand: Rand): AudioBuffer {
   const sr = ctx.sampleRate;

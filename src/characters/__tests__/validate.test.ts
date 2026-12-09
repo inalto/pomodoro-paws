@@ -147,9 +147,25 @@ describe('validateCharacter', () => {
       ['external xlink:href', '<use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="other.svg#x"/>', /attribute xlink:href/],
       ['external url()', '<circle r="3" fill="url(https://example.com/p.svg#g)"/>', /attribute fill/],
       ['javascript: value', '<circle r="3" style="background: url(javascript:alert(1))"/>', /attribute style/],
+      ['image-set() in a style', `<circle r="3" style="background-image:image-set('https://example.com/a.png' 1x)"/>`, /attribute style/],
+      ['image-set() as a cursor', '<circle r="3" style="cursor:image-set(url(https://example.com/c.png) 1x), auto"/>', /attribute style/],
+      ['a prefixed image-set() mask', '<circle r="3" style="-webkit-mask-image:-webkit-image-set(url(#a) 1x)"/>', /attribute style/],
+      ['a custom property carrying a URL', '<circle r="3" style="--u:url(https://example.com/x.png);fill:var(--u)"/>', /attribute style/],
+      ['image-set() in a presentation attribute', `<circle r="3" cursor="image-set('https://example.com/c.png' 1x), auto"/>`, /attribute cursor/],
     ];
     it.each(cases)('rejects %s', (_name, snippet, expected) => {
       expect(problems((s) => s.replace('</svg>', `${snippet}</svg>`))).toMatch(expected);
+    });
+
+    it('rejects image-set() on the root', () => {
+      expect(problems((s) => s.replace('data-pk="1"', `data-pk="1" style="background-image:image-set('https://example.com/a.png' 1x)"`)))
+        .toMatch(/attribute style/);
+    });
+
+    it('accepts slot variables, transforms and local references in styles', () => {
+      const snippet = '<defs><clipPath id="k"><circle r="9"/></clipPath></defs>' +
+        '<g style="clip-path:url(#k)"><circle r="3" style="fill:var(--pk-body, #88ccaa);transform:translate(2px, 1px) rotate(4deg)"/></g>';
+      expect(validateCharacter(SVG.replace('</svg>', `${snippet}</svg>`), manifest())).toEqual([]);
     });
 
     it('rejects an event handler on the root', () => {
@@ -201,6 +217,35 @@ describe('validateCharacter', () => {
       const svg = SVG.replace('fill="#88ccaa" stroke="#559977"', 'style="fill:#88ccaa;stroke:#559977;stroke-width:4"');
       expect(svg).not.toBe(SVG);
       expect(validateCharacter(svg, manifest())).toEqual([]);
+    });
+
+    const withGradient = (stops: string, onGradient = '') =>
+      SVG.replace('</svg>', `<defs><linearGradient id="g"${onGradient}>${stops}</linearGradient></defs><circle r="3" fill="url(#g)"/></svg>`);
+
+    it('accepts a slot on a gradient stop, which needs a plain stop-color', () => {
+      const good = withGradient('<stop offset="0" stop-color="#88ccaa" data-pk-fill="body"/><stop offset="1" style="stop-color:#559977" data-pk-fill="body-dark"/>');
+      expect(validateCharacter(good, manifest())).toEqual([]);
+      expect(validateCharacter(withGradient('<stop offset="0" data-pk-fill="body"/>'), manifest()).join('\n'))
+        .toMatch(/needs a plain stop-color/);
+      expect(validateCharacter(withGradient('<stop offset="0" fill="#88ccaa" data-pk-fill="body"/>'), manifest()).join('\n'))
+        .toMatch(/needs a plain stop-color/);
+    });
+    it('counts a slot used only on a stop as used', () => {
+      const svg = withGradient('<stop offset="0" stop-color="#88ccaa" data-pk-fill="body"/>')
+        .replace(' data-pk-fill="body" data-pk-stroke="body-dark"/>', '/>');
+      expect(validateCharacter(svg, manifest())).toEqual([]);
+    });
+    it('rejects data-pk-stroke on a stop', () => {
+      expect(validateCharacter(withGradient('<stop offset="0" stop-color="#88ccaa" data-pk-stroke="body"/>'), manifest()).join('\n'))
+        .toMatch(/gradient stop.*data-pk-fill/);
+    });
+    it('rejects colour hooks on elements that are never painted', () => {
+      expect(validateCharacter(withGradient('<stop offset="0" stop-color="#88ccaa"/>', ' fill="#88ccaa" data-pk-fill="body"'), manifest()).join('\n'))
+        .toMatch(/<linearGradient[^>]*> is never painted/);
+      for (const tag of ['radialGradient', 'defs', 'clipPath', 'mask', 'title', 'desc']) {
+        const svg = SVG.replace('</svg>', `<${tag} fill="#88ccaa" data-pk-fill="body"/></svg>`);
+        expect(validateCharacter(svg, manifest()).join('\n'), tag).toMatch(/is never painted/);
+      }
     });
   });
 
@@ -316,6 +361,16 @@ describe('validateCharacter', () => {
       expect(problems((s) => s.replace('data-pk-pupil="1"', 'data-pk-pupil="1" transform="scale(2)"'))).toMatch(
         /cannot have a transform attribute/,
       );
+    });
+    it('rejects data-pk-origin under a transformed ancestor, where it is no longer in viewBox units', () => {
+      expect(problems(add('<g transform="translate(20 0)"><g data-pk-anim="wag" data-pk-origin="100 180"/></g>')))
+        .toMatch(/data-pk-origin but sits inside <g>, which has a transform/);
+      expect(problems(add('<g transform="scale(2)"><g><path data-pk-anim="sway" data-pk-origin="10 10" d="M0 0"/></g></g>')))
+        .toMatch(/has a transform/);
+      // A transformed ancestor is fine without data-pk-origin (the default pivot is the element's own box).
+      expect(problems(add('<g transform="translate(20 0)"><g data-pk-anim="wag"/></g>'))).toBe('');
+      // And so is data-pk-origin with no transform above it.
+      expect(problems(add('<g><g data-pk-anim="wag" data-pk-origin="100 180"/></g>'))).toBe('');
     });
     it('rejects two motion roles on one element', () => {
       expect(problems(add('<g data-pk-anim="bob" data-pk-blink="1"/>'))).toMatch(/only one of/);

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SoundPrefs } from '@/types';
-import { AMBIENT_PREVIEW_MS, AMBIENT_RELEASE_MS, createAudioEngine, type AudioEngine } from '../engine';
+import {
+  AMBIENT_PREVIEW_LEVEL, AMBIENT_PREVIEW_MS, AMBIENT_RELEASE_MS, createAudioEngine, type AudioEngine,
+} from '../engine';
 import { volumeCurve } from '../util';
 import { asContext, FakeAudioContext, type FakeNode } from './fake-audio';
 
@@ -298,6 +300,30 @@ describe('ambient', () => {
     expect(bedGains().map((g) => g.gain.value)).toEqual([1]);
   });
 
+  it('a preview is heard even when its slider is at zero, at a fixed level, then goes away', () => {
+    engine.applyPrefs(prefs());
+    engine.previewAmbient('rain');
+    expect(bedGains().map((g) => g.gain.value)).toEqual([volumeCurve(AMBIENT_PREVIEW_LEVEL)]);
+    expect(volumeCurve(AMBIENT_PREVIEW_LEVEL)).toBe(0.25);
+    vi.advanceTimersByTime(AMBIENT_PREVIEW_MS);
+    expect(bedGains()[0].gain.value).toBe(0);
+    vi.advanceTimersByTime(AMBIENT_RELEASE_MS);
+    expect(bedGains()).toHaveLength(0);
+  });
+
+  it('a slider at zero stays silent during a session: only the preview borrows a level', () => {
+    engine.applyPrefs(prefs());
+    engine.setAmbientActive(true);
+    expect(bedGains()).toHaveLength(0);
+
+    engine.previewAmbient('cafe');
+    expect(bedGains().map((g) => g.gain.value)).toEqual([0.25]);
+    vi.advanceTimersByTime(AMBIENT_PREVIEW_MS);
+    expect(bedGains()[0].gain.value).toBe(0);
+    vi.advanceTimersByTime(AMBIENT_RELEASE_MS);
+    expect(bedGains()).toHaveLength(0);
+  });
+
   it('a preview ending does not silence a running session', () => {
     engine.applyPrefs(prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 } }));
     engine.setAmbientActive(true);
@@ -430,6 +456,47 @@ describe('tick', () => {
     fake.setState('running');
     vi.advanceTimersByTime(250);
     expect(scheduledTicks(mark).length).toBeLessThanOrEqual(2);
+  });
+
+  it('drops the ticks already queued when the context clock stops, and starts a fresh grid after', () => {
+    engine.setTickTarget(END);
+    run(1000);
+    const queued = fake.of('bufferSource').filter((n) => !n.loop && n.startedAt! > fake.currentTime);
+    expect(queued.length).toBeGreaterThan(0);
+
+    // The machine sleeps: the context is suspended, its clock stands still for a minute of wall time.
+    fake.setState('suspended');
+    for (const n of queued) expect(n.stoppedAt, 'queued tick cancelled').not.toBeNull();
+    // 2.6 s: not a whole number of seconds, so a tick left on the old grid would be 600 ms off.
+    vi.setSystemTime(Date.now() + 2600);
+    const frozenAt = fake.currentTime;
+    const wallAtResume = Date.now();
+    const mark = fake.nodes.length;
+    fake.setState('running');
+    const fresh = scheduledTicks(mark);
+    expect(fresh.length).toBeGreaterThanOrEqual(1);
+    expect(fresh.length).toBeLessThanOrEqual(2);
+    for (const t of fresh) {
+      expect(t).toBeGreaterThan(frozenAt);
+      // Every new tick sounds on a whole second of the countdown.
+      const remaining = END - (wallAtResume + (t - frozenAt) * 1000);
+      expect(Math.abs(remaining - Math.round(remaining / 1000) * 1000)).toBeLessThan(0.001);
+    }
+    // And nothing from before the suspension is left to sound.
+    run(3000);
+    const live = fake.of('bufferSource').filter((n) => !n.loop && n.stoppedAt === null && n.startedAt! > frozenAt);
+    for (const n of live) {
+      const remaining = END - (wallAtResume + (n.startedAt! - frozenAt) * 1000);
+      expect(Math.abs(remaining - Math.round(remaining / 1000) * 1000)).toBeLessThan(0.001);
+    }
+  });
+
+  it('an interrupted context cancels its queued ticks too', () => {
+    engine.setTickTarget(END);
+    run(1000);
+    const queued = fake.of('bufferSource').filter((n) => !n.loop && n.startedAt! > fake.currentTime);
+    fake.setState('interrupted');
+    for (const n of queued) expect(n.stoppedAt).not.toBeNull();
   });
 
   it('stops at once on pause and cancels ticks already scheduled', () => {

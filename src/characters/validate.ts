@@ -16,6 +16,8 @@ import {
 import { NAME_RE, baseSlot, isDerivedName, isHexColor } from './palette';
 
 const ID_RE = /^[a-z][a-z0-9-]*$/;
+/** Elements that are never painted themselves: a colour hook on them would do nothing. */
+const UNPAINTED: ReadonlySet<string> = new Set(['linearGradient', 'radialGradient', 'defs', 'clipPath', 'mask', 'title', 'desc']);
 const MAX_EYE_RANGE = 20;
 
 type Dict = Record<string, unknown>;
@@ -192,6 +194,15 @@ export function validateCharacter(svgText: string, manifest: unknown): string[] 
     for (const paint of ['fill', 'stroke'] as const) {
       const ref = el.getAttribute(`data-pk-${paint}`);
       if (ref === null) continue;
+      if (UNPAINTED.has(el.localName)) {
+        errors.push(`svg: ${describe(el)} is never painted, so data-pk-${paint} has no effect on it (put it on the shapes, or on the <stop>s of a gradient)`);
+        continue;
+      }
+      const isStop = el.localName === 'stop';
+      if (isStop && paint === 'stroke') {
+        errors.push(`svg: ${describe(el)} is a gradient stop: its color slot goes in data-pk-fill (it drives stop-color), not data-pk-stroke`);
+        continue;
+      }
       if (!NAME_RE.test(ref)) {
         errors.push(`svg: data-pk-${paint}="${ref}" is not a valid slot name`);
         continue;
@@ -199,9 +210,10 @@ export function validateCharacter(svgText: string, manifest: unknown): string[] 
       const slot = baseSlot(ref);
       used.add(slot);
       if (!facts.slots.has(slot)) errors.push(`svg: color slot "${slot}" is used but not declared in manifest.colors`);
-      const own = ownPaint(el, paint);
+      const property = isStop ? 'stop-color' : paint;
+      const own = ownPaint(el, property);
       if (own === null || own === 'none' || own.includes('var(')) {
-        errors.push(`svg: ${describe(el)} needs a plain ${paint} color (attribute or inline style) as its standalone color`);
+        errors.push(`svg: ${describe(el)} needs a plain ${property} color (attribute or inline style) as its standalone color`);
       }
     }
   }
@@ -317,9 +329,17 @@ export function validateCharacter(svgText: string, manifest: unknown): string[] 
     const moved = [anim !== null, el.hasAttribute('data-pk-blink'), el.hasAttribute('data-pk-pupil')].filter(Boolean).length;
     if (moved > 1) errors.push(`svg: ${describe(el)} can be only one of data-pk-anim, data-pk-blink, data-pk-pupil`);
     if (moved > 0 && el.hasAttribute('transform')) {
-      errors.push(`svg: ${describe(el)} is moved by the engine, so it cannot have a transform attribute (wrap it in a <g>)`);
+      errors.push(`svg: ${describe(el)} is moved by the engine, so it cannot have a transform attribute (draw it at its final coordinates; a transformed <g> around it works only without data-pk-origin)`);
     }
     if (moved > 0 && el === root) errors.push('svg: the root element cannot carry data-pk-anim, data-pk-blink or data-pk-pupil');
+    // data-pk-origin is read in the element's own coordinate system: under a transformed ancestor
+    // that is no longer the viewBox, and the pivot would land somewhere else than drawn.
+    if (origin !== null && el !== root) {
+      const transformed: Element | null = el.parentElement?.closest('[transform]') ?? null;
+      if (transformed && transformed !== root) {
+        errors.push(`svg: ${describe(el)} has data-pk-origin but sits inside ${describe(transformed)}, which has a transform: the origin would not be in viewBox units (remove the transform from the ancestors, or bake it into the shapes)`);
+      }
+    }
   }
 
   return errors;

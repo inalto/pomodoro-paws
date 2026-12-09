@@ -125,7 +125,7 @@
     <!-- Writing flipper and pencil when focused -->
     <g data-pk-state="focus" display="none">
       <g data-pk-anim="wiggle" data-pk-origin="142 116">
-        <path d="M147 114 C152 136 138 159 119 165 C110 167 107 158 115 153 C125 147 131 134 130 119 Z" stroke-width="4" fill="#55627a" data-pk-fill="feathers" stroke="#2d323c" data-pk-stroke="feathers-dark"/>
+        <path d="M157 106 C166 126 154 155 121 166 C111 169 107 159 115 154 C127 148 137 134 140 119 C141 110 151 101 157 106 Z" stroke-width="4" fill="#55627a" data-pk-fill="feathers" stroke="#2d323c" data-pk-stroke="feathers-dark"/>
         <path d="M127 143 L106 175" stroke-width="11" stroke="#b98a2c"/>
         <path d="M127 143 L106 175" stroke-width="6" stroke="#f5c84c"/>
         <path d="M104 178 L101.500 182" stroke-width="5" stroke="#4a3a33"/>

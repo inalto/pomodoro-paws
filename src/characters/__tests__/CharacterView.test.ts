@@ -101,6 +101,28 @@ describe('CharacterView', () => {
     expect(svgOf(wrapper).getAttribute('data-pk-motion')).toBe('reduced');
   });
 
+  it('a still view never moves, whatever <html data-motion> says, and stays out of the pointer loop', async () => {
+    document.documentElement.setAttribute('data-motion', 'full');
+    const before = activeEngineCount();
+    const wrapper = render({ still: true, interactive: false });
+    expect(svgOf(wrapper).getAttribute('data-pk-motion')).toBe('reduced');
+    expect(activeEngineCount()).toBe(before);
+
+    // The page preference changing must not bring a thumbnail to life.
+    document.documentElement.setAttribute('data-motion', 'reduced');
+    await nextTick();
+    document.documentElement.setAttribute('data-motion', 'full');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(svgOf(wrapper).getAttribute('data-pk-motion')).toBe('reduced');
+
+    await wrapper.setProps({ still: false });
+    expect(svgOf(wrapper).getAttribute('data-pk-motion')).toBe('full');
+    expect(activeEngineCount()).toBe(before + 1);
+    document.documentElement.setAttribute('data-motion', 'reduced');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(svgOf(wrapper).getAttribute('data-pk-motion')).toBe('reduced');
+  });
+
   it('releases the engine on unmount', () => {
     const before = activeEngineCount();
     const wrapper = render();
