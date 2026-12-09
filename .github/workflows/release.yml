@@ -290,7 +290,8 @@ jobs:
             "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$ID/assets?name=latest.json"
       - name: No signing key, no latest.json
         if: env.HAS_UPDATER_KEY != 'true'
-        run: echo "::warning title=No latest.json::TAURI_SIGNING_PRIVATE_KEY is not set (manual run): no update packages, no latest.json."
+        run: |
+          echo "::warning title=No latest.json::TAURI_SIGNING_PRIVATE_KEY is not set (manual run): no update packages, no latest.json."
 
   # The Android project is committed (src-tauri/gen/android), so there is no `tauri android init`
   # here. The same build (debug APK, versions below) was made and run in an Android 16 emulator
