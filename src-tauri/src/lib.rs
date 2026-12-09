@@ -9,16 +9,19 @@
 
 mod files;
 mod host;
+#[cfg(any(desktop, test))]
+mod instance;
 mod messages;
 pub mod sqlite_store;
 mod windows;
 
 use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
-use crate::host::Host;
+use crate::host::{Host, Outgoing};
 use crate::messages as msg;
 
 /// Desktop only: keep the database in this directory instead of the per-user app data
@@ -26,14 +29,35 @@ use crate::messages as msg;
 #[cfg(desktop)]
 const DATA_DIR_ENV: &str = "POMODORO_KITTY_DATA_DIR";
 
+/// The directory [`DATA_DIR_ENV`] asks for, if any.
+#[cfg(desktop)]
+fn data_dir_override() -> Option<PathBuf> {
+    std::env::var_os(DATA_DIR_ENV).filter(|dir| !dir.is_empty()).map(PathBuf::from)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // First of all plugins: a second launch stops here, before it creates a window or
+    // opens the database, and the copy already running comes to the front instead.
+    // Not with a data directory of its own: see `instance`.
+    #[cfg(desktop)]
+    let builder = if data_dir_override().is_none() {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| windows::reveal(app)))
+    } else {
+        builder
+    };
+    builder
         // Registered for its Rust API only (see `files`); no window is granted its commands.
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        // A webview has no tabs: the plugin's page script hands a click on a
+        // `target="_blank"` link to the system browser. The main window may open exactly
+        // one address that way, the source repository (see `capabilities/main.json`).
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            windows::open_main(app.handle())?;
             start(app.handle());
             Ok(())
         })
@@ -57,11 +81,7 @@ pub fn run() {
 /// Opens the database and starts the two background threads of the host.
 fn start(app: &AppHandle) {
     windows::setup(app);
-    let opened = data_dir(app).and_then(|dir| {
-        let path = dir.join(sqlite_store::DB_FILE_NAME);
-        Host::open(&path).map_err(|error| format!("{}: {error}\n{}", msg::STARTUP_DB_FAILED, path.display()))
-    });
-    let (host, events) = match opened {
+    let (host, events) = match open_data(app) {
         Ok(opened) => opened,
         Err(message) => return startup_failed(app, &message),
     };
@@ -86,9 +106,35 @@ fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> std::io::Result<()
     std::thread::Builder::new().name(name.to_string()).spawn(body).map(drop)
 }
 
+/// Makes this process the owner of the data directory and opens the database in it.
+/// The error is the whole message to show before quitting.
+fn open_data(app: &AppHandle) -> Result<(Host, Receiver<Outgoing>), String> {
+    // When the data could not be reached nothing was written, which is worth saying.
+    let untouched = |message: String| format!("{message}\n\n{}", msg::STARTUP_HINT);
+    let dir = data_dir(app).map_err(untouched)?;
+
+    #[cfg(desktop)]
+    match instance::claim(&dir) {
+        instance::Claim::Held(lock) => {
+            // Kept, and so held, until the process ends.
+            app.manage(lock);
+        }
+        instance::Claim::Taken => {
+            return Err(format!("{}\n\n{}", msg::STARTUP_ALREADY_RUNNING, dir.display()));
+        }
+        instance::Claim::Unavailable(error) => {
+            eprintln!("[pk] could not lock the data directory {}: {error}", dir.display());
+        }
+    }
+
+    let path = dir.join(sqlite_store::DB_FILE_NAME);
+    Host::open(&path)
+        .map_err(|error| untouched(format!("{}: {error}\n{}", msg::STARTUP_DB_FAILED, path.display())))
+}
+
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     #[cfg(desktop)]
-    let chosen = std::env::var_os(DATA_DIR_ENV).filter(|dir| !dir.is_empty()).map(PathBuf::from);
+    let chosen = data_dir_override();
     #[cfg(mobile)]
     let chosen: Option<PathBuf> = None;
 
@@ -105,7 +151,8 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// Without its data the app cannot do anything useful and must not overwrite what is
-/// there: say what happened, then quit. Until then every command answers with an error.
+/// there, nor fight over it with another copy of itself: say what happened, then quit.
+/// Until then every command answers with an error.
 fn startup_failed(app: &AppHandle, message: &str) {
     eprintln!("[pk] {message}");
     let title = app
@@ -115,8 +162,56 @@ fn startup_failed(app: &AppHandle, message: &str) {
         .unwrap_or_else(|| app.package_info().name.clone());
     let handle = app.clone();
     app.dialog()
-        .message(format!("{message}\n\n{}", msg::STARTUP_HINT))
+        .message(message)
         .title(title)
         .kind(MessageDialogKind::Error)
         .show(move |_| handle.exit(1));
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+
+    /// `REPO_URL` in `src/config.ts`: the address the About page links to.
+    fn repo_url_of_the_ui() -> String {
+        let config = include_str!("../../src/config.ts");
+        let line = config
+            .lines()
+            .find(|line| line.trim_start().starts_with("export const REPO_URL"))
+            .expect("src/config.ts no longer declares REPO_URL");
+        let quoted = line.split(['\'', '"']).nth(1).expect("REPO_URL is not a string literal");
+        quoted.to_string()
+    }
+
+    fn opener_permissions(capability: &str) -> Vec<Value> {
+        let capability: Value = serde_json::from_str(capability).unwrap();
+        capability["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|permission| {
+                let identifier = permission.as_str().or_else(|| permission["identifier"].as_str());
+                identifier.is_some_and(|identifier| identifier.starts_with("opener:"))
+            })
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn the_about_link_opens_in_the_system_browser_and_nothing_else_can() {
+        let repo = repo_url_of_the_ui();
+        assert!(repo.starts_with("https://"), "{repo}");
+        // The scope is a glob pattern: the address must stand for itself only.
+        assert!(!repo.contains(['*', '?', '[', ']']), "{repo}");
+
+        // Without this permission the click on the link (`target="_blank"`) does nothing
+        // in the app: a webview has no new tab to open, and the opener plugin refuses.
+        assert_eq!(
+            opener_permissions(include_str!("../capabilities/main.json")),
+            [json!({ "identifier": "opener:allow-open-url", "allow": [{ "url": repo }] })],
+            "main may open exactly the address the About page links to",
+        );
+        assert_eq!(opener_permissions(include_str!("../capabilities/mini.json")), [] as [Value; 0]);
+        assert_eq!(env!("CARGO_PKG_REPOSITORY"), repo, "Cargo.toml names the same repository");
+    }
 }

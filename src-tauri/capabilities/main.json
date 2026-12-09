@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "The app window: the core, the mini window switch, export/import through the system file dialogs, and the notification permission.",
+  "description": "The app window: the core, the mini window switch, export/import through the system file dialogs, the notification permission, and opening the project's source repository (that one address only) in the system browser.",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -13,6 +13,10 @@
     "dialog:allow-open",
     "dialog:allow-save",
     "notification:allow-is-permission-granted",
-    "notification:allow-request-permission"
+    "notification:allow-request-permission",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://github.com/inalto/pomodoro-kitty" }]
+    }
   ]
 }

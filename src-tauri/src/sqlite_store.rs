@@ -63,12 +63,17 @@ impl SqliteStore {
     /// Opens the database at `path`, creating the file and the schema if needed.
     pub fn open(path: &Path) -> StoreResult<Self> {
         let mut conn = Connection::open(path).map_err(db_error)?;
-        // A second copy of the app may have the file open: wait for it instead of failing.
+        // The app itself runs once per data directory (see `instance` in lib.rs), but
+        // another program may have the file open (a backup, a database browser): wait for
+        // it instead of failing.
         conn.busy_timeout(Duration::from_secs(5)).map_err(db_error)?;
         // WAL: a crash in the middle of a write never leaves a half-written database, and
         // readers are not blocked by a writer. NORMAL is the durable setting for WAL.
         conn.pragma_update(None, "journal_mode", "WAL").map_err(db_error)?;
         conn.pragma_update(None, "synchronous", "NORMAL").map_err(db_error)?;
+        // Deleted rows are overwritten with zeros instead of being left in free pages.
+        // The setting belongs to the connection, not to the file: set it on every open.
+        conn.pragma_update(None, "secure_delete", "ON").map_err(db_error)?;
         migrate(&mut conn)?;
         Ok(Self { conn })
     }
@@ -81,6 +86,27 @@ impl SqliteStore {
             .and_then(|mut statement| statement.execute(params![key, value]))
             .map(drop)
             .map_err(db_error)
+    }
+
+    /// Rewrites the database file without its free pages and empties the write-ahead log,
+    /// so that rows deleted earlier (also by a version of the app that did not overwrite
+    /// them, and the copies of them still in the log) are no longer in any file.
+    fn scrub_deleted_data(&self) -> rusqlite::Result<()> {
+        // Not inside a transaction: SQLite refuses to VACUUM in one.
+        self.conn.execute_batch("VACUUM")?;
+        // VACUUM itself went through the log: fold the log into the file and cut it to
+        // zero bytes. The pragma answers with a row whose first column is 1 when another
+        // connection kept it from finishing.
+        let blocked: i64 = self
+            .conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
+        if blocked != 0 {
+            return Err(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY),
+                Some("the write-ahead log is in use by another connection".to_string()),
+            ));
+        }
+        Ok(())
     }
 
     /// Makes every later session write fail, the way a full disk would.
@@ -244,6 +270,18 @@ impl Store for SqliteStore {
             .map_err(db_error)
     }
 
+    /// Every session, whatever its start. Not the trait's default (a range that ends at
+    /// `i64::MAX`, exclusive): that leaves a row at the very end out of exports and merges.
+    fn all_sessions(&self, include_deleted: bool) -> StoreResult<Vec<Session>> {
+        let sql = format!(
+            "SELECT {SESSION_COLUMNS} FROM sessions WHERE (?1 OR deleted = 0) ORDER BY started_at_ms, id"
+        );
+        self.conn
+            .prepare_cached(&sql)
+            .and_then(|mut statement| statement.query_map(params![include_deleted], session_from_row)?.collect())
+            .map_err(db_error)
+    }
+
     fn upsert_goal(&mut self, goal: &Goal) -> StoreResult<()> {
         write_goal(&self.conn, goal).map_err(db_error)
     }
@@ -278,7 +316,14 @@ impl Store for SqliteStore {
         let tx = self.conn.transaction().map_err(db_error)?;
         tx.execute("DELETE FROM sessions", []).map_err(db_error)?;
         tx.execute("DELETE FROM goals", []).map_err(db_error)?;
-        tx.commit().map_err(db_error)
+        tx.commit().map_err(db_error)?;
+        // The history is gone for the app from here on. Removing its bytes from the files
+        // can still fail (another program has the database open): that must not be
+        // reported as a failed clear, and the next clear tries again.
+        if let Err(error) = self.scrub_deleted_data() {
+            eprintln!("[pk] the history was deleted, but the database file could not be compacted: {error}");
+        }
+        Ok(())
     }
 }
 
@@ -349,6 +394,131 @@ mod tests {
         assert_eq!(store.all_sessions(true).unwrap(), vec![session("live", 1_000), dead]);
         assert_eq!(store.all_sessions(false).unwrap(), vec![session("live", 1_000)]);
         assert_eq!(store.all_goals().unwrap(), vec![goal, cleared]);
+    }
+
+    #[test]
+    fn all_sessions_misses_no_row_however_extreme_its_start() {
+        let dir = TempDir::new().unwrap();
+        let mut store = SqliteStore::open(&dir.path().join(DB_FILE_NAME)).unwrap();
+        // A hand-edited database or an old import can hold any start time. A range that
+        // ends at `i64::MAX` (exclusive) would leave "last" and "dead" out of every export
+        // and every merge.
+        for (id, start) in [("last", i64::MAX), ("first", i64::MIN), ("mid", 5)] {
+            store.upsert_session(&Session { started_at_ms: start, ..session(id, 0) }).unwrap();
+        }
+        let dead = Session { started_at_ms: i64::MAX, deleted: true, ..session("dead", 0) };
+        store.upsert_session(&dead).unwrap();
+
+        let ids = |sessions: Vec<Session>| sessions.into_iter().map(|s| s.id).collect::<Vec<_>>();
+        assert_eq!(ids(store.all_sessions(false).unwrap()), ["first", "mid", "last"]);
+        assert_eq!(ids(store.all_sessions(true).unwrap()), ["first", "mid", "dead", "last"]);
+        // The range query keeps its contract: the end is not included.
+        assert_eq!(ids(store.sessions_between(i64::MIN, i64::MAX, true).unwrap()), ["first", "mid"]);
+    }
+
+    /// How many times `needle` occurs in the raw bytes of the file (0 if there is no file).
+    fn occurrences(path: &Path, needle: &str) -> usize {
+        let bytes = std::fs::read(path).unwrap_or_default();
+        bytes.windows(needle.len()).filter(|window| *window == needle.as_bytes()).count()
+    }
+
+    /// The same count over everything SQLite keeps on disk for the database at `path`.
+    fn occurrences_on_disk(path: &Path, needle: &str) -> usize {
+        ["", "-wal", "-shm", "-journal"]
+            .iter()
+            .map(|suffix| {
+                let mut name = path.as_os_str().to_owned();
+                name.push(suffix);
+                occurrences(Path::new(&name), needle)
+            })
+            .sum()
+    }
+
+    const SECRET_TASK: &str = "SEGRETO-TASK";
+    const SECRET_MONTH: &str = "2031-07-";
+
+    fn secret_session(n: i64) -> Session {
+        let mut secret = session(&format!("secret-{n}"), n * 1_000);
+        secret.task = format!("{SECRET_TASK}-{n}");
+        secret
+    }
+
+    fn secret_goal(day: i64) -> Goal {
+        Goal { date: format!("{SECRET_MONTH}{day:02}"), target: Some(8), updated_at_ms: day }
+    }
+
+    #[test]
+    fn clearing_the_history_leaves_no_trace_of_it_in_the_files() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join(DB_FILE_NAME);
+        {
+            let mut store = SqliteStore::open(&path).unwrap();
+            store.kv_set("settings", "{\"focus_min\":50}").unwrap();
+            for n in 0..300 {
+                store.upsert_session(&secret_session(n)).unwrap();
+            }
+            for day in 1..=28 {
+                store.upsert_goal(&secret_goal(day)).unwrap();
+            }
+        }
+        assert!(occurrences_on_disk(&path, SECRET_TASK) >= 300, "the history is in the file before the clear");
+        assert!(occurrences_on_disk(&path, SECRET_MONTH) >= 28);
+
+        // The app was closed and opened again, and the user clears the history.
+        let mut store = SqliteStore::open(&path).unwrap();
+        store.upsert_session(&secret_session(300)).unwrap();
+        store.clear_history().unwrap();
+
+        assert!(store.all_sessions(true).unwrap().is_empty());
+        assert!(store.all_goals().unwrap().is_empty());
+        // With the app still open: nothing left in the database nor in its write-ahead log.
+        assert_eq!(occurrences_on_disk(&path, SECRET_TASK), 0, "task text is still on disk while the app runs");
+        assert_eq!(occurrences_on_disk(&path, SECRET_MONTH), 0, "goal dates are still on disk while the app runs");
+        assert_eq!(store.kv_get("settings").unwrap().as_deref(), Some("{\"focus_min\":50}"), "settings are kept");
+
+        // The store still works after the clean-up, and the next clear is just as thorough.
+        store.upsert_session(&secret_session(301)).unwrap();
+        store.upsert_goal(&secret_goal(1)).unwrap();
+        assert_eq!(store.all_sessions(true).unwrap(), vec![secret_session(301)]);
+        store.clear_history().unwrap();
+        drop(store);
+
+        assert_eq!(occurrences_on_disk(&path, SECRET_TASK), 0, "task text is still on disk after closing the app");
+        assert_eq!(occurrences_on_disk(&path, SECRET_MONTH), 0, "goal dates are still on disk after closing the app");
+        let store = SqliteStore::open(&path).unwrap();
+        assert_eq!(store.kv_get("settings").unwrap().as_deref(), Some("{\"focus_min\":50}"));
+        assert_eq!(user_version(&path), MIGRATIONS.len() as i64, "the schema version survives the rewrite");
+    }
+
+    #[test]
+    fn clearing_also_wipes_what_an_older_version_of_the_app_left_in_free_pages() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join(DB_FILE_NAME);
+        SqliteStore::open(&path).unwrap();
+        {
+            // As the app did before it asked SQLite to overwrite what it deletes: the rows
+            // are gone, their bytes are still in pages on the free list.
+            let conn = Connection::open(&path).unwrap();
+            for n in 0..300 {
+                write_session(&conn, &secret_session(n)).unwrap();
+            }
+            conn.execute("DELETE FROM sessions", []).unwrap();
+        }
+        assert!(occurrences_on_disk(&path, SECRET_TASK) > 0, "the old delete left the text in the file");
+
+        let mut store = SqliteStore::open(&path).unwrap();
+        store.clear_history().unwrap();
+        assert_eq!(occurrences_on_disk(&path, SECRET_TASK), 0);
+        drop(store);
+        assert_eq!(occurrences_on_disk(&path, SECRET_TASK), 0);
+    }
+
+    #[test]
+    fn deleted_content_is_overwritten_not_just_unlinked() {
+        let dir = TempDir::new().unwrap();
+        let store = SqliteStore::open(&dir.path().join(DB_FILE_NAME)).unwrap();
+        let secure: i64 = store.conn.query_row("PRAGMA secure_delete", [], |row| row.get(0)).unwrap();
+        assert_eq!(secure, 1);
     }
 
     #[test]

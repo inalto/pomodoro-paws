@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+repository = "https://github.com/inalto/pomodoro-kitty"
 
 [lib]
 # The library holds the whole app so that Android and iOS can load it; main.rs only calls run().
@@ -23,9 +24,17 @@ tauri-plugin-dialog = "2"
 # Rust API only: opens the locations the file pickers return, content:// URIs on Android included.
 tauri-plugin-fs = "2"
 tauri-plugin-notification = "2"
+# Opens the one link of the app (the source repository, in About) in the system browser.
+tauri-plugin-opener = "2"
+# The type the notification plugin wants for the time of a scheduled notification.
+time = "0.3"
 # "bundled" compiles SQLite from source: no system library needed on any of the five platforms.
 rusqlite = { version = "0.43", features = ["bundled"] }
 uuid = { version = "1", features = ["v4"] }
+
+# Phones run one copy of an app by design; the plugin does not exist there.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
 
 [dev-dependencies]
 pk-core = { path = "../crates/pk-core", features = ["test-util"] }

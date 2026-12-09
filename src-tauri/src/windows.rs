@@ -2,9 +2,13 @@
 //! top of everything with only the character and the time.
 //!
 //! Rules kept here:
+//! - both are described in `tauri.conf.json` with `create: false` and built by this module:
+//!   main at startup ([`open_main`]), the mini on first use; afterwards the mini is only
+//!   hidden, so it comes back instantly and where it was;
 //! - exactly one of the two is on screen: showing the mini hides main, and the other way round;
-//! - the mini is described in `tauri.conf.json` (`create: false`) and built on first use;
-//!   afterwards it is only hidden, so it comes back instantly and where it was;
+//! - the title of main follows the title of its page, so the countdown the page puts in
+//!   `document.title` is also what the task bar and the window switcher show;
+//! - launching the app again brings the window that is on screen to the front ([`reveal`]);
 //! - its position is remembered in kv `mini_pos` and reused only if it is still on a
 //!   connected monitor;
 //! - the app never survives without a window: closing main quits, closing the mini brings
@@ -12,12 +16,47 @@
 //!
 //! Phones have no floating windows: there the two commands exist but answer with an error.
 
-use tauri::{AppHandle, Window, WindowEvent};
+use tauri::utils::config::WindowConfig;
+use tauri::{AppHandle, WebviewWindowBuilder, Window, WindowEvent};
 
-#[cfg(any(desktop, test))]
 pub const MAIN: &str = "main";
 #[cfg(any(desktop, test))]
 pub const MINI: &str = "mini";
+
+/// The description of the window `label` in `tauri.conf.json`.
+fn window_config<'a>(app: &'a AppHandle, label: &str) -> tauri::Result<&'a WindowConfig> {
+    app.config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == label)
+        .ok_or(tauri::Error::WindowNotFound)
+}
+
+/// Builds the main window. Call once, at startup.
+///
+/// Tauri would build it by itself from the configuration file; it is built here to give
+/// it the one thing that file cannot say: its title follows the page's.
+pub fn open_main(app: &AppHandle) -> tauri::Result<()> {
+    let builder = WebviewWindowBuilder::from_config(app, window_config(app, MAIN)?)?;
+    #[cfg(desktop)]
+    let builder = builder.on_document_title_changed(|window, document_title| {
+        use tauri::Manager;
+        let product = window.app_handle().config().product_name.clone().unwrap_or_default();
+        if let Err(error) = window.set_title(titles::native_title(&document_title, &product)) {
+            eprintln!("[pk] could not update the window title: {error}");
+        }
+    });
+    builder.build()?;
+    Ok(())
+}
+
+/// Brings the app to the front: the mini window if that is the one on screen, otherwise
+/// the main one. Called when the user launches the app while it is already running.
+#[cfg(desktop)]
+pub fn reveal(app: &AppHandle) {
+    desktop::reveal(app);
+}
 
 /// Shows the mini window (creating it the first time) and hides the main one.
 #[tauri::command(async)]
@@ -84,7 +123,7 @@ mod desktop {
 
     use super::geometry::{self, Point, Rect};
     use super::tracking::{Settled, Tracker, SETTLE};
-    use super::{MAIN, MINI};
+    use super::{frontmost_label, window_config, MAIN, MINI};
     use crate::host::Host;
     use crate::messages as msg;
 
@@ -114,16 +153,7 @@ mod desktop {
         let _gate = lock(&state.gate);
         let (mini, created) = match app.get_webview_window(MINI) {
             Some(mini) => (mini, false),
-            None => {
-                let config = app
-                    .config()
-                    .app
-                    .windows
-                    .iter()
-                    .find(|window| window.label == MINI)
-                    .ok_or(tauri::Error::WindowNotFound)?;
-                (WebviewWindowBuilder::from_config(app, config)?.build()?, true)
-            }
+            None => (WebviewWindowBuilder::from_config(app, window_config(app, MINI)?)?.build()?, true),
         };
         place(app, &mini, created);
         mini.show()?;
@@ -161,6 +191,21 @@ mod desktop {
         app.get_webview_window(MINI)
             .and_then(|mini| mini.is_visible().ok())
             .unwrap_or(false)
+    }
+
+    /// Runs on the main thread (the second launch is announced there), so, like the
+    /// window-event handlers, it must not take the gate.
+    pub fn reveal(app: &AppHandle) {
+        let label = frontmost_label(mini_is_visible(app));
+        let Some(window) = app.get_webview_window(label) else { return };
+        // Best effort, one step at a time: a window manager may refuse any of them.
+        let _ = window.show();
+        let _ = window.unminimize();
+        if label == MINI {
+            // Some window managers drop the flag while a window is hidden.
+            let _ = window.set_always_on_top(true);
+        }
+        let _ = window.set_focus();
     }
 
     pub fn on_window_event(window: &Window, event: &WindowEvent) {
@@ -292,6 +337,35 @@ mod desktop {
     }
 }
 
+/// The window the user must get back when they ask for the app again. Main stays hidden
+/// while the mini is shown: revealing it would put both on screen.
+#[cfg(any(desktop, test))]
+fn frontmost_label(mini_is_visible: bool) -> &'static str {
+    if mini_is_visible {
+        MINI
+    } else {
+        MAIN
+    }
+}
+
+/// The native title of the main window, kept free of any window so it can be tested.
+#[cfg(any(desktop, test))]
+mod titles {
+    /// The title to give the window when the page's title becomes `document_title`.
+    ///
+    /// Every title the page sets ends with the product name ("24:59 · Focus — <name>", or
+    /// the name alone). Anything else is not the page speaking — an empty title, or the
+    /// address a webview reports while a page is loading — and the plain name is shown.
+    pub fn native_title<'a>(document_title: &'a str, product: &'a str) -> &'a str {
+        let title = document_title.trim();
+        if !product.is_empty() && title.ends_with(product) {
+            title
+        } else {
+            product
+        }
+    }
+}
+
 /// Debounce of the mini window position, kept free of threads and windows so it can be tested.
 #[cfg(any(desktop, test))]
 mod tracking {
@@ -416,10 +490,64 @@ mod tests {
         Point { x, y }
     }
 
+    fn configured_windows() -> Vec<serde_json::Value> {
+        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        config["app"]["windows"].as_array().unwrap().clone()
+    }
+
+    #[test]
+    fn the_main_window_never_opens_larger_than_the_screen_can_show() {
+        let main = &configured_windows()[0];
+        assert_eq!(main["label"], super::MAIN);
+        // Without this Tauri opens the window at its full configured size even when the
+        // work area is smaller (1080p at 150 %, 1366×768), with the title bar above the
+        // screen and the navigation bar under the task bar.
+        let margin = &main["preventOverflow"];
+        assert_eq!(margin["width"], 0, "preventOverflow: {margin}");
+        // Tauri measures the title bar as if the screen were at 100 %: at 300 % it is
+        // about 62 physical pixels taller than that. The margin covers the difference.
+        assert!(margin["height"].as_u64().is_some_and(|height| height >= 62), "preventOverflow: {margin}");
+        assert_eq!(main["center"], true);
+
+        // The smallest work area in common use is 672 logical pixels high; the window
+        // must be allowed to shrink to fit it with room for the title bar and the margin.
+        let min_height = main["minHeight"].as_u64().unwrap();
+        assert!(min_height <= 600, "minHeight {min_height} leaves no room on a small laptop screen");
+    }
+
+    #[test]
+    fn the_main_window_is_built_by_the_app_so_that_its_title_can_follow_the_page() {
+        let main = &configured_windows()[0];
+        assert_eq!(main["label"], super::MAIN);
+        assert_eq!(main["create"], false, "Tauri must not build it: `open_main` does, with the title handler");
+    }
+
+    #[test]
+    fn the_window_title_shows_the_countdown_the_page_puts_in_its_title() {
+        use super::titles::native_title;
+        // Any name will do: the real one comes from `productName` in tauri.conf.json.
+        const NAME: &str = "Nome App";
+
+        assert_eq!(native_title("24:59 · Focus — Nome App", NAME), "24:59 · Focus — Nome App");
+        assert_eq!(native_title("⏸ 12:00 · Pausa breve — Nome App", NAME), "⏸ 12:00 · Pausa breve — Nome App");
+        assert_eq!(native_title("Nome App", NAME), NAME, "idle: the plain name");
+        // Not titles of the page: the window keeps its name.
+        assert_eq!(native_title("", NAME), NAME);
+        assert_eq!(native_title("http://tauri.localhost/", NAME), NAME);
+        assert_eq!(native_title("about:blank", NAME), NAME);
+        assert_eq!(native_title("anything", ""), "", "no product name: nothing to compare with");
+    }
+
+    #[test]
+    fn a_second_launch_brings_back_the_window_that_is_on_screen() {
+        use super::frontmost_label;
+        assert_eq!(frontmost_label(false), super::MAIN);
+        assert_eq!(frontmost_label(true), super::MINI, "main stays hidden while the mini is shown");
+    }
+
     #[test]
     fn labels_match_the_configuration_file() {
-        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        let windows = config["app"]["windows"].as_array().unwrap();
+        let windows = configured_windows();
         let labels: Vec<&str> = windows.iter().map(|w| w["label"].as_str().unwrap()).collect();
         assert_eq!(labels, [super::MAIN, super::MINI]);
 

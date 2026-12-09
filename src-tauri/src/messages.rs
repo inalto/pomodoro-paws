@@ -18,6 +18,9 @@ pub const STARTUP_NO_DATA_DIR: &str = "Non riesco a creare la cartella dei dati"
 pub const STARTUP_DB_FAILED: &str = "Non riesco ad aprire il database";
 pub const STARTUP_HINT: &str =
     "L'app non può partire senza i suoi dati. Il file non è stato modificato.";
+#[cfg(desktop)]
+pub const STARTUP_ALREADY_RUNNING: &str =
+    "L'app è già aperta e sta usando questi dati. Usa la finestra già aperta, oppure chiudila prima di riaprire l'app.";
 
 // --- Commands ---------------------------------------------------------------
 
