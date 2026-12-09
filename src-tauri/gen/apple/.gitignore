@@ -1,0 +1,17 @@
+xcuserdata/
+build/
+Externals/
+
+# Written by `tauri ios build` / `tauri ios dev` at every build (it has its own `*` .gitignore).
+/.tauri
+# Resources folder that the build fills in (empty for this app).
+/assets
+# The Podfile declares no pods; if pods are ever added, they are installed, not committed.
+Pods/
+.DS_Store
+
+# Signing material never goes into the repository (docs/mobile.md).
+*.p12
+*.mobileprovision
+*.provisionprofile
+AuthKey_*.p8

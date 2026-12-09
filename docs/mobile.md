@@ -8,8 +8,8 @@ Rust, stesso database SQLite, stessa interfaccia.
 | Piattaforma | Stato |
 | --- | --- |
 | **Android** | **APK di debug costruito e provato in un emulatore** (Windows 11, dicembre 2026; dettagli sotto). Non provati: telefoni veri, build di release firmata, AAB, Play Store. |
-| **iOS** | **Non verificato** in questo giro: il Mac con Xcode non era raggiungibile. I passi sotto seguono la documentazione di Tauri. |
-| **macOS** | Non verificato, per lo stesso motivo. |
+| **iOS** | **Build di debug per il simulatore costruita e provata nel simulatore** (Mac Apple Silicon, macOS 27.2.1, Xcode 27.2, iOS 27.2, dicembre 2026; dettagli sotto). Non provati: iPhone veri, firma, IPA, TestFlight, App Store. |
+| **macOS** | **Solo costruita**: `.app` di debug arm64, non firmata (firma ad hoc del linker), sullo stesso Mac. **Non avviata davvero**: il Mac era raggiungibile solo via SSH, con la sessione grafica di un altro utente (sotto). Non provati: finestre, mini finestra, notifiche, aggiornamenti, firma e notarizzazione, i pacchetti costruiti da GitHub Actions. |
 
 ### Android: cosa è stato verificato
 
@@ -63,6 +63,77 @@ tacca), la build di release (minificazione R8 attiva nel `build.gradle.kts` gene
 firma, l'AAB, la pubblicazione su Google Play, il job Android del workflow di release (mai
 eseguito su GitHub), esporta/importa con il selettore di documenti, il link della pagina Info.
 
+### iOS: cosa è stato verificato
+
+Su un Mac Apple Silicon con macOS 27.2.1, Xcode 27.2 (SDK iOS 27.2), Rust 1.99.1 con i target
+iOS, Node 26.15, Tauri CLI 2.13.0, xcodegen 2.46.0, CocoaPods 1.17.0; sorgenti copiati dal
+commit `33485f8` (`git archive`), senza certificati di firma installati:
+
+- `npx tauri ios init --ci` ha generato `src-tauri/gen/apple` (progetto Xcode creato con
+  xcodegen, iOS minimo 15.0). Il progetto è ora **nel repository** (sotto, "Il progetto Xcode").
+  Avvisa che non ci sono certificati di firma: per il simulatore non servono.
+- `npx tauri ios build --debug --target aarch64-sim --ci` ha compilato senza errori e senza
+  avvisi Rust (l'unico avviso è quello di wasm-bindgen sul core web, uguale su ogni
+  piattaforma) e prodotto `src-tauri/gen/apple/build/arm64-sim/Pomodoro Paws.app` (96 MB;
+  `com.inalto.pomodoropaws`, versione 0.1.0, iOS minimo 15.0, firma ad hoc). Prima build
+  completa: circa 3 minuti, `npm ci` escluso. Nessuna modifica al codice Rust è servita.
+- **Senza `init`**: in una copia nuova dei sorgenti con solo i file del progetto Xcode che il
+  repository tiene (come in un clone), `npm ci` e la stessa `tauri ios build` hanno prodotto
+  l'app senza errori, e la build non ha modificato nessuno dei file tenuti nel repository.
+- `cargo test -p pomodoro-paws` sul Mac: 74 test passati. Clippy non era installato sul Mac.
+- **Simulatore**: iPhone 18 Pro (iOS 27.2, con Dynamic Island), lingua italiana, fuso orario
+  dell'Europa centrale (UTC+1). App installata con `xcrun simctl install` e guidata da un piccolo
+  test di interfaccia XCUITest scritto per la prova (fuori dal repository: tocca i pulsanti
+  per etichetta, legge i testi e salva le schermate). Provato:
+  - avvio: la finestra dell'obiettivo del giorno, poi Timer fermo, Impostazioni, Timer in
+    corso, Storico, Personalizza (schermate guardate una per una);
+  - **conto alla rovescia**: con il focus a 1 minuto il timer passa da 00:59 a 00:55 in 4
+    secondi;
+  - **aree sicure**: l'intestazione delle pagine comincia sotto la barra di stato (titolo a
+    74 pt dall'alto su 874; la Dynamic Island sta dentro la barra di stato, e le schermate di
+    `simctl` non la disegnano) e la barra di navigazione in basso finisce a 834 pt, sopra
+    l'indicatore home, con lo sfondo della barra che arriva fino al bordo. Scorrendo una pagina
+    lunga (Impostazioni) il contenuto passa però **sotto** la barra di stato trasparente:
+    nessun comando resta coperto, ma testo della pagina e ora di sistema si sovrappongono;
+  - **notifiche**: attivandole in Impostazioni compare la richiesta di permesso di iOS
+    (accettata); con il focus a 1 minuto e l'app in background, la notifica "Focus completato.
+    Tempo di pausa!" è comparsa **61,5 secondi dopo Start**, cioè all'ora giusta, con il
+    simulatore in un fuso diverso da UTC (vedi "iOS, fuso orario" sotto). Riaprendo l'app la
+    fase era chiusa e proposta la pausa breve;
+  - **dati**: chiusa l'app (`terminate`) a fase in corso e riaperta, il timer continuava dal
+    punto giusto (00:23 a 37 secondi dall'inizio); chiusa e riaperta di nuovo dopo la fine della
+    fase, restavano il pomodoro nello Storico (1 di 8, 1 min), il focus a 1 minuto e le
+    notifiche attive;
+  - log dell'app (`simctl spawn … log show`) senza panic né crash.
+
+**Non verificato su iOS**: iPhone veri (la Dynamic Island vera, tastiera, risparmio energetico),
+la firma con un team Apple, l'IPA, TestFlight e App Store, la notifica con il telefono bloccato
+da ore, esporta/importa con il selettore di documenti, il link della pagina Info, i suoni, il
+tema scuro, l'iPad.
+
+### macOS: cosa è stato verificato
+
+Sullo stesso Mac e dalla stessa copia dei sorgenti:
+
+- `npm ci` e `npx tauri build --debug --bundles app` hanno compilato l'app (arm64) e prodotto
+  `target/debug/bundle/macos/Pomodoro Paws.app` (56 MB), ma il comando è poi **fallito** sul
+  pacchetto di aggiornamento: con `createUpdaterArtifacts` attivo la CLI vuole la chiave privata
+  (`TAURI_SIGNING_PRIVATE_KEY`), che sul Mac non c'è. La build locale è stata quindi rifatta con
+  `--config '{"bundle":{"createUpdaterArtifacts":false}}'` (solo per quella build; il file di
+  configurazione non cambia), finita senza errori.
+- Il pacchetto: `Info.plist` con `com.inalto.pomodoropaws`, versione 0.1.0, categoria
+  Produttività, macOS minimo 10.13, icona `icon.icns`; eseguibile Mach-O arm64 con la sola firma
+  ad hoc del linker (`codesign --verify` risponde "code has no resources but signature indicates
+  they must be present", cioè il pacchetto non è sigillato da una firma).
+- **Avvio: non verificabile.** Al Mac si accedeva solo via SSH, e la sessione grafica (console)
+  era di un altro utente. Lanciato l'eseguibile con `POMODORO_PAWS_DATA_DIR` su una cartella
+  vuota, il processo resta vivo ma AppKit non finisce mai l'avvio (`sample` lo mostra fermo in
+  `-[NSApplication run]` in attesa di eventi): nessuna finestra, nessun database creato, nessun
+  panic nel log. `open` rifiuta l'avvio (`OSLaunchdErrorDomain` 125: nessuna sessione grafica per
+  quell'utente). Restano quindi da provare con un utente collegato al Mac: finestra principale,
+  database, blocco della cartella dati e seconda copia rifiutata, mini finestra e trasparenza,
+  notifiche, controllo degli aggiornamenti.
+
 ## Cosa è già pronto nel codice
 
 - `src-tauri/Cargo.toml`: la libreria `pomodoro_paws_lib` è compilata anche come
@@ -71,7 +142,8 @@ eseguito su GitHub), esporta/importa con il selettore di documenti, il link dell
 - SQLite è compilato dai sorgenti (`rusqlite` con `bundled`): nessuna libreria di sistema.
 - `vite.config.ts` usa `TAURI_DEV_HOST`, necessario per il dev server su un dispositivo.
 - Icone per Android e iOS già generate in `src-tauri/icons/android` e `src-tauri/icons/ios`;
-  quelle Android sono anche copiate nel progetto (`src-tauri/gen/android/app/src/main/res`).
+  quelle Android sono anche copiate nel progetto (`src-tauri/gen/android/app/src/main/res`),
+  quelle iOS nel progetto Xcode (sotto, "Il progetto Xcode").
 - I permessi delle finestre (`src-tauri/capabilities/`) valgono anche su mobile; quelli
   della mini finestra e degli aggiornamenti (`mini.json`, `updates.json`) sono limitati a
   Linux, macOS e Windows.
@@ -103,6 +175,31 @@ versione, `app/src/main/assets/tauri.conf.json`, il codice Kotlin in `generated/
 `.so` in `jniLibs/`): è escluso dal repository. **Non rilanciare `tauri android init`**: si
 perderebbero le modifiche qui sopra. Se un aggiornamento di Tauri lo richiede, rigenera in una
 copia e confronta.
+
+### Il progetto Xcode (`src-tauri/gen/apple`)
+
+Generato da `tauri ios init` (Tauri CLI 2.13.0) e tenuto nel repository come quello Android:
+`project.yml` (la descrizione da cui xcodegen crea il progetto), `pomodoro-paws.xcodeproj`,
+`pomodoro-paws_iOS/Info.plist` ed entitlements (vuoti), `Sources/` (il `main.mm` che chiama la
+libreria Rust), `Assets.xcassets`, `LaunchScreen.storyboard`, `ExportOptions.plist` (metodo
+`debugging`), un `Podfile` senza pod. Le modifiche fatte a mano dopo la generazione:
+
+- `Assets.xcassets/AppIcon.appiconset`: le icone di `src-tauri/icons/ios` (stessi nomi di file)
+  al posto di quelle di esempio di Tauri, **senza canale alfa**, che App Store Connect rifiuta.
+  Al commit `33485f8` i PNG di `src-tauri/icons/ios` avevano un canale alfa (quasi opaco: alfa
+  minimo 254 nell'icona da 1024): le copie nel progetto sono quelle immagini appoggiate sullo
+  sfondo crema `#fbf3e6` (il colore di `--ios-color`) e salvate senza alfa (`sips -g hasAlpha`
+  risponde `no`). Quando le icone dell'app cambiano, vanno ricopiate qui, senza alfa.
+- `.gitignore`: oltre a quanto genera Tauri (`xcuserdata/`, `build/`, `Externals/`), esclude
+  `.tauri` e `assets` (riscritti a ogni build), `Pods/`, `.DS_Store` e il materiale di firma
+  (`*.p12`, profili di provisioning, `AuthKey_*.p8`).
+
+`tauri ios build` riscrive a ogni build `Info.plist` (la versione viene da `tauri.conf.json`) e
+il progetto Xcode; nella prova il contenuto è rimasto identico. Le librerie Rust finiscono in
+`Externals/`, l'app in `build/`, entrambe escluse. **Non rilanciare `tauri ios init`**: rimette
+le icone di esempio. Dopo un `tauri icon` controlla l'alfa delle icone del progetto
+(`sips -g hasAlpha …`). Se un aggiornamento di Tauri richiede di rigenerare il progetto, fallo in
+una copia e confronta.
 
 ### Bordo a bordo
 
@@ -192,10 +289,13 @@ in cui *doveva* finire, non con quella del risveglio.
   minuti di ritardo.
 - **iOS, fuso orario.** Il lato iOS del plugin (versione 2.8.1, `ios/Sources/Notification.swift`)
   legge la data con un formattatore senza fuso orario, cioè come ora locale. L'host gli passa
-  quindi l'ora locale del telefono (`as_the_ios_plugin_reads_it` in `host.rs`). È una
-  correzione fatta leggendo il codice del plugin, **non provata**: se sul dispositivo la
-  notifica arriva sfasata di tante ore quante quelle del tuo fuso, il plugin è cambiato e
-  quella funzione va tolta. Una fase a cavallo del cambio d'ora legale può sbagliare di un'ora.
+  quindi l'ora locale del telefono (`as_the_ios_plugin_reads_it` in `host.rs`). Nel simulatore
+  (iOS 27.2, fuso UTC+1) la notifica di un focus da 1 minuto è arrivata 61,5 secondi dopo Start:
+  la correzione funziona (senza, l'ora letta dal plugin sarebbe stata un'ora prima, cioè già
+  passata). Su un iPhone vero non è
+  provata: se la notifica arriva sfasata di tante ore quante quelle del tuo fuso, il plugin è
+  cambiato e quella funzione va tolta. Una fase a cavallo del cambio d'ora legale può
+  sbagliare di un'ora.
 - **Suono.** A fine fase con l'app sospesa si sente il suono di notifica del sistema, non
   il "miao" dell'app (i suoni dell'app sono Web Audio e hanno bisogno della pagina attiva).
   Nell'emulatore, con l'app in background ma non ancora sospesa, logcat mostra che l'app ha
@@ -316,29 +416,51 @@ keystore nei segreti: vedi [releasing.md](releasing.md).
 
 ## iOS
 
-Serve un **Mac** con **Xcode** completo (non bastano i Command Line Tools). Non verificato in
-questo giro: il Mac non era raggiungibile.
+Serve un **Mac** con **Xcode** completo (non bastano i Command Line Tools). Verificato nel
+simulatore (sopra, "iOS: cosa è stato verificato"); i comandi per un iPhone vero e per la
+pubblicazione seguono la documentazione di Tauri e non sono provati.
 
 ### Prerequisiti (una volta)
 
 ```sh
 rustup target add aarch64-apple-ios x86_64-apple-ios aarch64-apple-ios-sim
-brew install cocoapods
+brew install cocoapods xcodegen
 ```
+
+La build verificata usava xcodegen 2.46.0 e CocoaPods 1.17.0 (il progetto non usa pod).
 
 Per provare su un dispositivo vero e per pubblicare serve un team di sviluppo Apple:
 impostalo con la variabile `APPLE_DEVELOPMENT_TEAM` oppure in `src-tauri/tauri.conf.json`
-sotto `bundle > iOS > developmentTeam`.
+sotto `bundle > iOS > developmentTeam`. Senza, `tauri ios` avvisa che non trova certificati,
+ma la build per il simulatore funziona lo stesso.
 
 ### Comandi
 
+Dalla radice del progetto, dopo `npm ci`. Il progetto Xcode esiste già: niente `tauri ios init`.
+
 ```sh
-npx tauri ios init              # crea il progetto Xcode in src-tauri/gen/apple (una volta)
-npx tauri icon src-tauri/app-icon.svg --ios-color "#fbf3e6"   # copia le icone nel progetto appena creato
-npx tauri ios dev               # avvia sul simulatore o su un dispositivo collegato
-npx tauri ios dev --open --host # oppure apre Xcode (con --host per un dispositivo vero)
-npx tauri ios build             # IPA di release (vedi `npx tauri ios build --help` per il metodo di esportazione)
+npx tauri ios build --debug --target aarch64-sim --ci   # simulatore su Mac Apple Silicon (verificato)
+npx tauri ios dev                # avvia sul simulatore o su un dispositivo collegato (non provato)
+npx tauri ios dev --open --host  # oppure apre Xcode (con --host per un dispositivo vero; non provato)
+npx tauri ios build              # IPA di release, da firmare (non provato; `--export-method` per App Store / TestFlight)
 ```
+
+L'app per il simulatore finisce in
+`src-tauri/gen/apple/build/arm64-sim/Pomodoro Paws.app`. Per provarla (nella prova sono
+stati usati `install`, `terminate`, `uninstall` e `shutdown`, con l'identificativo del
+simulatore al posto di `booted`; avvio, tocchi e schermate li ha fatti il test XCUITest):
+
+```sh
+xcrun simctl boot "iPhone 18 Pro"
+xcrun simctl install booted "src-tauri/gen/apple/build/arm64-sim/Pomodoro Paws.app"
+xcrun simctl launch booted com.inalto.pomodoropaws
+xcrun simctl io booted screenshot schermata.png
+xcrun simctl terminate booted com.inalto.pomodoropaws
+xcrun simctl shutdown booted
+```
+
+Il log dell'app: `xcrun simctl spawn booted log show --last 10m --predicate 'process ==
+"Pomodoro Paws"'`. Le schermate di `simctl` non disegnano la Dynamic Island.
 
 Su un dispositivo vero, al primo avvio in sviluppo iOS chiede il permesso di accedere alla
 rete locale: va concesso, altrimenti l'app non raggiunge il dev server.
@@ -346,22 +468,42 @@ rete locale: va concesso, altrimenti l'app non raggiunge il dev server.
 ### Note
 
 - Versione minima: iOS 15, il default di Tauri 2.13.
-- Le icone iOS non possono essere trasparenti: lo sfondo crema `#fbf3e6` è quello passato
-  con `--ios-color`.
-- Le aree sicure (tacca, Dynamic Island, indicatore home) passano dalla CSS
-  `env(safe-area-inset-*)` dell'interfaccia, che la WebView di iOS riporta; da verificare.
+- Le icone iOS non possono essere trasparenti né avere un canale alfa: vedi "Il progetto Xcode"
+  sopra.
+- Le aree sicure (Dynamic Island, indicatore home) passano dalla CSS `env(safe-area-inset-*)`
+  dell'interfaccia, che la WebView di iOS riporta: verificato nel simulatore (iPhone 18 Pro).
+  Scorrendo, il contenuto passa sotto la barra di stato, che è trasparente.
+
+## macOS
+
+Stesso Mac, app desktop (`tauri build`). Solo la build è verificata (sopra, "macOS: cosa è
+stato verificato").
+
+```sh
+npm ci
+npx tauri build --debug --bundles app                                            # serve TAURI_SIGNING_PRIVATE_KEY (pacchetto di aggiornamento)
+npx tauri build --debug --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'   # prova locale senza la chiave (verificato)
+```
+
+Il pacchetto finisce in `target/debug/bundle/macos/Pomodoro Paws.app`. Per provarlo serve un
+utente collegato al Mac (non basta SSH): per esempio
+`POMODORO_PAWS_DATA_DIR=/tmp/pp "target/debug/bundle/macos/Pomodoro Paws.app/Contents/MacOS/pomodoro-paws"`
+con una cartella dati separata. Firma e notarizzazione per la distribuzione: vedi
+[releasing.md](releasing.md) (non provate).
 
 ## Da controllare alla prima build su un dispositivo
 
-Fra parentesi cosa è già stato visto nell'emulatore Android.
+Fra parentesi cosa è già stato visto nell'emulatore Android e nel simulatore iOS.
 
 1. L'app si avvia e il database viene creato (Impostazioni → cambia una durata, chiudi e
-   riapri). *(Android: sì, anche dopo un arresto forzato.)*
+   riapri). *(Android: sì, anche dopo un arresto forzato. iOS simulatore: sì, dopo
+   `terminate`.)*
 2. Un ciclo completo con durate da 1 minuto e le notifiche attive: la fase si chiude e la
    notifica arriva **una volta sola e all'ora giusta** in tutti e tre i casi: app in primo
    piano, app in background, schermo spento da almeno un minuto. Su iOS controlla in
    particolare l'ora (vedi "iOS, fuso orario" sopra). *(Android: in background, a schermo
-   spento e in Doze forzato, all'ora giusta.)*
+   spento e in Doze forzato, all'ora giusta. iOS simulatore: in background, all'ora giusta;
+   schermo spento non provato.)*
 3. Con una fase in corso: **Pausa**, **Reset** e **Salta** non lasciano arrivare la notifica
    della vecchia ora di fine; chiudere l'app dal gestore delle app e riaprirla prima della
    fine la lascia arrivare lo stesso. *(Android: Pausa toglie l'allarme e Riprendi lo
@@ -369,9 +511,11 @@ Fra parentesi cosa è già stato visto nell'emulatore Android.
 4. Pagina Info: il link al repository apre il browser del sistema.
 5. Esporta e poi importa lo storico con il selettore del sistema (su Android il file è un
    `content://`).
-6. Il pulsante della mini finestra non compare.
+6. Il pulsante della mini finestra non compare. *(iOS simulatore: i pulsanti della pagina
+   Timer sono solo Start/Pausa, Reset, Salta e l'obiettivo.)*
 7. I suoni partono dopo il primo tocco (regola dei browser mobili sull'audio).
 8. Le aree sicure (tacca, barra di navigazione) non coprono i comandi. *(Android: sì con la
-   barra dei gesti e con i tre pulsanti, senza tacca; tastiera compresa.)*
+   barra dei gesti e con i tre pulsanti, senza tacca; tastiera compresa. iOS simulatore,
+   iPhone 18 Pro: sì; tastiera non provata.)*
 9. Su un telefono con risparmio energetico del produttore (Xiaomi, Samsung, Huawei…) la
    notifica arriva anche dopo ore di schermo spento.
