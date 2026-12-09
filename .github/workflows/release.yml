@@ -1,0 +1,304 @@
+name: Release
+
+# Push a tag vX.Y.Z (after `npm run release:version -- X.Y.Z`) and this workflow builds the
+# installers and creates a DRAFT GitHub Release. Nothing is public until you publish the draft.
+# See docs/releasing.md (Italian) and docs/releasing.en.md.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Fails early, before any expensive build, when the tag and the version fields disagree.
+  verify:
+    name: Verify version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - name: Check tag against package.json, Cargo.toml and tauri.conf.json
+        id: v
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            EXPECTED="${GITHUB_REF_NAME#v}"
+            if [ "$EXPECTED" != "$VERSION" ]; then
+              echo "::error title=Version mismatch::Tag $GITHUB_REF_NAME does not match package.json ($VERSION). Run 'npm run release:version -- ${EXPECTED}', commit, and move the tag."
+              exit 1
+            fi
+          fi
+          # Every file must carry the same version (the tauri.conf.json key is optional).
+          node scripts/set-version.mjs --check "$VERSION" || {
+            echo "::error title=Version mismatch::package.json, Cargo.toml and src-tauri/tauri.conf.json disagree. Run 'npm run release:version -- $VERSION'."
+            exit 1
+          }
+
+  desktop:
+    name: Desktop (${{ matrix.label }})
+    needs: verify
+    permissions:
+      contents: write # create the draft release and upload the installers
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Windows x64
+            os: windows-latest
+            args: ''
+            rust_targets: ''
+          - label: macOS arm64
+            os: macos-latest
+            args: --target aarch64-apple-darwin
+            rust_targets: aarch64-apple-darwin
+          - label: macOS x64
+            os: macos-latest
+            args: --target x86_64-apple-darwin
+            rust_targets: x86_64-apple-darwin
+          - label: Linux x64
+            os: ubuntu-22.04
+            args: ''
+            rust_targets: ''
+    runs-on: ${{ matrix.os }}
+    env:
+      # Secrets cannot be tested in `if:` directly; these flags can. Empty secret = false.
+      HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' && secrets.WINDOWS_CERTIFICATE_PASSWORD != '' }}
+      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && secrets.APPLE_SIGNING_IDENTITY != '' }}
+      HAS_APPLE_NOTARY: ${{ secrets.APPLE_ID != '' && secrets.APPLE_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      # wasm32 is needed by `npm run build` (wasm-pack), the macOS targets by the Tauri build.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown${{ matrix.rust_targets && format(',{0}', matrix.rust_targets) || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.label }}
+
+      - run: npm ci
+
+      # --- Windows code signing (optional): a .pfx certificate from secrets ---------------------
+      - name: Import Windows certificate
+        id: wincert
+        if: runner.os == 'Windows' && env.HAS_WINDOWS_CERT == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'certificate.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $password = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          $config = @{ bundle = @{ windows = @{
+            certificateThumbprint = $cert.Thumbprint
+            digestAlgorithm       = 'sha256'
+            timestampUrl          = 'http://timestamp.digicert.com'
+          } } } | ConvertTo-Json -Depth 5
+          $path = (Join-Path $env:RUNNER_TEMP 'windows-sign.json').Replace('\', '/')
+          Set-Content -Path $path -Value $config
+          "args=--config $path" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      # --- macOS code signing and notarisation (optional) ---------------------------------------
+      # tauri-action imports the certificate when these variables exist, so they are exported only
+      # when the secrets are there; empty values could make the Tauri CLI try to notarise anyway.
+      - name: Configure macOS signing
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ "$HAS_APPLE_CERT" = "true" ]; then
+            {
+              echo "APPLE_CERTIFICATE=$APPLE_CERTIFICATE"
+              echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD"
+              echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY"
+            } >> "$GITHUB_ENV"
+            if [ "$HAS_APPLE_NOTARY" = "true" ]; then
+              {
+                echo "APPLE_ID=$APPLE_ID"
+                echo "APPLE_PASSWORD=$APPLE_PASSWORD"
+                echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"
+              } >> "$GITHUB_ENV"
+            else
+              echo "::warning title=Not notarised::Signing certificate found but APPLE_ID, APPLE_PASSWORD or APPLE_TEAM_ID is missing: the build is signed, not notarised."
+            fi
+          else
+            # Ad-hoc signature: without any signature Apple Silicon reports the app as "damaged".
+            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+            echo "::warning title=Unsigned macOS build::No Apple certificate in secrets: ad-hoc signature only, Gatekeeper will ask the user to confirm."
+          fi
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: 'Pomodoro Paws v__VERSION__'
+          releaseBody: 'Download the installer for your system from the assets below. Builds without a code-signing certificate show an operating-system warning on first launch: see docs/releasing.en.md.'
+          releaseDraft: true
+          prerelease: false
+          generateReleaseNotes: true
+          releaseCommitish: ${{ github.sha }}
+          # No auto-update channel in this project: skip latest.json and the .sig files.
+          uploadUpdaterJson: false
+          uploadUpdaterSignatures: false
+          args: ${{ matrix.args }} ${{ steps.wincert.outputs.args }}
+
+  # EXPERIMENTAL: written from the Tauri docs but never run on a real runner. It must not block
+  # the release, hence continue-on-error. Expect a first-run fix (SDK/NDK versions, Gradle).
+  # `src-tauri/gen/android` is not committed, so the project is generated here with
+  # `tauri android init`; Tauri's own advice is to commit the generated folder, which is the
+  # better long-term option once the first build works (then delete the init and patch steps).
+  android:
+    name: Android (APK + AAB, experimental)
+    needs: [verify, desktop]
+    # Run even if a desktop job failed, but not if verification failed or the run was cancelled.
+    if: ${{ !cancelled() && needs.verify.result == 'success' }}
+    continue-on-error: true
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write # attach the files to the draft release
+    env:
+      HAS_ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' }}
+      NDK_VERSION: 27.2.12479018
+      BUILD_TOOLS_VERSION: 36.0.0
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: >-
+            platform-tools
+            platforms;android-36
+            build-tools;${{ env.BUILD_TOOLS_VERSION }}
+            ndk;${{ env.NDK_VERSION }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown,aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+
+      - run: npm ci
+
+      - name: Generate the Android project and prepare it
+        run: |
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          export NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+          npx tauri android init --ci
+          # Launcher icons: the same copy `tauri icon` would make into the new project.
+          cp -r src-tauri/icons/android/. src-tauri/gen/android/app/src/main/res/
+          # Exact alarms for on-time phase-end notifications (see docs/mobile.md, "puntualità").
+          sed -i '0,/<application/s//<uses-permission android:name="android.permission.USE_EXACT_ALARM" \/>\n    <application/' \
+            src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          grep -n USE_EXACT_ALARM src-tauri/gen/android/app/src/main/AndroidManifest.xml
+
+      - name: Build (release when a keystore is configured, debug otherwise)
+        run: |
+          if [ "$HAS_ANDROID_KEYSTORE" = "true" ]; then
+            npx tauri android build --apk --aab
+          else
+            echo "::warning title=Unsigned Android build::No keystore in secrets: building a DEBUG APK (debug-signed, not for stores)."
+            npx tauri android build --apk --debug
+          fi
+
+      - name: Sign (only with a keystore) and collect
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          VERSION="${{ needs.verify.outputs.version }}"
+          OUT="$RUNNER_TEMP/android-out"
+          mkdir -p "$OUT"
+          GEN=src-tauri/gen/android/app/build/outputs
+          BT="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          if [ "$HAS_ANDROID_KEYSTORE" = "true" ]; then
+            KEYSTORE="$RUNNER_TEMP/release.jks"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+            KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+            export KS_PASS="$ANDROID_KEYSTORE_PASSWORD" KEY_PASS="$KEY_PASSWORD"
+            UNSIGNED=$(find "$GEN/apk" -name '*-unsigned.apk' | head -n 1)
+            "$BT/zipalign" -p -f 4 "$UNSIGNED" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --ks-pass env:KS_PASS --key-pass env:KEY_PASS \
+              --out "$OUT/PomodoroPaws_${VERSION}_android.apk" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" verify "$OUT/PomodoroPaws_${VERSION}_android.apk"
+            AAB=$(find "$GEN/bundle" -name '*.aab' | head -n 1)
+            jarsigner -keystore "$KEYSTORE" -storepass:env KS_PASS -keypass:env KEY_PASS \
+              -signedjar "$OUT/PomodoroPaws_${VERSION}_android.aab" "$AAB" "$ANDROID_KEY_ALIAS"
+          else
+            APK=$(find "$GEN/apk" -name '*debug*.apk' | head -n 1)
+            cp "$APK" "$OUT/PomodoroPaws_${VERSION}_android-DEBUG-unsigned-for-testing-only.apk"
+          fi
+          ls -l "$OUT"
+          echo "ANDROID_OUT=$OUT" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: ${{ env.ANDROID_OUT }}/*
+          if-no-files-found: error
+
+      # Desktop jobs create the draft; the files are attached to it by id (a draft has no git tag
+      # yet, so `gh release upload <tag>` would not find it).
+      - name: Attach to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${{ needs.verify.outputs.version }}"
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n 1)
+          if [ -z "$ID" ]; then
+            echo "::warning::No release for $TAG found (did the desktop jobs fail?). The files stay in the workflow artifacts."
+            exit 0
+          fi
+          for f in "$ANDROID_OUT"/*; do
+            curl -fsS -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+              --data-binary @"$f" \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$ID/assets?name=$(basename "$f")"
+          done

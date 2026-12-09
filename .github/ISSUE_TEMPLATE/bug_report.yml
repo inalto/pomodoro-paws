@@ -1,0 +1,38 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ciao! Grazie per la segnalazione, puoi scrivere anche in italiano.
+        Thanks for the report. Please do not paste personal data: the app stores everything on your device only.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. ...\n2. ...\n3. ..."
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where do you use it?
+      options: [Windows, macOS, Linux, Android, iOS, Browser (web version)]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown in About (or the release you downloaded).
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots, browser and OS version, assistive technology in use.
