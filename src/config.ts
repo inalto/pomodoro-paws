@@ -1,7 +1,7 @@
 // The product name lives here (and in src-tauri/tauri.conf.json). Import it; never hard-code it.
-export const APP_NAME = 'Pomodoro Kitty';
+export const APP_NAME = 'Pomodoro Paws';
 export const APP_VERSION = '0.1.0';
-export const REPO_URL = 'https://github.com/inalto/pomodoro-kitty';
+export const REPO_URL = 'https://github.com/inalto/pomodoro-paws';
 export const AUTHOR = 'Alain Martini';
 
 /** True when running inside the Tauri shell (desktop or mobile). */

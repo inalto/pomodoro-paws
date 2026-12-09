@@ -2650,7 +2650,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pomodoro-kitty"
+name = "pomodoro-paws"
 version = "0.1.0"
 dependencies = [
  "pk-core",

@@ -37,8 +37,12 @@ const manifests: CharacterManifest[] = [
   },
 ];
 
-vi.mock('@/characters/registry', () => {
-  const find = (id: string) => manifests.find((m) => m.id === id) ?? manifests[0];
+vi.mock('@/characters/registry', async () => {
+  const { app } = await import('@/stores/app');
+  const imported = (): CharacterManifest[] =>
+    Object.values((app as unknown as { prefs: { importedCharacters: Record<string, { manifest: CharacterManifest }> } })
+      .prefs.importedCharacters ?? {}).map((entry) => entry.manifest);
+  const find = (id: string) => [...manifests, ...imported()].find((m) => m.id === id) ?? manifests[0];
   const defaultConfig = (id: string): CharacterConfig => {
     const m = find(id);
     return {
@@ -48,7 +52,10 @@ vi.mock('@/characters/registry', () => {
     };
   };
   return {
-    listCharacters: () => manifests,
+    FALLBACK_CHARACTER_ID: 'cat',
+    listCharacters: () => [...manifests, ...imported()],
+    listBundledCharacters: () => manifests,
+    listImportedCharacters: imported,
     getCharacter: (id: string) => ({ manifest: find(id), svg: '<svg/>' }),
     defaultConfig,
     resolveConfig: (config: CharacterConfig): CharacterConfig => {
@@ -60,10 +67,16 @@ vi.mock('@/characters/registry', () => {
   };
 });
 
+vi.mock('@/characters/files', () => ({
+  CHARACTER_ACCEPT: '.json,.svg',
+  pickCharacterFiles: vi.fn(async () => null),
+  saveCharacterFile: vi.fn(async () => true),
+}));
+
 vi.mock('@/components/CharacterView.vue', () => ({
   default: defineComponent({
     name: 'CharacterView',
-    props: { config: Object, state: String, size: Number, interactive: Boolean, label: String, still: Boolean },
+    props: { config: Object, state: String, size: Number, interactive: Boolean, label: String, still: Boolean, asset: Object },
     setup(props) {
       return () =>
         h('div', {
@@ -102,6 +115,11 @@ vi.mock('@/stores/app', async () => {
 });
 vi.mock('@/toast', () => ({ toast: mocks.toast }));
 
+import templateManifest from '@/characters/_template/manifest.json';
+import templateSvg from '@/characters/_template/character.svg?raw';
+import { pickCharacterFiles, saveCharacterFile } from '@/characters/files';
+import { MAX_IMPORTED_CHARACTERS, sanitizeCharacterSvg } from '@/characters/transfer';
+import { installDialogPolyfill } from '@/components/__tests__/dialogPolyfill';
 import { __resetCommitForTests } from '@/commit';
 import { t } from '@/i18n';
 import CustomizePage from '@/pages/CustomizePage.vue';
@@ -114,6 +132,8 @@ const lastPatch = () => vi.mocked(savePrefs).mock.calls.at(-1)![0];
 const CAT_DEFAULT: CharacterConfig = {
   id: 'cat', colors: { fur: '#f0a36b', eyes: '#2f6f44' }, variants: { ears: 'pointy' },
 };
+
+installDialogPolyfill();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -321,5 +341,200 @@ describe('CustomizePage — background', () => {
     await wrapper.find('.backgrounds button').trigger('click');
     expect(lastPatch()).toEqual({ background: { id: 'dots', color: null } });
     expect(wrapper.find<HTMLButtonElement>('.backgrounds button').element.disabled).toBe(true);
+  });
+});
+
+// --- Adding, exporting and removing characters --------------------------------
+
+const pallinaManifest = (overrides: Partial<CharacterManifest> = {}): CharacterManifest =>
+  ({ ...(templateManifest as CharacterManifest), id: 'pallina', name: 'Pallina', author: 'Ada', license: 'CC-BY-4.0', ...overrides });
+const pallinaFile = (overrides: Partial<CharacterManifest> = {}) =>
+  ({ name: 'pallina.pkc.json', text: JSON.stringify({ pkc: 1, manifest: pallinaManifest(overrides), svg: templateSvg }) });
+const stored = (overrides: Partial<CharacterManifest> = {}, at = 1) =>
+  ({ manifest: pallinaManifest(overrides), svg: sanitizeCharacterSvg(templateSvg)!, addedAtMs: at });
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+async function pick(wrapper: ReturnType<typeof mount>, files: { name: string; text: string }[] | Error) {
+  if (files instanceof Error) vi.mocked(pickCharacterFiles).mockRejectedValueOnce(files);
+  else vi.mocked(pickCharacterFiles).mockResolvedValueOnce(files);
+  await wrapper.find(tid('character-add')).trigger('click');
+  await settle();
+}
+
+describe('CustomizePage — adding a character', () => {
+  it('shows the character, its name, kind, author and licence before adding it, and stores it sanitized', async () => {
+    const wrapper = mount(CustomizePage, { attachTo: document.body });
+    await pick(wrapper, [pallinaFile()]);
+    const dialog = wrapper.find(tid('character-import-dialog'));
+    expect(dialog.attributes('open')).toBeDefined();
+    const facts = dialog.find(tid('character-import-facts')).text();
+    for (const text of ['Pallina', 'Animale', 'Ada', 'CC-BY-4.0']) expect(facts).toContain(text);
+    const preview = dialog.find('.cv');
+    expect(preview.attributes('data-id')).toBe('pallina');
+    expect(preview.attributes('aria-label')).toBe('Anteprima di Pallina');
+    expect(savePrefs).not.toHaveBeenCalled();
+    // Nothing written until Aggiungi; the safe answer has the focus.
+    expect(document.activeElement).toBe(dialog.find(tid('character-import-cancel')).element);
+
+    await dialog.find(tid('character-import-confirm')).trigger('click');
+    await settle();
+    const { importedCharacters } = lastPatch();
+    expect(Object.keys(importedCharacters!)).toEqual(['pallina']);
+    expect(importedCharacters!.pallina.svg).toBe(sanitizeCharacterSvg(templateSvg));
+    expect(importedCharacters!.pallina.svg).not.toContain('<!--');
+    expect(mocks.toast).toHaveBeenCalledWith(t.customize.transfer.importDialog.added('Pallina'), 'success');
+    expect(wrapper.find(tid('character-import-dialog')).exists()).toBe(false);
+
+    // It appears in its own group, and can be chosen like any other.
+    const group = wrapper.find('.picker [data-kind="added"]');
+    expect(group.find('h3').text()).toBe('Aggiunti');
+    expect(group.find('input[value="pallina"]').exists()).toBe(true);
+    expect(wrapper.find(tid('character-count')).text()).toBe(`Aggiunti: 1 di ${MAX_IMPORTED_CHARACTERS}.`);
+    wrapper.unmount();
+  });
+
+  it('Annulla writes nothing', async () => {
+    const wrapper = mount(CustomizePage);
+    await pick(wrapper, [pallinaFile()]);
+    await wrapper.find(tid('character-import-cancel')).trigger('click');
+    expect(wrapper.find(tid('character-import-dialog')).exists()).toBe(false);
+    expect(savePrefs).not.toHaveBeenCalled();
+  });
+
+  it('a file that fails validation is refused with the reasons, and nothing is written', async () => {
+    const wrapper = mount(CustomizePage);
+    const evil = templateSvg.replace('</svg>', '<script>alert(1)</script></svg>');
+    await pick(wrapper, [{ name: 'evil.pkc.json', text: JSON.stringify({ pkc: 1, manifest: pallinaManifest(), svg: evil }) }]);
+    const errors = wrapper.find(tid('character-import-errors'));
+    expect(errors.attributes('role')).toBe('alert');
+    expect(errors.text()).toContain(t.customize.transfer.importDialog.rejectedTitle);
+    expect(errors.text()).toContain('<script> is not allowed');
+    expect(wrapper.find(tid('character-import-confirm')).exists()).toBe(false);
+    expect(wrapper.find(tid('character-import-cancel')).text()).toBe('Chiudi');
+    expect(savePrefs).not.toHaveBeenCalled();
+  });
+
+  it('a file that cannot be read is said so', async () => {
+    const wrapper = mount(CustomizePage);
+    await pick(wrapper, new Error(t.customize.transfer.errors.tooLarge(80)));
+    expect(wrapper.find(tid('character-import-errors')).text()).toContain('massimo 80 KB');
+  });
+
+  it('cancelling the file picker does nothing', async () => {
+    const wrapper = mount(CustomizePage);
+    await pick(wrapper, null as unknown as []);
+    expect(wrapper.find(tid('character-import-dialog')).exists()).toBe(false);
+  });
+
+  it('refuses the id of a bundled character', async () => {
+    const wrapper = mount(CustomizePage);
+    await pick(wrapper, [pallinaFile({ id: 'cat' })]);
+    expect(wrapper.find(tid('character-import-errors')).text()).toContain('«cat»');
+    expect(wrapper.find(tid('character-import-confirm')).exists()).toBe(false);
+  });
+
+  it('asks "Sostituire?" for the id of an added one, and replaces it in place', async () => {
+    state.prefs.importedCharacters = { pallina: stored({ name: 'Pallina vecchia' }, 42) };
+    const wrapper = mount(CustomizePage);
+    await pick(wrapper, [pallinaFile({ name: 'Pallina nuova' })]);
+    expect(wrapper.find(tid('character-import-replace')).text()).toContain('Sostituire?');
+    expect(wrapper.find(tid('character-import-replace')).text()).toContain('Pallina vecchia');
+    const confirm = wrapper.find(tid('character-import-confirm'));
+    expect(confirm.text()).toBe('Sostituisci');
+    await confirm.trigger('click');
+    await settle();
+    const next = lastPatch().importedCharacters!;
+    expect(next.pallina.manifest.name).toBe('Pallina nuova');
+    expect(next.pallina.addedAtMs).toBe(42);
+    expect(mocks.toast).toHaveBeenCalledWith(t.customize.transfer.importDialog.replaced('Pallina nuova'), 'success');
+  });
+
+  it('explains the cap when it is reached', async () => {
+    state.prefs.importedCharacters = Object.fromEntries(
+      Array.from({ length: MAX_IMPORTED_CHARACTERS }, (_, i) => [`p${i}`, stored({ id: `p${i}`, name: `P${i}` }, i)]),
+    );
+    const wrapper = mount(CustomizePage);
+    await pick(wrapper, [pallinaFile()]);
+    expect(wrapper.find(tid('character-import-errors')).text()).toContain(t.customize.transfer.errors.full(MAX_IMPORTED_CHARACTERS));
+    expect(savePrefs).not.toHaveBeenCalled();
+  });
+
+  it('links to the community collection and to the guide, opening outside the app', () => {
+    const wrapper = mount(CustomizePage);
+    for (const [id, href] of [
+      ['characters-repo-link', 'https://github.com/inalto/pomodoro-paws-characters'],
+      ['character-guide-link', 'https://github.com/inalto/pomodoro-paws/blob/main/docs/guide/creare-personaggi.it.md'],
+    ]) {
+      const link = wrapper.find(tid(id));
+      expect(link.attributes('href')).toBe(href);
+      expect(link.attributes('target')).toBe('_blank');
+      expect(link.attributes('rel')).toContain('noopener');
+      expect(link.text()).toContain('si apre fuori');
+    }
+  });
+});
+
+describe('CustomizePage — removing an added character', () => {
+  it('asks first, then removes it and forgets its customisation', async () => {
+    state.prefs.importedCharacters = { pallina: stored() };
+    state.prefs.characterMemory = { pallina: { id: 'pallina', colors: { body: '#000000' }, variants: {} } };
+    const wrapper = mount(CustomizePage);
+    const remove = wrapper.find(`.picker [data-character-id="pallina"] ${tid('remove-character')}`);
+    expect(remove.attributes('aria-label')).toBe('Rimuovi Pallina');
+    // Bundled characters cannot be removed.
+    expect(wrapper.findAll(tid('remove-character'))).toHaveLength(1);
+    await remove.trigger('click');
+    const confirm = wrapper.find('dialog[open]');
+    expect(confirm.text()).toContain('Rimuovere Pallina?');
+    expect(savePrefs).not.toHaveBeenCalled();
+    await confirm.find('[data-test="confirm-ok"]').trigger('click');
+    await settle();
+    expect(lastPatch()).toEqual({ importedCharacters: {}, characterMemory: {} });
+    expect(mocks.toast).toHaveBeenCalledWith(t.customize.transfer.removeDialog.done('Pallina'), 'success');
+  });
+
+  it('removing the active one goes back to the cat, as it was last left', async () => {
+    state.prefs.importedCharacters = { pallina: stored() };
+    state.prefs.character = { id: 'pallina', colors: { body: '#000000' }, variants: {} };
+    state.prefs.characterMemory = { cat: { id: 'cat', colors: { fur: '#222222' }, variants: {} } };
+    const wrapper = mount(CustomizePage, { attachTo: document.body });
+    await wrapper.find(tid('remove-character')).trigger('click');
+    await wrapper.find('dialog[open] [data-test="confirm-ok"]').trigger('click');
+    await settle();
+    expect(lastPatch()).toEqual({
+      importedCharacters: {},
+      characterMemory: {},
+      character: { id: 'cat', colors: { fur: '#222222' }, variants: {} },
+    });
+    expect(wrapper.find(tid('stage')).find('.cv').attributes('data-id')).toBe('cat');
+    // The focus does not get lost with the button: it lands on the chosen character.
+    await settle();
+    expect(document.activeElement).toBe(wrapper.find('.picker input[value="cat"]').element);
+    wrapper.unmount();
+  });
+
+  it('cancelling keeps it', async () => {
+    state.prefs.importedCharacters = { pallina: stored() };
+    const wrapper = mount(CustomizePage);
+    await wrapper.find(tid('remove-character')).trigger('click');
+    await wrapper.find('dialog[open] [data-test="confirm-cancel"]').trigger('click');
+    expect(savePrefs).not.toHaveBeenCalled();
+    expect(wrapper.find('dialog[open]').exists()).toBe(false);
+  });
+});
+
+describe('CustomizePage — exporting', () => {
+  it('opens the export dialog for the active character and says where it went', async () => {
+    const wrapper = mount(CustomizePage);
+    await wrapper.find(tid('character-export')).trigger('click');
+    const dialog = wrapper.find(tid('character-export-dialog'));
+    expect(dialog.find('h2').text()).toBe('Esporta Gatto');
+    await dialog.find('form').trigger('submit');
+    await settle();
+    expect(saveCharacterFile).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(saveCharacterFile).mock.calls[0][0]).toBe('cat.pkc.json');
+    expect(mocks.toast).toHaveBeenCalledWith(t.customize.transfer.exportDialog.done('cat.pkc.json'), 'success');
+    expect(wrapper.find(tid('character-export-dialog')).exists()).toBe(false);
   });
 });

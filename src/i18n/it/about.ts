@@ -35,9 +35,11 @@ export const about = {
 
   creditsTitle: 'Crediti',
   credits:
-    'Tutti i personaggi, le illustrazioni e i suoni sono originali, disegnati e sintetizzati per questo progetto. Licenza MIT.',
+    'Tutti i personaggi inclusi, le illustrazioni e i suoni sono originali, disegnati e sintetizzati per questo progetto. Licenza MIT.',
   author: (name: string) => `Ideato e realizzato da ${name}.`,
   charactersTitle: 'Personaggi',
+  importedCharactersTitle: 'Personaggi aggiunti da te',
+  importedCharactersIntro: 'Vengono dai file che hai scelto: autore e licenza sono quelli scritti nel file.',
   characterCredit: (name: string, author: string, license: string) => `${name} — ${author}, licenza ${license}`,
 
   licensesTitle: 'Software open source',
@@ -49,6 +51,7 @@ export const about = {
     { name: 'rusqlite', license: 'MIT' },
     { name: 'SQLite', license: 'dominio pubblico' },
     { name: 'wasm-bindgen', license: 'MIT / Apache-2.0' },
+    { name: 'Nunito (carattere tipografico, incluso nell’app)', license: 'SIL Open Font License 1.1' },
   ],
 
   sourceTitle: 'Codice sorgente',

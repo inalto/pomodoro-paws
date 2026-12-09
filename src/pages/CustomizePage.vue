@@ -1,20 +1,45 @@
-<!-- Choose and customize the character and the background. Everything saves at once. -->
+<!-- Choose and customize the character and the background. Everything saves at once.
+     Characters can also be added from a file, exported to one, and (the added ones) removed. -->
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { getBackground } from '@/backgrounds';
-import { defaultConfig, getCharacter, listCharacters, resolveConfig } from '@/characters/registry';
+import { isBundledId } from '@/characters/bundled';
+import { pickCharacterFiles, saveCharacterFile } from '@/characters/files';
+import {
+  FALLBACK_CHARACTER_ID,
+  defaultConfig,
+  getCharacter,
+  listBundledCharacters,
+  listImportedCharacters,
+  resolveConfig,
+} from '@/characters/registry';
+import {
+  CHARACTER_GUIDE_URL,
+  CHARACTERS_REPO_URL,
+  MAX_IMPORTED_CHARACTERS,
+  collisionOf,
+  readCharacterFiles,
+  withImported,
+  withoutImported,
+  type CheckResult,
+  type CleanCharacter,
+} from '@/characters/transfer';
 import BackgroundPicker from '@/components/BackgroundPicker.vue';
+import CharacterExportDialog from '@/components/CharacterExportDialog.vue';
+import CharacterImportDialog from '@/components/CharacterImportDialog.vue';
 import CharacterPicker from '@/components/CharacterPicker.vue';
 import CharacterView from '@/components/CharacterView.vue';
 import ColorSwatches from '@/components/ColorSwatches.vue';
+import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import VariantPicker from '@/components/VariantPicker.vue';
 import { t } from '@/i18n';
 import { commitPrefs } from '@/commit';
 import { app } from '@/stores/app';
 import { toast } from '@/toast';
-import type { BackgroundPrefs, CharacterConfig, CharacterState } from '@/types';
+import type { BackgroundPrefs, CharacterConfig, CharacterState, Prefs } from '@/types';
 
 const c = t.customize;
+const tr = t.customize.transfer;
 
 /** A plain, detached copy (the store hands out read-only objects). */
 const copy = (config: CharacterConfig): CharacterConfig => ({
@@ -23,7 +48,9 @@ const copy = (config: CharacterConfig): CharacterConfig => ({
   variants: { ...config.variants },
 });
 
-const characters = listCharacters();
+const characters = listBundledCharacters();
+/** The characters the user added (reactive: follows the preferences). */
+const added = computed(() => listImportedCharacters());
 /** The active character with every slot and group filled in. */
 const config = computed(() => resolveConfig(copy(app.prefs.character)));
 const manifest = computed(() => getCharacter(config.value.id).manifest);
@@ -101,6 +128,72 @@ function surprise() {
   saveCharacter(next);
 }
 
+// --- Characters in and out ---------------------------------------------------
+
+const importOpen = ref(false);
+const importResult = ref<CheckResult | null>(null);
+const pickerSection = ref<HTMLElement | null>(null);
+
+const message = (error: unknown) => (error instanceof Error && error.message ? error.message : tr.errors.readFailed);
+
+async function addCharacter() {
+  let files;
+  try {
+    files = await pickCharacterFiles();
+  } catch (error) {
+    importResult.value = { ok: false, errors: [message(error)] };
+    importOpen.value = true;
+    return;
+  }
+  if (!files) return;
+  importResult.value = readCharacterFiles(files);
+  importOpen.value = true;
+}
+
+async function storeCharacter(character: CleanCharacter) {
+  const record = app.prefs.importedCharacters;
+  const collision = collisionOf(character.manifest.id, record);
+  // The dialog never offers these, and nothing is written for them.
+  if (collision === 'bundled' || collision === 'full') return;
+  importOpen.value = false;
+  const saved = await commitPrefs({ importedCharacters: withImported(record, character) });
+  if (!saved) return;
+  const d = tr.importDialog;
+  toast(collision === 'replace' ? d.replaced(character.manifest.name) : d.added(character.manifest.name), 'success');
+}
+
+/** The id waiting for "Rimuovere?", or null. */
+const removing = ref<string | null>(null);
+const removingName = computed(() => (removing.value ? getCharacter(removing.value).manifest.name : ''));
+
+async function removeCharacter() {
+  const id = removing.value;
+  removing.value = null;
+  if (!id || !Object.hasOwn(app.prefs.importedCharacters, id)) return;
+  const name = getCharacter(id).manifest.name;
+  const memory: Record<string, CharacterConfig> = {};
+  for (const [key, value] of Object.entries(app.prefs.characterMemory)) if (key !== id) memory[key] = copy(value);
+  const patch: Partial<Prefs> = { importedCharacters: withoutImported(app.prefs.importedCharacters, id), characterMemory: memory };
+  if (config.value.id === id) {
+    // The active one goes: back to the cat, as the user last left it.
+    const remembered = memory[FALLBACK_CHARACTER_ID];
+    patch.character = remembered ? copy(remembered) : defaultConfig(FALLBACK_CHARACTER_ID);
+    delete memory[FALLBACK_CHARACTER_ID];
+  }
+  const saved = await commitPrefs(patch);
+  if (saved) toast(tr.removeDialog.done(name), 'success');
+  // Its button is gone with it: the focus goes to the character that is now chosen.
+  await nextTick();
+  pickerSection.value?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus();
+}
+
+const exportOpen = ref(false);
+const exportAsset = computed(() => getCharacter(config.value.id));
+
+function exported(fileName: string) {
+  toast(tr.exportDialog.done(fileName), 'success');
+}
+
 // --- Background ------------------------------------------------------------
 
 function saveBackground(background: BackgroundPrefs) {
@@ -148,14 +241,40 @@ function saveBackground(background: BackgroundPrefs) {
           <CharacterView :config="config" :state="previewState" :size="88" label="" still />
         </div>
 
-        <section class="card section" aria-labelledby="cus-character">
+        <section ref="pickerSection" class="card section" aria-labelledby="cus-character">
           <h2 id="cus-character" class="section-title">{{ c.character.title }}</h2>
           <CharacterPicker
             :characters="characters"
+            :added="added"
             :model-value="config.id"
             :config-for="configFor"
             @update:model-value="selectCharacter"
+            @remove="removing = $event"
           />
+          <div class="transfer" data-testid="character-transfer">
+            <div class="actions">
+              <button type="button" class="btn" data-testid="character-add" @click="addCharacter">
+                <svg class="plus" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" /></svg>
+                {{ tr.add }}
+              </button>
+              <p v-if="added.length > 0" class="muted count" data-testid="character-count">
+                {{ tr.count(added.length, MAX_IMPORTED_CHARACTERS) }}
+              </p>
+            </div>
+            <p class="muted help">{{ tr.help }}</p>
+            <ul class="links">
+              <li>
+                <a class="link" :href="CHARACTERS_REPO_URL" target="_blank" rel="noopener noreferrer" data-testid="characters-repo-link">
+                  {{ tr.communityLink }} <span class="sr-only">{{ tr.opensExternally }}</span>
+                </a>
+              </li>
+              <li>
+                <a class="link" :href="CHARACTER_GUIDE_URL" target="_blank" rel="noopener noreferrer" data-testid="character-guide-link">
+                  {{ tr.guideLink }} <span class="sr-only">{{ tr.opensExternally }}</span>
+                </a>
+              </li>
+            </ul>
+          </div>
         </section>
 
         <section class="card section" aria-labelledby="cus-look">
@@ -195,6 +314,15 @@ function saveBackground(background: BackgroundPrefs) {
               {{ c.reset }}
             </button>
           </div>
+          <div class="transfer">
+            <div class="actions">
+              <button type="button" class="btn" data-testid="character-export" @click="exportOpen = true">
+                <svg class="plus" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+                {{ tr.export }}
+              </button>
+            </div>
+            <p class="muted help">{{ tr.exportHint(manifest.name) }}</p>
+          </div>
         </section>
 
         <section class="card section" aria-labelledby="cus-background">
@@ -203,6 +331,32 @@ function saveBackground(background: BackgroundPrefs) {
         </section>
       </div>
     </div>
+
+    <CharacterImportDialog
+      :open="importOpen"
+      :result="importResult"
+      :added="app.prefs.importedCharacters"
+      @add="storeCharacter"
+      @close="importOpen = false"
+    />
+    <CharacterExportDialog
+      :open="exportOpen"
+      :asset="exportAsset"
+      :config="config"
+      :bundled="isBundledId(config.id)"
+      :save="saveCharacterFile"
+      @exported="exported"
+      @close="exportOpen = false"
+    />
+    <ConfirmDialog
+      :open="removing !== null"
+      :title="tr.removeDialog.title(removingName)"
+      :message="tr.removeDialog.message"
+      :confirm-label="tr.removeDialog.confirm"
+      danger
+      @confirm="removeCharacter"
+      @cancel="removing = null"
+    />
   </main>
 </template>
 
@@ -311,7 +465,58 @@ function saveBackground(background: BackgroundPrefs) {
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--sp-2);
+}
+.transfer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--border);
+}
+.transfer > * {
+  margin-block: 0;
+}
+.plus {
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.count {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.help {
+  font-size: var(--fs-sm);
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Positioned: the visually hidden "(si apre fuori dall’app)" must not escape the scrolling area. */
+.link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+}
+.link:focus-visible {
+  outline: none;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--focus-ring);
 }
 
 @media (min-width: 900px) {

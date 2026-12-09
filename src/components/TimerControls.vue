@@ -116,6 +116,12 @@ function onPrimary(): void {
 }
 .secondary .btn:not(.btn-icon) { padding-inline: var(--sp-4); }
 
+/* A narrow phone: Reset, Skip and the mini window button stay on one row. */
+@media (max-width: 24rem) {
+  .secondary { flex-wrap: nowrap; }
+  .secondary .btn:not(.btn-icon) { padding-inline: var(--sp-3); }
+}
+
 /* A short window: every pixel counts for keeping the whole card in view. */
 @media (max-height: 43.75rem) {
   .controls { gap: var(--sp-1); }

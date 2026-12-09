@@ -263,7 +263,7 @@ describe('FakeBackend', () => {
     expect(sessions.type === 'sessions' && sessions.sessions).toHaveLength(1);
     expect(day).toMatchObject({ type: 'day', day: { pomodoros: 1, focus_ms: MIN, by_task: [{ task: 'Tesi', pomodoros: 1 }] } });
     expect(tasks).toEqual({ type: 'tasks', tasks: ['Tesi'] });
-    expect(exported).toMatchObject({ type: 'export', file: { format: 'pomodoro-kitty', version: 1, settings: { focus_min: 1 } } });
+    expect(exported).toMatchObject({ type: 'export', file: { format: 'pomodoro-paws', version: 1, settings: { focus_min: 1 } } });
 
     const id = backend.sessions[0].id;
     expect(await backend.call({ type: 'update_session_task', id, task: ' Email ' })).toMatchObject({ type: 'session', session: { task: 'Email' } });

@@ -1,9 +1,9 @@
 <!-- Renders a PKC character inline and drives it with CharacterEngine (docs/character-format.md). -->
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { CharacterConfig, CharacterState } from '@/types';
 import { CharacterEngine } from '@/characters/engine';
-import { getCharacter } from '@/characters/registry';
+import { getCharacter, type CharacterAsset } from '@/characters/registry';
 
 const props = withDefaults(defineProps<{
   /** Which character and how it is customized. */
@@ -18,13 +18,21 @@ const props = withDefaults(defineProps<{
   label?: string;
   /** A still picture (a thumbnail): no loops, no blink, no pointer tracking, whatever the motion preference. */
   still?: boolean;
-}>(), { state: 'idle', size: 200, interactive: true, label: undefined, still: false });
+  /**
+   * Draw this artwork instead of the registry's character for `config.id` (the preview of a
+   * character that has not been added yet). It must be sanitized-safe input like any other: the
+   * engine sanitizes it again before it touches the page.
+   */
+  asset?: CharacterAsset;
+}>(), { state: 'idle', size: 200, interactive: true, label: undefined, still: false, asset: undefined });
 
 const host = ref<HTMLElement | null>(null);
 let engine: CharacterEngine | null = null;
 let observer: MutationObserver | null = null;
 /** Id of the character on screen (the registry's fallback when the stored id is unknown). */
 const mountedId = ref('');
+/** What to draw. The registry is reactive: an added character replaced by a new file is drawn again. */
+const current = computed<CharacterAsset>(() => props.asset ?? getCharacter(props.config.id));
 
 /** `<html data-motion>` is resolved by the app shell; fall back to the OS setting when it is absent. */
 function prefersReducedMotion(): boolean {
@@ -40,7 +48,7 @@ function mount(): void {
   const el = host.value;
   if (!el) return;
   engine?.destroy();
-  const asset = getCharacter(props.config.id);
+  const asset = current.value;
   mountedId.value = asset.manifest.id;
   engine = new CharacterEngine(el, asset, {
     interactive: props.interactive,
@@ -73,11 +81,12 @@ onBeforeUnmount(() => {
   engine = null;
 });
 
+// Another character (or new artwork for the same one): draw it from scratch.
+watch(current, () => mount());
 watch(
   () => props.config,
   (config) => {
-    if (getCharacter(config.id).manifest.id !== mountedId.value) mount();
-    else engine?.setConfig(config);
+    if (current.value.manifest.id === mountedId.value) engine?.setConfig(config);
   },
   { deep: true },
 );

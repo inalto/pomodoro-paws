@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { listCharacters } from '@/characters/registry';
+import { computed } from 'vue';
+import { listBundledCharacters, listImportedCharacters } from '@/characters/registry';
 import { APP_NAME, APP_VERSION, AUTHOR, REPO_URL } from '@/config';
 import { t } from '@/i18n';
 import { miniSupported } from '@/mini';
 
 const a = t.about;
-const characters = listCharacters();
+const bundled = listBundledCharacters();
+/** Characters the user added: credited apart (they are not ours), and kept current while the page is open. */
+const imported = computed(() => listImportedCharacters());
 /** The same shortcuts the shell answers to: M only where a mini window exists. */
 const mini = miniSupported();
 const shortcuts = a.shortcuts.filter((shortcut) => !('mini' in shortcut) || mini);
@@ -60,10 +63,19 @@ const shortcuts = a.shortcuts.filter((shortcut) => !('mini' in shortcut) || mini
       <p>{{ a.author(AUTHOR) }}</p>
       <h3 class="sub-title">{{ a.charactersTitle }}</h3>
       <ul class="list" data-testid="character-credits">
-        <li v-for="character in characters" :key="character.id">
+        <li v-for="character in bundled" :key="character.id">
           {{ a.characterCredit(character.name, character.author, character.license) }}
         </li>
       </ul>
+      <template v-if="imported.length > 0">
+        <h3 class="sub-title">{{ a.importedCharactersTitle }}</h3>
+        <p>{{ a.importedCharactersIntro }}</p>
+        <ul class="list" data-testid="imported-character-credits">
+          <li v-for="character in imported" :key="character.id">
+            {{ a.characterCredit(character.name, character.author, character.license) }}
+          </li>
+        </ul>
+      </template>
     </section>
 
     <section class="card section" aria-labelledby="about-licenses">
@@ -118,6 +130,8 @@ const shortcuts = a.shortcuts.filter((shortcut) => !('mini' in shortcut) || mini
   flex-direction: column;
   gap: var(--sp-2);
   padding-inline-start: var(--sp-5);
+  /* Names and authors of added characters come from their files: a long word must not widen the card. */
+  overflow-wrap: anywhere;
 }
 .shortcuts {
   border-collapse: collapse;

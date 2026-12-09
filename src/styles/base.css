@@ -17,8 +17,6 @@ html {
   background-color: var(--bg);
   accent-color: var(--accent);
   -webkit-tap-highlight-color: transparent;
-  /* A control that receives the focus is scrolled clear of the bottom navigation bar. */
-  scroll-padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + var(--sp-3));
 }
 
 /* A soft paper grain: two speckle grids of different pitch, so the repeat is not obvious. */

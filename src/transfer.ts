@@ -10,7 +10,7 @@ export const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** "pomodoro-kitty-2026-12-09.json" (local date). */
+/** "pomodoro-paws-2026-12-09.json" (local date). */
 export function exportFileName(date: Date = new Date()): string {
   const slug = APP_NAME.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return `${slug}-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.json`;
@@ -109,7 +109,37 @@ export async function previewImport(text: string): Promise<ImportReport> {
 }
 
 /** Merge the file into the history. Settings in the file are applied only when `applySettings` is true. */
-export async function runImport(text: string, applySettings = true): Promise<ImportReport> {
-  const data = applySettings ? text : withoutSettings(text);
+export async function runImport(
+  text: string,
+  applySettings = true,
+  addedHere?: Readonly<Record<string, unknown>>,
+): Promise<ImportReport> {
+  const data = applySettings ? withAddedCharacters(text, addedHere) : withoutSettings(text);
   return (await call({ type: 'import', data }, 'import_report')).report;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The file with the characters added on this device kept in its preferences. Applying the
+ * settings of a file replaces the preferences as a whole, and the added characters live there:
+ * they are the user's own content, not a look, so they stay. The file's characters join them; on
+ * the same id the file's version wins. Each one is checked again when the preferences load.
+ */
+export function withAddedCharacters(text: string, addedHere: Readonly<Record<string, unknown>> | undefined): string {
+  if (!addedHere || Object.keys(addedHere).length === 0) return text;
+  try {
+    const data: unknown = JSON.parse(text);
+    if (!isRecord(data) || !isRecord(data.prefs)) return text;
+    const incoming = isRecord(data.prefs.importedCharacters) ? data.prefs.importedCharacters : {};
+    const merged: Record<string, unknown> = {};
+    for (const source of [addedHere, incoming]) {
+      for (const id of Object.keys(source)) if (id !== '__proto__') merged[id] = source[id];
+    }
+    return JSON.stringify({ ...data, prefs: { ...data.prefs, importedCharacters: merged } });
+  } catch {
+    return text;
+  }
 }

@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { BACKGROUNDS, tones } from '@/backgrounds';
 import { defaultPrefs, normalizePrefs } from '@/prefs';
 import type { Prefs } from '@/types';
+import templateManifest from '@/characters/_template/manifest.json';
+import templateSvg from '@/characters/_template/character.svg?raw';
+import { sanitizeCharacterSvg } from '@/characters/transfer';
 
 /** Every field the UI dereferences without a guard. */
 function expectValid(p: Prefs): void {
@@ -30,6 +33,12 @@ function expectValid(p: Prefs): void {
   expect(typeof p.askDailyGoal).toBe('boolean');
   expect(typeof p.shortcuts).toBe('boolean');
   expect(Number.isInteger(p.defaultGoal)).toBe(true);
+  expect(Object.prototype.toString.call(p.importedCharacters)).toBe('[object Object]');
+  for (const [id, entry] of Object.entries(p.importedCharacters)) {
+    expect(entry.manifest.id).toBe(id);
+    expect(typeof entry.svg).toBe('string');
+    expect(Number.isFinite(entry.addedAtMs)).toBe(true);
+  }
 }
 
 describe('normalizePrefs', () => {
@@ -106,6 +115,39 @@ describe('normalizePrefs', () => {
   it('is total: a getter that throws still gives the defaults', () => {
     const hostile = { get sound(): never { throw new Error('boom'); } };
     expect(normalizePrefs(hostile)).toEqual(defaultPrefs());
+  });
+});
+
+describe('normalizePrefs: added characters', () => {
+  const pallina = () => ({
+    manifest: { ...templateManifest, id: 'pallina', name: 'Pallina' },
+    svg: sanitizeCharacterSvg(templateSvg)!,
+    addedAtMs: 7,
+  });
+
+  it('keeps the valid ones', () => {
+    const p = normalizePrefs({ importedCharacters: { pallina: pallina() } });
+    expectValid(p);
+    expect(p.importedCharacters).toEqual({ pallina: pallina() });
+  });
+
+  it('a hostile blob (say, from a history import with settings) breaks nothing and injects nothing', () => {
+    const blob = JSON.parse(JSON.stringify({
+      theme: 'dark',
+      importedCharacters: {
+        pallina: pallina(),
+        evil: { ...pallina(), manifest: { ...pallina().manifest, id: 'evil' }, svg: '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(1)</script></svg>' },
+        cat: { ...pallina(), manifest: { ...pallina().manifest, id: 'cat' } },
+        weird: 42,
+      },
+    }).replace('"importedCharacters":{', '"importedCharacters":{"__proto__":{"polluted":true},'));
+    const p = normalizePrefs(blob);
+    expectValid(p);
+    expect(p.theme).toBe('dark');
+    expect(Object.keys(p.importedCharacters)).toEqual(['pallina']);
+    expect(JSON.stringify(p)).not.toMatch(/onload|<script/);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    for (const raw of [null, 'x', [], 5]) expect(normalizePrefs({ importedCharacters: raw }).importedCharacters).toEqual({});
   });
 });
 

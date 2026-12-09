@@ -18,7 +18,7 @@ Rust, stesso database SQLite, stessa interfaccia.
 
 ## Cosa è già pronto nel codice
 
-- `src-tauri/Cargo.toml`: la libreria `pomodoro_kitty_lib` è compilata anche come
+- `src-tauri/Cargo.toml`: la libreria `pomodoro_paws_lib` è compilata anche come
   `staticlib` (iOS) e `cdylib` (Android).
 - `src-tauri/src/lib.rs`: `run()` è marcata `#[cfg_attr(mobile, tauri::mobile_entry_point)]`.
 - SQLite è compilato dai sorgenti (`rusqlite` con `bundled`): nessuna libreria di sistema.

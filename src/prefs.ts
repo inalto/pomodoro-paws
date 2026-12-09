@@ -1,4 +1,5 @@
 // Defaults and normalization for UI preferences (stored by the core as an opaque blob).
+import { normalizeImportedCharacters } from '@/characters/transfer';
 import type { CharacterConfig, Prefs } from '@/types';
 
 export const DEFAULT_CHARACTER: CharacterConfig = { id: 'cat', colors: {}, variants: {} };
@@ -21,6 +22,7 @@ export function defaultPrefs(): Prefs {
     askDailyGoal: true,
     defaultGoal: 8,
     shortcuts: true,
+    importedCharacters: {},
   };
 }
 
@@ -99,6 +101,9 @@ function normalize(raw: unknown): Prefs {
       : null,
   };
   p.defaultGoal = Math.min(48, Math.max(1, Math.round(p.defaultGoal) || 8));
+  // Added characters are untrusted text that ends up in the page: checked and sanitized again on
+  // every load, whatever wrote them (this app, another version, a history import). Bad entries go.
+  p.importedCharacters = normalizeImportedCharacters(stored.importedCharacters);
   return p;
 }
 

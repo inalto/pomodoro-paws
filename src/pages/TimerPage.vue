@@ -283,7 +283,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main ref="pageEl" class="page page-narrow timer-page">
+  <main ref="pageEl" class="page page-narrow timer-page" :class="{ 'has-proposal': banner !== null }">
     <h1 class="sr-only">{{ t.timer.title }}</h1>
 
     <div class="card timer-card">
@@ -485,6 +485,30 @@ onBeforeUnmount(() => {
   .proposal {
     order: 2;
     grid-column: 1 / -1;
+  }
+}
+
+/* A very short window (a small phone, 568 px and under): the greeting under the character gives
+   way (it stays in the page for screen readers, and the proposal after a phase still shows), and
+   the paddings tighten, so that time, Start, Reset and Skip are all in view without scrolling. */
+@media (max-height: 36rem) {
+  .timer-page {
+    padding-block: var(--sp-1);
+    --gap: 0.25rem;
+    --chrome: 22rem;
+  }
+  .timer-card { padding-block: var(--sp-2); }
+  /* The proposal takes a row of its own: the countdown gives it the room, down to a smaller dial. */
+  .timer-page.has-proposal {
+    --chrome: 25.5rem;
+    --dial: clamp(7rem, var(--stage), 15rem);
+  }
+  .hint:not(.is-empty) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 </style>

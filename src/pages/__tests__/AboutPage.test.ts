@@ -1,12 +1,16 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
+import { nextTick, ref } from 'vue';
 import type { CharacterManifest } from '@/types';
 
+const imported = ref<CharacterManifest[]>([]);
+
 vi.mock('@/characters/registry', () => ({
-  listCharacters: (): CharacterManifest[] => [
+  listBundledCharacters: (): CharacterManifest[] => [
     { pkc: 1, id: 'cat', name: 'Gatto', kind: 'animal', author: 'Autrice Uno', license: 'MIT', colors: [], variants: [] },
     { pkc: 1, id: 'cactus', name: 'Cactus', kind: 'plant', author: 'Autore Due', license: 'CC0-1.0', colors: [], variants: [] },
   ],
+  listImportedCharacters: (): CharacterManifest[] => imported.value,
 }));
 
 import { APP_NAME, APP_VERSION, AUTHOR, REPO_URL } from '@/config';
@@ -25,16 +29,39 @@ describe('AboutPage', () => {
     const wrapper = mount(AboutPage);
     const text = wrapper.text();
     expect(text).toContain(
-      'Tutti i personaggi, le illustrazioni e i suoni sono originali, disegnati e sintetizzati per questo progetto. Licenza MIT.',
+      'Tutti i personaggi inclusi, le illustrazioni e i suoni sono originali, disegnati e sintetizzati per questo progetto. Licenza MIT.',
     );
     expect(text).toContain(AUTHOR);
     const credits = wrapper.findAll(`${tid('character-credits')} li`).map((li) => li.text());
     expect(credits).toEqual(['Gatto — Autrice Uno, licenza MIT', 'Cactus — Autore Due, licenza CC0-1.0']);
   });
 
+  it('credits added characters apart, with the author and licence from their file, and follows changes while open', async () => {
+    imported.value = [];
+    const wrapper = mount(AboutPage);
+    expect(wrapper.find(tid('imported-character-credits')).exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Personaggi aggiunti da te');
+
+    imported.value = [
+      { pkc: 1, id: 'pallina', name: 'Pallina', kind: 'animal', author: '<img src=x onerror=alert(1)>', license: 'CC-BY-4.0', colors: [], variants: [] },
+    ];
+    await nextTick();
+    expect(wrapper.text()).toContain('Personaggi aggiunti da te');
+    const credits = wrapper.findAll(`${tid('imported-character-credits')} li`);
+    expect(credits.map((li) => li.text())).toEqual(['Pallina — <img src=x onerror=alert(1)>, licenza CC-BY-4.0']);
+    // Text from a file is text: nothing in it becomes markup.
+    expect(wrapper.find('img').exists()).toBe(false);
+    // The bundled list is unchanged: added characters are never credited as ours.
+    expect(wrapper.findAll(`${tid('character-credits')} li`)).toHaveLength(2);
+
+    imported.value = [];
+    await nextTick();
+    expect(wrapper.find(tid('imported-character-credits')).exists()).toBe(false);
+  });
+
   it('lists the open-source libraries with their licences', () => {
     const text = mount(AboutPage).find(tid('libraries')).text();
-    for (const name of ['Tauri', 'Vue', 'Vite', 'rusqlite', 'SQLite', 'wasm-bindgen']) expect(text).toContain(name);
+    for (const name of ['Tauri', 'Vue', 'Vite', 'rusqlite', 'SQLite', 'wasm-bindgen', 'Nunito', 'SIL Open Font License']) expect(text).toContain(name);
     expect(text).toContain('MIT');
     expect(text).toContain('Apache-2.0');
   });

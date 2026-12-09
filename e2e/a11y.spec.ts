@@ -90,7 +90,7 @@ for (const theme of ['light', 'dark'] as const) {
         name: 'storico.json',
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify({
-          format: 'pomodoro-kitty', version: 1, exported_at_ms: 0, device_id: 'altro', sessions: [], goals: [],
+          format: 'pomodoro-paws', version: 1, exported_at_ms: 0, device_id: 'altro', sessions: [], goals: [],
         })),
       });
       await expect(page.getByTestId('import-summary')).toBeVisible();

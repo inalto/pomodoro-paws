@@ -1,6 +1,7 @@
 // What must be on screen without scrolling, at the window sizes people actually use: the Timer
 // page on phones and laptops, the year of the Storico on a desktop, the preview of Personalizza
 // on a phone.
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { focusAndSkipBreak, goTo, hook, openApp, setTask } from './helpers';
 
@@ -57,7 +58,11 @@ async function expectInView(page: Page, where: string, names: readonly string[])
 
 const EVERYTHING = ['character', 'time', 'primary', 'reset', 'skip', 'goal', 'task'] as const;
 
+/** The primary control cluster, with the character: all in view at once on the smallest phone. */
+const CLUSTER = ['character', 'time', 'primary', 'reset', 'skip'] as const;
+
 const VIEWPORTS = [
+  { width: 320, height: 568 },
   { width: 360, height: 640 },
   { width: 375, height: 667 },
   { width: 375, height: 812 },
@@ -88,16 +93,16 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-test('on the smallest phone (320×568) Start, the time and the character are in view at once', async ({ page }) => {
+test('on the smallest phone (320×568) the time, Start, Reset, Skip and the character are in view at once', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await openApp(page, { goal: 4 });
-  await expectInView(page, 'idle', ['character', 'time', 'primary']);
+  await expectInView(page, 'idle', CLUSTER);
   await hook(page, 'timer-primary').click();
   await expect(hook(page, 'timer-primary')).toContainText('Pausa');
-  await expectInView(page, 'focus running', ['character', 'time', 'primary']);
+  await expectInView(page, 'focus running', CLUSTER);
   await page.clock.fastForward('25:01');
   await expect(hook(page, 'done-banner')).toBeVisible();
-  await expectInView(page, 'break proposed', ['character', 'time', 'primary']);
+  await expectInView(page, 'break proposed', CLUSTER);
 });
 
 test('Storico on a desktop: the 53 weeks are in view together, and the chosen day is outlined', async ({ page }) => {
@@ -172,3 +177,24 @@ test('Personalizza on a phone: a small preview stays in view while choosing, and
   expect(outside, 'animations running outside the previews').toBe(0);
   expect(total).toBeLessThan(40);
 });
+
+for (const viewport of [{ width: 412, height: 823 }, { width: 360, height: 640 }, { width: 320, height: 568 }]) {
+  test(`phone ${viewport.width}×${viewport.height}: no control of Impostazioni rests under the tab bar, at the top or the end`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openApp(page);
+    await goTo(page, 'settings');
+    // Axe's target-size rule (the Lighthouse audit) flags a control that is partly covered.
+    const top = await new AxeBuilder({ page }).withRules(['target-size']).analyze();
+    expect(top.violations.map((v) => v.nodes.map((n) => n.target.join(' ')))).toEqual([]);
+
+    // The page ends above the bar: its last control can be scrolled fully into view.
+    const last = page.locator('main button:visible, main input:visible, main select:visible, main a:visible').last();
+    await last.scrollIntoViewIfNeeded();
+    const box = await last.boundingBox();
+    const bar = await page.evaluate(() => document.querySelector('.shell-nav')?.getBoundingClientRect().top ?? 0);
+    if (!box) throw new Error('the last control has no box');
+    expect(box.y + box.height, 'the last control ends above the tab bar').toBeLessThanOrEqual(bar + 0.5);
+    const end = await new AxeBuilder({ page }).withRules(['target-size']).analyze();
+    expect(end.violations.map((v) => v.nodes.map((n) => n.target.join(' ')))).toEqual([]);
+  });
+}

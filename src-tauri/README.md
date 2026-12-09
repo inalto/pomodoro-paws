@@ -58,10 +58,10 @@ plugin delle notifiche. Dettagli e limiti in [`docs/mobile.md`](../docs/mobile.m
 
 ## Dati
 
-Il database è `pomodoro-kitty.sqlite3` nella cartella dati dell'app
-(`%APPDATA%\com.inalto.pomodorokitty`, `~/.local/share/com.inalto.pomodorokitty`,
-`~/Library/Application Support/com.inalto.pomodorokitty`). Su desktop la variabile
-`POMODORO_KITTY_DATA_DIR` sceglie un'altra cartella (installazioni portatili, prove).
+Il database è `pomodoro-paws.sqlite3` nella cartella dati dell'app
+(`%APPDATA%\com.inalto.pomodoropaws`, `~/.local/share/com.inalto.pomodoropaws`,
+`~/Library/Application Support/com.inalto.pomodoropaws`). Su desktop la variabile
+`POMODORO_PAWS_DATA_DIR` sceglie un'altra cartella (installazioni portatili, prove).
 
 - Versione dello schema in `PRAGMA user_version`; le migrazioni sono l'elenco `MIGRATIONS`
   (se ne aggiunge una, non si modifica una già pubblicata).
@@ -88,10 +88,10 @@ correre due timer che si sovrascrivono. Su desktop lo impediscono due cose.
   creare finestre o aprire il database e la copia già in esecuzione porta in primo piano la
   sua finestra (la mini, se è quella visibile; altrimenti la principale, anche se era
   ridotta a icona). Il plugin riconosce le copie dall'identificatore dell'app, quindi **non**
-  viene registrato quando `POMODORO_KITTY_DATA_DIR` sceglie un'altra cartella: una copia
+  viene registrato quando `POMODORO_PAWS_DATA_DIR` sceglie un'altra cartella: una copia
   portatile o di prova deve poter girare accanto a quella installata.
 - Il blocco sulla cartella dati (`src/instance.rs`), sempre: un blocco esclusivo sul file
-  `pomodoro-kitty.lock`, tenuto finché il processo vive e rilasciato dal sistema quando
+  `pomodoro-paws.lock`, tenuto finché il processo vive e rilasciato dal sistema quando
   termina, in qualunque modo. Se la cartella è già di un altro processo (due copie portatili
   sulla stessa cartella, un'altra sessione dello stesso utente) l'app lo dice ed esce senza
   aprire il database.
@@ -159,9 +159,9 @@ npx tauri icon src-tauri/app-icon.svg --ios-color "#fbf3e6"
 ## Verifica
 
 ```sh
-cargo test -p pomodoro-kitty
-cargo clippy -p pomodoro-kitty --all-targets -- -D warnings
-cargo build -p pomodoro-kitty
+cargo test -p pomodoro-paws
+cargo clippy -p pomodoro-paws --all-targets -- -D warnings
+cargo build -p pomodoro-paws
 ```
 
 `SqliteStore` passa la stessa suite di contratto di `MemoryStore`

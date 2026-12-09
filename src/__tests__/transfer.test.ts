@@ -18,10 +18,11 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }));
 
 import {
   exportFileName, exportHistory, fileHasSettings, MAX_IMPORT_BYTES, pickImportFile, previewImport, runImport,
+  withAddedCharacters,
 } from '@/transfer';
 
 const file: ExportFile = {
-  format: 'pomodoro-kitty', version: 1, exported_at_ms: 1, device_id: 'dev', sessions: [], goals: [],
+  format: 'pomodoro-paws', version: 1, exported_at_ms: 1, device_id: 'dev', sessions: [], goals: [],
 };
 
 const report: ImportReport = {
@@ -56,8 +57,8 @@ afterEach(() => {
 
 describe('exportFileName', () => {
   it('uses the local date', () => {
-    expect(exportFileName(new Date(2026, 11, 9, 23, 59))).toBe('pomodoro-kitty-2026-12-09.json');
-    expect(exportFileName(new Date(2027, 0, 3))).toBe('pomodoro-kitty-2027-01-03.json');
+    expect(exportFileName(new Date(2026, 11, 9, 23, 59))).toBe('pomodoro-paws-2026-12-09.json');
+    expect(exportFileName(new Date(2027, 0, 3))).toBe('pomodoro-paws-2027-01-03.json');
   });
 });
 
@@ -83,7 +84,7 @@ describe('exportHistory in the browser', () => {
 
     expect(callMock).toHaveBeenCalledWith({ type: 'export', include_settings: true }, 'export');
     expect(click).toHaveBeenCalledTimes(1);
-    expect(downloaded).toBe('pomodoro-kitty-2026-12-09.json');
+    expect(downloaded).toBe('pomodoro-paws-2026-12-09.json');
     expect(blobs).toHaveLength(1);
     expect(blobs[0].type).toBe('application/json');
     expect(await readBlob(blobs[0])).toBe(JSON.stringify(file, null, 2));
@@ -159,8 +160,8 @@ describe('pickImportFile', () => {
   it('uses the native dialog and the host reader in Tauri', async () => {
     flags.tauri = true;
     dialog.open.mockResolvedValue('C:/in/file.json');
-    invokeMock.mockResolvedValue('{"format":"pomodoro-kitty"}');
-    await expect(pickImportFile()).resolves.toBe('{"format":"pomodoro-kitty"}');
+    invokeMock.mockResolvedValue('{"format":"pomodoro-paws"}');
+    await expect(pickImportFile()).resolves.toBe('{"format":"pomodoro-paws"}');
     expect(invokeMock).toHaveBeenCalledWith('import_read_file', { path: 'C:/in/file.json' });
 
     dialog.open.mockResolvedValue(null);
@@ -187,5 +188,31 @@ describe('previewImport / runImport', () => {
     await runImport(text, false);
     const sent = JSON.parse(callMock.mock.calls[0][0].data);
     expect(sent).toEqual(file);
+  });
+
+  it('keeps the characters added on this device when the settings of the file are applied; on the same id the file wins', async () => {
+    callMock.mockResolvedValue({ type: 'import_report', report });
+    const here = { mine: { svg: 'A', addedAtMs: 1 }, both: { svg: 'old', addedAtMs: 2 } };
+    const text = JSON.stringify({ ...file, prefs: { theme: 'dark', importedCharacters: { both: { svg: 'new', addedAtMs: 3 }, theirs: { svg: 'B', addedAtMs: 4 } } } });
+    await runImport(text, true, here);
+    const sent = JSON.parse(callMock.mock.calls[0][0].data);
+    expect(sent.prefs.theme).toBe('dark');
+    expect(sent.prefs.importedCharacters).toEqual({ mine: here.mine, both: { svg: 'new', addedAtMs: 3 }, theirs: { svg: 'B', addedAtMs: 4 } });
+    expect(sent.sessions).toEqual([]);
+
+    // A file without added characters (an older export) no longer wipes them.
+    expect(JSON.parse(withAddedCharacters(JSON.stringify({ ...file, prefs: { theme: 'dark' } }), here)).prefs.importedCharacters).toEqual(here);
+  });
+
+  it('leaves the file as it is when there is nothing to keep, no prefs, or no JSON', () => {
+    const text = JSON.stringify({ ...file, prefs: { theme: 'dark' } });
+    expect(withAddedCharacters(text, {})).toBe(text);
+    expect(withAddedCharacters(text, undefined)).toBe(text);
+    expect(withAddedCharacters(JSON.stringify(file), { a: {} })).toBe(JSON.stringify(file));
+    expect(withAddedCharacters('not json', { a: {} })).toBe('not json');
+    // A hostile key never becomes a prototype on the way.
+    const hostile = '{"format":"pomodoro-paws","prefs":{"importedCharacters":{"__proto__":{"x":1},"ok":{}}}}';
+    const out = JSON.parse(withAddedCharacters(hostile, { mine: {} }));
+    expect(Object.keys(out.prefs.importedCharacters)).toEqual(['mine', 'ok']);
   });
 });

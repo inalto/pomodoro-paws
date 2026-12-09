@@ -110,7 +110,7 @@ describe('WasmBackend over the real core', () => {
   it('logs why the core refused an import, and gives the caller only the sentence for the user', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const backend = await create(memoryStorage());
-    const response = await backend.call({ type: 'import', data: '{"format":"pomodoro-kitty","version":1,' });
+    const response = await backend.call({ type: 'import', data: '{"format":"pomodoro-paws","version":1,' });
 
     expect(response.type).toBe('import_report');
     expect(errors).toHaveBeenCalledTimes(1);

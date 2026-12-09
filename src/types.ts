@@ -251,6 +251,19 @@ export interface Prefs {
   defaultGoal: number;
   /** Single-key shortcuts (Space, R, S, M, ?) are active. UI-only: the core stores prefs as an opaque blob. */
   shortcuts: boolean;
+  /**
+   * Characters the user added from a `.pkc.json` file (or a `character.svg` + `manifest.json`
+   * pair), by id. Validated and sanitized when added and again by `normalizePrefs` on every load.
+   */
+  importedCharacters: Record<string, ImportedCharacter>;
+}
+
+/** A character the user added. `svg` is the sanitized artwork, never the file as it arrived. */
+export interface ImportedCharacter {
+  manifest: CharacterManifest;
+  svg: string;
+  /** When it was added (ms since the epoch): the order of the "Aggiunti" group. */
+  addedAtMs: number;
 }
 
 /** The PKC manifest that accompanies each character SVG (docs/character-format.md). */

@@ -43,8 +43,8 @@
   --accent-soft: var(--focus-soft);
 
   /* Type */
-  --font: ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', 'Nunito', 'Quicksand', 'Varela Round',
-    'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font: 'Nunito Variable', ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', 'Nunito', 'Quicksand',
+    'Varela Round', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --fs-xs: 0.75rem;
   --fs-sm: 0.875rem;
   --fs-md: 1rem;

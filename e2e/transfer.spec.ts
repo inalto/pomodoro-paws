@@ -10,11 +10,11 @@ test('export, clear the history, import: the sessions come back, and a second im
   // Export.
   await goTo(page, 'settings');
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export').click()]);
-  expect(download.suggestedFilename()).toBe('pomodoro-kitty-2026-12-09.json');
+  expect(download.suggestedFilename()).toBe('pomodoro-paws-2026-12-09.json');
   const file = testInfo.outputPath('export.json');
   await download.saveAs(file);
   const exported = JSON.parse(await readFile(file, 'utf8')) as { format: string; version: number; sessions: unknown[]; goals: unknown[] };
-  expect(exported.format).toBe('pomodoro-kitty');
+  expect(exported.format).toBe('pomodoro-paws');
   expect(exported.version).toBe(1);
   expect(exported.sessions).toHaveLength(2);
   expect(exported.goals).toHaveLength(1);
@@ -65,7 +65,7 @@ test('a file that is not an export is refused and nothing changes', async ({ pag
   const bad = [
     'questo non è JSON',
     JSON.stringify({ format: 'altro', version: 1, exported_at_ms: 0, device_id: 'x', sessions: [], goals: [] }),
-    JSON.stringify({ format: 'pomodoro-kitty', version: 99, exported_at_ms: 0, device_id: 'x', sessions: [], goals: [] }),
+    JSON.stringify({ format: 'pomodoro-paws', version: 99, exported_at_ms: 0, device_id: 'x', sessions: [], goals: [] }),
   ];
   for (const content of bad) {
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('import').click()]);
@@ -101,7 +101,7 @@ test('a file whose preferences are damaged cannot break the app: its sessions ar
   ];
   for (const [index, prefs] of damaged.entries()) {
     const file = {
-      format: 'pomodoro-kitty', version: 1, exported_at_ms: start, device_id: 'altro', goals: [],
+      format: 'pomodoro-paws', version: 1, exported_at_ms: start, device_id: 'altro', goals: [],
       sessions: [session(`imp-${index}`, start + index * 60 * 60_000)], prefs,
     };
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('import').click()]);

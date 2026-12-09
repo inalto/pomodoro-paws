@@ -84,7 +84,7 @@ test('every page is reachable from the navigation with the keyboard, and focus i
   await openApp(page);
   const pages = [
     ['history', 'Storico'], ['stats', 'Statistiche'], ['customize', 'Personalizza'],
-    ['settings', 'Impostazioni'], ['about', 'Pomodoro Kitty'], ['timer', 'Timer'],
+    ['settings', 'Impostazioni'], ['about', 'Pomodoro Paws'], ['timer', 'Timer'],
   ] as const;
   for (const [name, heading] of pages) {
     // After each navigation the focus is on the page content: the navigation is just before it.

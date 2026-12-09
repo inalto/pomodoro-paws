@@ -11,6 +11,13 @@ import { normalizeHex, paletteVars, slotVar } from './palette';
 export const PKC_VERSION = 1;
 export const PKC_VIEWBOX = '0 0 200 200';
 export const PKC_MAX_BYTES = 60 * 1024;
+/**
+ * At most this many elements drawn, counting every copy a `<use>` makes (copies of copies too) and
+ * every clip or mask a `clip-path` / `mask` reference draws. A few kilobytes of nested `<use>`
+ * could otherwise ask for millions of shapes and freeze the page on every load. The bundled
+ * characters draw under 200.
+ */
+export const PKC_MAX_DRAWN_ELEMENTS = 2000;
 export const PKC_STATES: readonly CharacterState[] = ['idle', 'focus', 'break', 'done'];
 export const PKC_ANIMS = ['breathe', 'sway', 'bob', 'wag', 'float', 'wiggle'] as const;
 export const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -145,6 +152,16 @@ export function parseSvg(svgText: string): SVGSVGElement | null {
 export function sanitizeSvg(svgText: string): SVGSVGElement | null {
   const root = parseSvg(svgText);
   if (!root) return null;
+  // Comments, processing instructions (`<?xml-stylesheet …?>`) and CDATA sections carry nothing a
+  // character needs: they go, so the cleaned text (stored for an added character) is only shapes.
+  const doc = root.ownerDocument;
+  if (typeof doc.createNodeIterator === 'function') {
+    // NodeFilter.SHOW_CDATA_SECTION | SHOW_PROCESSING_INSTRUCTION | SHOW_COMMENT
+    const iterator = doc.createNodeIterator(root, 0x8 | 0x40 | 0x80);
+    const junk: Node[] = [];
+    for (let node = iterator.nextNode(); node; node = iterator.nextNode()) junk.push(node);
+    for (const node of junk) node.parentNode?.removeChild(node);
+  }
   const all = [root as Element, ...Array.from(root.querySelectorAll('*'))];
   for (const el of all) {
     if (el !== root && !isAllowedElement(el)) {

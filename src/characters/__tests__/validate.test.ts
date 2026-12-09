@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterManifest } from '@/types';
-import { PKC_MAX_BYTES } from '../engine';
+import { PKC_MAX_BYTES, PKC_MAX_DRAWN_ELEMENTS, parseSvg } from '../engine';
 import { getCharacter, listCharacters } from '../registry';
-import { validateCharacter } from '../validate';
+import { drawnElementCount, validateCharacter } from '../validate';
 import templateSvg from '../_template/character.svg?raw';
 import templateManifest from '../_template/manifest.json';
 
@@ -130,6 +130,66 @@ describe('validateCharacter', () => {
     it('limits the file size', () => {
       const padding = `<!--${'x'.repeat(PKC_MAX_BYTES)}-->`;
       expect(problems((s) => s.replace('</svg>', `${padding}</svg>`))).toMatch(/limit is/);
+    });
+  });
+
+  describe('what the browser draws', () => {
+    /** `levels` groups, each made of `fan` copies of the one before: fan^levels shapes from a few hundred bytes. */
+    const useBomb = (levels: number, fan: number) => {
+      let defs = '<defs><g id="b0"><path d="M0 0h1" stroke="#000000"/></g>';
+      for (let i = 1; i <= levels; i++) defs += `<g id="b${i}">${`<use href="#b${i - 1}"/>`.repeat(fan)}</g>`;
+      return `${defs}</defs><use href="#b${levels}"/>`;
+    };
+    const count = (body: string) => {
+      const root = parseSvg(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">${body}</svg>`);
+      if (!root) throw new Error('fixture is not an SVG');
+      return drawnElementCount(root);
+    };
+
+    it('counts every copy a <use> makes, copies of copies included, and every redrawn clip or mask', () => {
+      expect(count('<rect/><rect/>')).toBe(3);
+      // The group (2) is drawn once in place and once more through the <use> (2 + 1).
+      expect(count('<g id="a"><rect/></g><use href="#a"/>')).toBe(6);
+      expect(count('<g id="a"><rect/></g><use xlink:href="#a"/><use href="#a"/>')).toBe(9);
+      expect(count('<g id="a"><rect/></g><g id="b"><use href="#a"/><use href="#a"/></g><use href="#b"/>')).toBe(18);
+      expect(count('<clipPath id="c"><rect/><rect/></clipPath><rect clip-path="url(#c)"/><rect style="mask:url( #c )"/>')).toBe(12);
+      // A gradient is not drawn again per reference.
+      expect(count('<linearGradient id="g"><stop/></linearGradient><rect fill="url(#g)"/>')).toBe(4);
+    });
+
+    it('treats a reference back to itself, or absurd nesting, as unmeasurable', () => {
+      expect(count('<g id="a"><use href="#a"/></g>')).toBe(Infinity);
+      expect(count('<clipPath id="c"><rect clip-path="url(#c)"/></clipPath>')).toBe(Infinity);
+      expect(count(`${'<g>'.repeat(300)}${'</g>'.repeat(300)}`)).toBeNaN();
+    });
+
+    it('refuses nested <use> that would draw millions of shapes from a few kilobytes', () => {
+      const body = useBomb(7, 10);
+      expect(body.length).toBeLessThan(4096);
+      expect(problems((s) => s.replace('</svg>', `${body}</svg>`))).toContain(`draws more than ${PKC_MAX_DRAWN_ELEMENTS} elements`);
+    });
+
+    it('refuses one big clip or mask referenced by many shapes', () => {
+      const clip = `<clipPath id="c">${'<rect width="1" height="1"/>'.repeat(60)}</clipPath>`;
+      const users = '<rect width="1" height="1" clip-path="url(#c)"/>'.repeat(60);
+      expect(problems((s) => s.replace('</svg>', `${clip}${users}</svg>`))).toContain(`draws more than ${PKC_MAX_DRAWN_ELEMENTS} elements`);
+    });
+
+    it('refuses reference cycles and absurd nesting', () => {
+      expect(problems((s) => s.replace('</svg>', '<g id="a"><use href="#a"/></g></svg>'))).toMatch(/leads back to itself/);
+      expect(problems((s) => s.replace('</svg>', `${'<g>'.repeat(300)}${'</g>'.repeat(300)}</svg>`))).toMatch(/nested more than 256 levels/);
+    });
+
+    it('accepts a reasonable use of <use>', () => {
+      expect(problems((s) => s.replace('</svg>', `${useBomb(2, 10)}</svg>`))).toBe('');
+    });
+
+    it('every bundled character stays far below the limit', () => {
+      for (const { manifest: m } of listCharacters().map((c) => ({ manifest: c }))) {
+        const root = parseSvg(getCharacter(m.id).svg);
+        expect(root, m.id).not.toBeNull();
+        expect(drawnElementCount(root as SVGSVGElement), m.id).toBeLessThan(PKC_MAX_DRAWN_ELEMENTS / 4);
+      }
     });
   });
 

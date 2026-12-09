@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "The app window: the core, the mini window switch, export/import through the system file dialogs, the notification permission, and opening the project's source repository (that one address only) in the system browser.",
+  "description": "The app window: the core, the mini window switch, export/import (history and characters) through the system file dialogs, the notification permission, and opening three addresses only in the system browser: the project's source repository, the community characters and the guide to drawing one.",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -10,13 +10,18 @@
     "allow-mini-hide",
     "allow-export-to-file",
     "allow-import-read-file",
+    "allow-export-character-to-file",
     "dialog:allow-open",
     "dialog:allow-save",
     "notification:allow-is-permission-granted",
     "notification:allow-request-permission",
     {
       "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "https://github.com/inalto/pomodoro-kitty" }]
+      "allow": [
+        { "url": "https://github.com/inalto/pomodoro-paws" },
+        { "url": "https://github.com/inalto/pomodoro-paws-characters" },
+        { "url": "https://github.com/inalto/pomodoro-paws/blob/main/docs/guide/creare-personaggi.it.md" }
+      ]
     }
   ]
 }

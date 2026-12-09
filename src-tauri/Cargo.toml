@@ -1,15 +1,15 @@
 [package]
-name = "pomodoro-kitty"
-description = "Pomodoro Kitty: a cat-themed Pomodoro timer. Tauri host with the SQLite store."
+name = "pomodoro-paws"
+description = "Pomodoro Paws: a cat-themed Pomodoro timer. Tauri host with the SQLite store."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-repository = "https://github.com/inalto/pomodoro-kitty"
+repository = "https://github.com/inalto/pomodoro-paws"
 
 [lib]
 # The library holds the whole app so that Android and iOS can load it; main.rs only calls run().
-name = "pomodoro_kitty_lib"
+name = "pomodoro_paws_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

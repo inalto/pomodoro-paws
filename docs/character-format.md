@@ -1,6 +1,6 @@
 # PKC v1 — il formato dei personaggi
 
-PKC ("Pomodoro Kitty Character") è lo standard con cui l'app carica i suoi personaggi.
+PKC, il formato dei personaggi di Pomodoro Paws, è lo standard con cui l'app carica i suoi personaggi.
 Un personaggio è una cartella con due file:
 
 ```
@@ -24,12 +24,18 @@ Per aggiungere un personaggio basta creare la cartella: il registro lo trova da 
 `npx vitest run src/characters` lo valida. Le cartelle che iniziano con `_` (come `_template`)
 non compaiono nell'app.
 
+Per condividere un personaggio i due file viaggiano insieme in un solo file, `<id>.pkc.json`:
+chi usa l'app lo aggiunge da *Personalizza → Aggiungi personaggio*, senza toccare il codice
+(vedi [Il file .pkc.json](#il-file-pkcjson)).
+
 Indice: [Il file SVG](#il-file-svg) · [Colori](#colori) · [Occhi](#occhi) ·
 [Stati](#stati) · [Varianti di forma](#varianti-di-forma) · [Movimento](#movimento) ·
 [manifest.json](#manifestjson) · [Tabella degli attributi](#tabella-degli-attributi) ·
 [Esempio completo](#esempio-completo) · [Consigli di disegno](#consigli-di-disegno) ·
 [Inkscape](#inkscape) · [Figma](#figma) · [Regole di validazione](#regole-di-validazione) ·
-[Sicurezza](#sicurezza) · [Per chi sviluppa](#per-chi-sviluppa)
+[Sicurezza](#sicurezza) · [Il file .pkc.json](#il-file-pkcjson) ·
+[Aggiungere ed esportare nell'app](#aggiungere-ed-esportare-nellapp) ·
+[Per chi sviluppa](#per-chi-sviluppa)
 
 ## Il file SVG
 
@@ -52,6 +58,10 @@ Indice: [Il file SVG](#il-file-svg) · [Colori](#colori) · [Occhi](#occhi) ·
   né definire proprietà personalizzate (`--nome: …`).
 - Gli `id` non sono richiesti. Se li usi (per `clipPath`, sfumature, `<use>`) il motore li
   rinomina per ogni copia del personaggio in pagina, quindi non possono entrare in conflitto.
+- Al massimo **2000 elementi disegnati**, contando ogni copia fatta da un `<use>` (anche le copie
+  di copie) e un `clipPath` o una `mask` di nuovo per ogni elemento che li usa. Pochi KB di `<use>`
+  annidati chiederebbero altrimenti milioni di forme e bloccherebbero la pagina. I personaggi
+  inclusi ne disegnano meno di 200.
 - **Il file deve essere bello anche aperto da solo**, senza motore: mostra il personaggio con
   i colori e le forme predefinite, nello stato di attesa (`idle`). Per questo ogni elemento
   colorabile ha anche un colore normale, e tutto ciò che non fa parte dell'aspetto predefinito
@@ -511,7 +521,9 @@ dei problemi (vuoto = valido). Le regole:
 2. È XML ben formato e la radice è `<svg>` nello spazio dei nomi SVG.
 3. La radice ha `data-pk="1"` e `viewBox="0 0 200 200"`.
 4. Contiene solo gli elementi ammessi (vedi [Il file SVG](#il-file-svg)); nessun `<svg>`
-   annidato.
+   annidato; al massimo 256 livelli di elementi uno dentro l'altro. Contando ogni copia fatta da
+   un `<use>` e ogni `clipPath` / `mask` ridisegnato per ogni riferimento, gli elementi
+   disegnati sono al massimo 2000, e nessun riferimento riporta a se stesso.
 5. Nessun attributo `on…`, nessun `href` / `xlink:href` che non inizi con `#`, nessun
    `url(...)` che non punti a `#…`, niente `javascript:`, `data:`, `@import`, `xml:base`;
    nessuna funzione CSS fuori dall'elenco ammesso (vedi [Il file SVG](#il-file-svg)) e, negli
@@ -579,6 +591,7 @@ ripulisce (`sanitizeSvg`):
 - rifiuta ciò che non ha una radice `<svg>`;
 - elimina ogni elemento fuori dall'elenco ammesso: `script`, `foreignObject`, `iframe`,
   `object`, `embed`, `audio`, `video`, `style`, `image`, `text`, `a`, animazioni SMIL…;
+- elimina commenti, istruzioni di elaborazione (`<?xml-stylesheet …?>`) e sezioni CDATA;
 - elimina ogni attributo `on…`, ogni `href` / `xlink:href` che non sia un `#frammento` dello
   stesso documento e ogni valore con `url(...)` esterni, `javascript:`, `data:`, `@import`;
 - elimina ogni attributo il cui valore usa una funzione CSS fuori dall'elenco ammesso (così
@@ -593,6 +606,93 @@ verrebbe richiesto.
 Il file non può quindi eseguire codice né fare richieste di rete. Un file che non passa la
 validazione viene comunque mostrato per quanto possibile, senza le parti eliminate.
 
+Un personaggio **aggiunto dall'utente** passa controlli più severi: se non supera la validazione
+viene rifiutato per intero, e nell'app non arriva nulla (vedi sotto).
+
+## Il file .pkc.json
+
+Un personaggio da condividere è **un solo file**, `<id>.pkc.json` (per esempio `pulcino.pkc.json`):
+JSON in UTF-8, al massimo **80 KB**, con tre campi.
+
+```
+{
+  "pkc": 1,
+  "manifest": { "pkc": 1, "id": "pulcino", "name": "Pulcino", … },
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 200\" data-pk=\"1\">…</svg>"
+}
+```
+
+| Campo | Contenuto |
+| --- | --- |
+| `pkc` | `1`, la versione del formato del file |
+| `manifest` | il contenuto di `manifest.json`, così com'è descritto [sopra](#manifestjson) |
+| `svg` | il testo di `character.svg`, come stringa JSON |
+
+Il nome del file è l'`id` del manifest seguito da `.pkc.json`. Altri campi, nel file o nel
+manifest, non sono un errore ma vengono ignorati e non vengono conservati. Lo stesso formato è
+usato dalla raccolta della comunità,
+[github.com/inalto/pomodoro-paws-characters](https://github.com/inalto/pomodoro-paws-characters).
+
+## Aggiungere ed esportare nell'app
+
+In *Personalizza*, sotto l'elenco dei personaggi.
+
+**Aggiungi personaggio** accetta un file `.pkc.json`, oppure `character.svg` e `manifest.json`
+scelti insieme (i file si riconoscono dal contenuto, non dal nome). Prima di salvare qualsiasi
+cosa l'app:
+
+1. rifiuta file oltre gli 80 KB (in tutto), file che non sono JSON, versioni del formato più
+   recenti (`pkc` maggiore di 1) e dichiarazioni `DOCTYPE` / `ENTITY` nel disegno;
+2. legge il JSON scartando le chiavi `__proto__`, `constructor` e `prototype`, ovunque si
+   trovino;
+3. passa disegno e manifest al validatore (tutte le [regole](#regole-di-validazione)); in più
+   `id`, slot, gruppi e opzioni non possono chiamarsi `constructor` o `prototype`, l'`id` è lungo
+   al massimo 64 caratteri, nomi, etichette, autore e licenza al massimo 200, senza caratteri di
+   controllo (nemmeno gli a capo) e senza i caratteri che forzano la direzione del testo
+   (U+202A–U+202E, U+2066–U+2069), che altrove nell'app capovolgerebbero il testo intorno;
+4. ripulisce il disegno con lo stesso `sanitizeSvg` del motore, ricostruisce il manifest con i
+   soli campi noti e valida di nuovo il risultato. Viene salvato **il disegno ripulito**, mai il
+   file così come è arrivato.
+
+Se un controllo non passa, l'app mostra i motivi (quelli del validatore sono in inglese, come
+nei test) e non salva nulla. Se passa, mostra un'anteprima con il personaggio disegnato, nome,
+tipo, autore e licenza, e chiede conferma.
+
+- Un `id` uguale a quello di un personaggio incluso nell'app è rifiutato: per aggiungerne una
+  variante basta cambiare `id` nel manifest.
+- Un `id` uguale a quello di un personaggio già aggiunto chiede **Sostituire?**: il nuovo prende
+  il posto del vecchio, nella stessa posizione; colori e forme scelti restano, se valgono ancora.
+- Si possono aggiungere al massimo **24** personaggi: ognuno viaggia nelle preferenze, che l'app
+  salva a ogni modifica.
+
+I personaggi aggiunti stanno nelle preferenze (`prefs.importedCharacters`, per `id`: manifest,
+disegno ripulito, data di aggiunta). A ogni caricamento delle preferenze, comprese quelle che
+arrivano con l'import di uno storico, ogni voce viene validata e ripulita di nuovo e quelle che
+non passano vengono scartate: un blob di preferenze ostile o rovinato non può né bloccare l'app
+né portare contenuto attivo nella pagina. Applicare le impostazioni di uno storico importato non
+toglie i personaggi aggiunti su questo dispositivo: quelli del file si aggiungono (a parità di
+`id` vince il file), sempre entro i 24. Compaiono nel gruppo **Aggiunti**, dopo animali e
+piante, si personalizzano come gli altri, sono nei crediti della pagina *Info* con autore e
+licenza e si tolgono con la **×** sulla loro scheda (se era quello scelto, torna il gatto).
+
+**Esporta personaggio** salva il personaggio scelto, incluso o aggiunto, come `<id>.pkc.json`:
+
+- **Originale**: il manifest e il disegno così come sono;
+- **Con le mie personalizzazioni**: i colori e le forme scelti diventano i predefiniti del
+  manifest (il colore predefinito originale resta fra i campioni) e il disegno viene aggiornato
+  di conseguenza, così anche aperto da solo mostra le forme scelte. Per un personaggio incluso
+  nell'app l'`id` riceve un suffisso modificabile (`cat` → `cat-mio`), controllato con le
+  regole degli `id`, così la copia si può aggiungere accanto all'originale. Autore e licenza
+  restano sempre quelli dell'originale.
+
+Un file esportato si riaggiunge senza errori (i test lo verificano per ogni personaggio incluso).
+Nella versione web il file si scarica; nell'app nativa si sceglie dove salvarlo, e il comando
+`export_character_to_file` scrive solo un JSON con `pkc`, `manifest` e `svg`, entro gli 80 KB,
+in un file `.json`.
+
+Per disegnarne uno: la guida
+[Creare personaggi](https://github.com/inalto/pomodoro-paws/blob/main/docs/guide/creare-personaggi.it.md).
+
 ## Per chi sviluppa
 
 | Cosa | Dove |
@@ -600,8 +700,11 @@ validazione viene comunque mostrato per quanto possibile, senza le parti elimina
 | Motore: `new CharacterEngine(host, asset, { interactive, reducedMotion })`, poi `setConfig(config)`, `setState(state)`, `setOptions(...)`, `destroy()` | `src/characters/engine.ts` |
 | Tonalità derivate e proprietà CSS | `src/characters/palette.ts` |
 | Validatore | `src/characters/validate.ts` |
-| Registro: `listCharacters()`, `getCharacter(id)`, `defaultConfig(id)`, `resolveConfig(config)` | `src/characters/registry.ts` |
-| Componente Vue: `<CharacterView :config :state :size :interactive :label />` | `src/components/CharacterView.vue` |
+| Personaggi inclusi (le cartelle) | `src/characters/bundled.ts` |
+| Registro, reattivo (inclusi + aggiunti): `listCharacters()`, `listBundledCharacters()`, `listImportedCharacters()`, `isImportedCharacter(id)`, `getCharacter(id)`, `defaultConfig(id)`, `resolveConfig(config)` | `src/characters/registry.ts` |
+| File `.pkc.json`: lettura e controlli (`readCharacterFiles`, `checkCharacter`), preferenze (`normalizeImportedCharacters`), export (`bundleText`, `customizedCharacter`) | `src/characters/transfer.ts` |
+| Scegliere e salvare i file (browser e Tauri) | `src/characters/files.ts` |
+| Componente Vue: `<CharacterView :config :state :size :interactive :label :asset />` (`asset` disegna un personaggio non ancora nel registro, per l'anteprima) | `src/components/CharacterView.vue` |
 | Test | `src/characters/__tests__/` |
 
 Dettagli utili:

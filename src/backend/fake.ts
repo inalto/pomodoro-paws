@@ -444,7 +444,7 @@ export function createFakeBackend(overrides: FakeOverrides = {}): FakeBackend {
       }
       case 'export': {
         const file: ExportFile = {
-          format: 'pomodoro-kitty', version: 1, exported_at_ms: now, device_id: deviceId,
+          format: 'pomodoro-paws', version: 1, exported_at_ms: now, device_id: deviceId,
           sessions: fake.sessions, goals: fake.goals,
         };
         if (request.include_settings) {

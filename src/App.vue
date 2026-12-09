@@ -227,6 +227,7 @@ function installShell(): void {
     if (to.name === from.name || to.meta.bare === true) return;
     await nextTick();
     window.scrollTo?.(0, 0);
+    document.querySelector('.shell-main')?.scrollTo?.(0, 0);
     focusMain();
   }));
 }
@@ -418,6 +419,23 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-width: 0;
   padding-top: env(safe-area-inset-top);
+}
+
+/* Phones: the page scrolls in the space above the tab bar, not under it. Nothing ever rests
+   behind the bar (not a switch at the end of Impostazioni, not a focused field), at any scroll
+   position. Wide screens keep the window scroll: their navigation is a rail beside the page. */
+@media (max-width: 55.999em) {
+  .shell {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+  }
+  .shell-main {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scroll-padding-bottom: var(--sp-3);
+  }
 }
 
 /* Wide screens: a side rail, and the page centred in what is left. */

@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { t } from '@/i18n';
-import { refresh } from '@/stores/app';
+import { app, refresh } from '@/stores/app';
 import { toast } from '@/toast';
 import { fileHasSettings, previewImport, runImport } from '@/transfer';
 import type { ImportReport } from '@/types';
@@ -92,7 +92,10 @@ async function confirm() {
   if (!canImport.value || importing.value) return;
   importing.value = true;
   try {
-    const report = await runImport(props.text, hasSettings.value && applySettings.value);
+    // Applying the file's settings replaces the preferences: the characters added here are kept.
+    const report = hasSettings.value && applySettings.value
+      ? await runImport(props.text, true, app.prefs?.importedCharacters)
+      : await runImport(props.text, false);
     if (report.errors.length > 0) {
       preview.value = null;
       errors.value = [...report.errors];

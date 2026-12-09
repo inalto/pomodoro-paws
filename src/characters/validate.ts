@@ -3,6 +3,7 @@
 import {
   PKC_ANIMS,
   PKC_MAX_BYTES,
+  PKC_MAX_DRAWN_ELEMENTS,
   PKC_STATES,
   PKC_VERSION,
   PKC_VIEWBOX,
@@ -15,7 +16,8 @@ import {
 } from './engine';
 import { NAME_RE, baseSlot, isDerivedName, isHexColor } from './palette';
 
-const ID_RE = /^[a-z][a-z0-9-]*$/;
+/** A character id: lower-case letters, digits and dashes, starting with a letter. */
+export const ID_RE = /^[a-z][a-z0-9-]*$/;
 /** Elements that are never painted themselves: a colour hook on them would do nothing. */
 const UNPAINTED: ReadonlySet<string> = new Set(['linearGradient', 'radialGradient', 'defs', 'clipPath', 'mask', 'title', 'desc']);
 const MAX_EYE_RANGE = 20;
@@ -45,6 +47,59 @@ function isHiddenInFile(el: Element): boolean {
 
 function byteLength(text: string): number {
   return typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(text).length : text.length;
+}
+
+/** Elements whose content is drawn again for every `clip-path` / `mask` reference to them. */
+const REDRAWN_BY_REFERENCE: ReadonlySet<string> = new Set(['clipPath', 'mask']);
+/** Deeper than this (elements inside elements, references included) is not a drawing. */
+const MAX_DEPTH = 256;
+
+/**
+ * How many elements the browser draws for this SVG: every element once, plus a full copy of what
+ * each `<use>` points at (copies of copies included) and of each clip or mask referenced through
+ * `url(#…)`. `Infinity` when a reference leads back to itself, `NaN` when the nesting is deeper
+ * than any drawing needs (more than 256 levels).
+ */
+export function drawnElementCount(root: Element): number {
+  const byId = new Map<string, Element>();
+  for (const el of [root, ...Array.from(root.querySelectorAll('[id]'))]) {
+    const id = el.getAttribute('id');
+    if (id && !byId.has(id)) byId.set(id, el);
+  }
+  const targets = (el: Element): Element[] => {
+    const found: Element[] = [];
+    for (const attr of Array.from(el.attributes)) {
+      if (attr.localName === 'href') {
+        const target = el.localName === 'use' && attr.value.trim().startsWith('#') ? byId.get(attr.value.trim().slice(1)) : undefined;
+        if (target) found.push(target);
+        continue;
+      }
+      for (const match of attr.value.matchAll(/url\(\s*['"]?#([^)'"\s]+)/g)) {
+        const target = byId.get(match[1]);
+        if (target && REDRAWN_BY_REFERENCE.has(target.localName)) found.push(target);
+      }
+    }
+    return found;
+  };
+  const known = new Map<Element, number>();
+  const open = new Set<Element>();
+  const count = (el: Element, depth: number): number => {
+    const cached = known.get(el);
+    if (cached !== undefined) return cached;
+    if (open.has(el)) return Infinity;
+    if (depth > MAX_DEPTH) return NaN;
+    open.add(el);
+    let n = 1;
+    for (const next of [...targets(el), ...Array.from(el.children)]) {
+      n += count(next, depth + 1);
+      // Past the limit (or broken) is all the caller needs to know.
+      if (!(n <= PKC_MAX_DRAWN_ELEMENTS)) break;
+    }
+    open.delete(el);
+    known.set(el, n);
+    return n;
+  };
+  return count(root, 0);
 }
 
 interface ManifestFacts {
@@ -188,6 +243,16 @@ export function validateCharacter(svgText: string, manifest: unknown): string[] 
     }
   }
 
+  // Size once drawn: nested <use> and shared clips or masks multiply what a small file asks for.
+  const drawn = drawnElementCount(root);
+  if (Number.isNaN(drawn)) {
+    errors.push(`svg: elements are nested more than ${MAX_DEPTH} levels deep`);
+  } else if (drawn === Infinity) {
+    errors.push('svg: a <use>, clip-path or mask reference leads back to itself');
+  } else if (drawn > PKC_MAX_DRAWN_ELEMENTS) {
+    errors.push(`svg: draws more than ${PKC_MAX_DRAWN_ELEMENTS} elements once every <use> copy and clip-path/mask reference is counted`);
+  }
+
   // Colors
   const used = new Set<string>();
   for (const el of all) {
@@ -222,7 +287,7 @@ export function validateCharacter(svgText: string, manifest: unknown): string[] 
   }
 
   // Variants
-  const drawn = new Map<string, Set<string>>();
+  const variantsDrawn = new Map<string, Set<string>>();
   for (const el of all) {
     const group = el.getAttribute('data-pk-variant-group');
     const variant = el.getAttribute('data-pk-variant');
@@ -235,8 +300,8 @@ export function validateCharacter(svgText: string, manifest: unknown): string[] 
       errors.push(`svg: ${describe(el)} has an invalid variant group or variant name`);
       continue;
     }
-    if (!drawn.has(group)) drawn.set(group, new Set());
-    drawn.get(group)?.add(variant);
+    if (!variantsDrawn.has(group)) variantsDrawn.set(group, new Set());
+    variantsDrawn.get(group)?.add(variant);
     const declared = facts.groups.get(group);
     if (!declared) {
       errors.push(`svg: variant group "${group}" is used but not declared in manifest.variants`);
@@ -246,7 +311,7 @@ export function validateCharacter(svgText: string, manifest: unknown): string[] 
   }
   for (const [group, declared] of facts.groups) {
     for (const option of declared.options) {
-      if (!drawn.get(group)?.has(option)) {
+      if (!variantsDrawn.get(group)?.has(option)) {
         errors.push(`manifest: variant "${group}/${option}" has no element in the SVG (use an empty <g> for "nothing")`);
       }
     }

@@ -128,7 +128,7 @@ describe('pk-wasm package', () => {
   it('keeps the technical reason of a failed call apart from the sentence for the user', () => {
     const engine = new PkEngine(undefined, 'device-a');
     expect(engine.last_error_detail()).toBeUndefined();
-    const outcome = call(engine, { type: 'import', data: '{"format":"pomodoro-kitty","version":1,' }, T0);
+    const outcome = call(engine, { type: 'import', data: '{"format":"pomodoro-paws","version":1,' }, T0);
     const detail = engine.last_error_detail();
     expect(detail).toBeTypeOf('string');
     expect(JSON.stringify(outcome.response)).not.toContain(detail as string);
