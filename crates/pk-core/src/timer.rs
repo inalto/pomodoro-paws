@@ -9,10 +9,18 @@ use crate::model::{
     Phase, Session, Settings, TimerState, TimerStatus, MAX_CYCLES, MAX_MINUTES, MAX_TASK_CHARS,
     MIN_CYCLES, MIN_MINUTES,
 };
-use crate::time::{MAX_TZ_OFFSET_MIN, MS_PER_MINUTE};
+use crate::time::{timestamp_in_range, MAX_TZ_OFFSET_MIN, MS_PER_MINUTE};
 
 /// An interrupted session shorter than this is treated as an accidental start and not recorded.
 pub const MIN_RECORDED_MS: i64 = 5_000;
+
+/// How late a completion may be noticed and still start the next phase on its own. Past
+/// this the user was not there (machine asleep, app closed): the next phase is only proposed.
+///
+/// Browsers let the timers of a hidden tab fire as rarely as once a minute, so a user who
+/// is working in another tab can be noticed up to a minute late; two minutes leave room
+/// for that and are still far from "came back hours later".
+pub const AUTO_START_GRACE_MS: i64 = 120_000;
 
 /// Planned length of `phase` under `settings`.
 pub fn phase_duration_ms(settings: &Settings, phase: Phase) -> i64 {
@@ -33,12 +41,27 @@ pub fn clamp_settings(mut settings: Settings) -> Settings {
     settings
 }
 
+/// Characters that render as nothing, or that change how the text around them is drawn:
+/// zero-width space, word joiner, BOM, and the bidirectional embedding/override/isolate
+/// controls. Joiners (U+200C, U+200D), variation selectors and the plain direction marks
+/// stay: emoji sequences and several scripts need them.
+fn is_invisible(c: char) -> bool {
+    matches!(c, '\u{200B}' | '\u{2060}' | '\u{FEFF}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
 /// Trims, collapses every run of whitespace (newlines included) to one space and keeps at
-/// most [`MAX_TASK_CHARS`] characters.
+/// most [`MAX_TASK_CHARS`] characters. Control characters count as whitespace and invisible
+/// ones are dropped, so a task nobody can see is no task and two tasks that look the same
+/// are the same.
 pub fn normalize_task(task: &str) -> String {
+    let cleaned: String = task
+        .chars()
+        .filter(|c| !is_invisible(*c))
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
     let mut out = String::new();
     let mut chars = 0;
-    for word in task.split_whitespace() {
+    for word in cleaned.split_whitespace() {
         if chars > 0 {
             if chars + 1 >= MAX_TASK_CHARS {
                 break;
@@ -133,7 +156,10 @@ impl Timer {
         match state.status {
             TimerStatus::Idle => {
                 let task = std::mem::take(&mut state.task);
-                *state = idle_state(settings, state.phase, state.cycle_index, task);
+                // A count left past the limit (an older build never reset it) would make
+                // every focus end on a long break.
+                let cycle_index = cycle_within(settings, state.phase, state.cycle_index);
+                *state = idle_state(settings, state.phase, cycle_index, task);
                 timer.start_tz_offset_min = 0;
             }
             TimerStatus::Running => {
@@ -173,10 +199,39 @@ impl Timer {
             && self.state.ends_at_ms.is_some_and(|ends_at| now_ms >= ends_at)
     }
 
+    /// Gives a running countdown a new end when the clock was set back under it; `true` if it
+    /// did. Does nothing in any other case.
+    ///
+    /// A countdown can never end further away than its whole phase. When it does, the system
+    /// clock went backwards, and waiting for it to catch up could stall the session for
+    /// hours. The countdown restarts from what was left at the last start or resume (the last
+    /// moment the remaining time is known for sure), so it is never shortened; the start is
+    /// moved with it so that the recorded session still ends after it starts. A step back
+    /// smaller than the time already elapsed cannot be told from normal running and only
+    /// makes the phase that much longer.
+    pub fn reanchor(&mut self, now_ms: i64) -> bool {
+        let state = &mut self.state;
+        let (TimerStatus::Running, Some(ends_at)) = (state.status, state.ends_at_ms) else {
+            return false;
+        };
+        let duration = state.duration_ms.max(0);
+        // A `now` outside the calendar is a broken host, not a corrected clock.
+        if !timestamp_in_range(now_ms) || ends_at.saturating_sub(now_ms) <= duration {
+            return false;
+        }
+        let left = state.remaining_ms.clamp(0, duration);
+        state.ends_at_ms = Some(now_ms.saturating_add(left));
+        let begun = now_ms.saturating_sub(duration - left);
+        state.started_at_ms = state.started_at_ms.map(|started| started.min(begun));
+        true
+    }
+
     /// Completes the phase if its countdown has reached zero; otherwise does nothing.
     ///
     /// The finished session ends at `ends_at_ms`, not at `now_ms`: waking up hours late must
-    /// not stretch it. `new_id` is used only if the next phase starts on its own.
+    /// not stretch it. `new_id` is used only if the next phase starts on its own, which
+    /// happens only when the setting asks for it and the completion is noticed within
+    /// [`AUTO_START_GRACE_MS`].
     pub fn tick(
         &mut self,
         settings: &Settings,
@@ -204,10 +259,14 @@ impl Timer {
                 Phase::Focus
             }
         };
-        let auto_started = match next_phase {
-            Phase::Focus => settings.auto_start_focus,
-            Phase::ShortBreak | Phase::LongBreak => settings.auto_start_breaks,
-        };
+        // Auto-start chains phases while the user is working. A completion noticed long
+        // after the fact means nobody was there: the next phase waits to be started.
+        let fresh = now_ms.saturating_sub(ends_at) <= AUTO_START_GRACE_MS;
+        let auto_started = fresh
+            && match next_phase {
+                Phase::Focus => settings.auto_start_focus,
+                Phase::ShortBreak | Phase::LongBreak => settings.auto_start_breaks,
+            };
 
         let task = std::mem::take(&mut self.state.task);
         self.state = idle_state(settings, next_phase, cycle_index, task);
@@ -287,16 +346,23 @@ impl Timer {
     }
 
     /// Jumps to `phase` with its full duration. Only while idle; `false` otherwise.
+    ///
+    /// The cycle count is kept, except when a long break is due and the user picks another
+    /// phase: turning the long break down starts a new cycle, exactly like skipping it.
     pub fn select_phase(&mut self, settings: &Settings, phase: Phase) -> bool {
         if self.in_progress() {
             return false;
         }
+        let long_break_due = self.state.cycle_index >= settings.cycles_before_long;
+        let cycle_index = if phase != Phase::LongBreak && long_break_due { 0 } else { self.state.cycle_index };
         let task = std::mem::take(&mut self.state.task);
-        self.state = idle_state(settings, phase, self.state.cycle_index, task);
+        self.state = idle_state(settings, phase, cycle_index, task);
         true
     }
 
     /// An idle timer follows new settings at once; a session in progress keeps its length.
+    /// If the cycle became shorter than the focus sessions already done, the focus in front
+    /// of the user becomes the last of the cycle: one long break follows, then a new cycle.
     pub fn apply_settings(&mut self, settings: &Settings) {
         if self.in_progress() {
             return;
@@ -304,6 +370,7 @@ impl Timer {
         let duration = phase_duration_ms(settings, self.state.phase);
         self.state.duration_ms = duration;
         self.state.remaining_ms = duration;
+        self.state.cycle_index = cycle_within(settings, self.state.phase, self.state.cycle_index);
     }
 
     /// The session in progress, interrupted at `now_ms`; `None` if idle or too short to record.
@@ -344,6 +411,17 @@ fn break_after(settings: &Settings, cycle_index: u32) -> Phase {
         Phase::LongBreak
     } else {
         Phase::ShortBreak
+    }
+}
+
+/// The cycle count an idle timer on `phase` may hold. Only a proposed long break sits at
+/// the limit; anywhere else a count at or past it is pulled back to the last focus of the
+/// cycle, so that exactly one long break follows.
+fn cycle_within(settings: &Settings, phase: Phase, cycle_index: u32) -> u32 {
+    if phase != Phase::LongBreak && cycle_index >= settings.cycles_before_long {
+        settings.cycles_before_long.saturating_sub(1)
+    } else {
+        cycle_index
     }
 }
 
@@ -688,5 +766,199 @@ mod tests {
         }
         .unwrap();
         assert!(ended.ended_at_ms >= ended.started_at_ms);
+    }
+
+    #[test]
+    fn a_clock_set_back_does_not_stall_the_countdown() {
+        let s = settings();
+        let t0 = 1_700_000_000_000;
+
+        // Running for 5 minutes, then the clock goes back 3 hours: the end is now further
+        // away than the whole phase, which no real countdown can be.
+        let mut timer = Timer::new(&s);
+        timer.start(t0, 60, "a");
+        assert!(!timer.reanchor(t0 + 5 * MIN), "a clock that runs forward changes nothing");
+        let back = t0 + 5 * MIN - 180 * MIN;
+        assert!(timer.reanchor(back));
+        assert_eq!(timer.state.status, TimerStatus::Running);
+        assert_eq!(timer.state.ends_at_ms, Some(back + 25 * MIN), "what was left at the last start");
+        assert_eq!(timer.remaining_at(back + MIN), 24 * MIN, "and it counts down again");
+        assert!(!timer.reanchor(back + MIN), "once is enough");
+        // The session it records fits the corrected clock: it never ends before it starts.
+        let done = timer.tick(&s, back + 25 * MIN, 60, "n").unwrap();
+        assert_eq!((done.ended.started_at_ms, done.ended.ended_at_ms), (back, back + 25 * MIN));
+        assert_eq!(done.ended.actual_ms, 25 * MIN);
+
+        // After a pause, what was left at the resume is what is given back: never more.
+        let mut timer = Timer::new(&s);
+        timer.start(t0, 0, "a");
+        timer.pause(t0 + 10 * MIN);
+        timer.resume(t0 + 20 * MIN);
+        let back = t0 - 60 * MIN;
+        assert!(timer.reanchor(back));
+        assert_eq!(timer.state.ends_at_ms, Some(back + 15 * MIN));
+        assert_eq!(timer.state.started_at_ms, Some(back - 10 * MIN));
+
+        // A small step back that leaves the end within the phase cannot be told from normal
+        // running and is left alone; so are a paused or idle timer and a clock that is no clock.
+        let mut timer = Timer::new(&s);
+        timer.start(t0, 0, "a");
+        assert!(!timer.reanchor(t0 + 10 * MIN - 5 * MIN));
+        assert!(!timer.reanchor(i64::MIN) && !timer.reanchor(-1));
+        assert_eq!(timer.state.ends_at_ms, Some(t0 + 25 * MIN));
+        timer.pause(t0 + MIN);
+        assert!(!timer.reanchor(t0 - 180 * MIN));
+        assert!(!Timer::new(&s).reanchor(t0 - 180 * MIN));
+    }
+
+    #[test]
+    fn turning_down_a_due_long_break_starts_a_new_cycle() {
+        let s = settings();
+        for chosen in [Phase::Focus, Phase::ShortBreak] {
+            let mut timer = Timer::new(&s);
+            for n in 0..4 {
+                timer.start(0, 0, "f");
+                timer.tick(&s, 25 * MIN, 0, "n").unwrap();
+                if n < 3 {
+                    timer.skip(&s, 0);
+                }
+            }
+            assert_eq!((timer.state.phase, timer.state.cycle_index), (Phase::LongBreak, 4));
+
+            // The long break is proposed; the user picks another tab instead.
+            assert!(timer.select_phase(&s, chosen));
+            assert_eq!(timer.state.cycle_index, 0, "{chosen:?}: a new cycle starts");
+            if chosen == Phase::ShortBreak {
+                timer.skip(&s, 0);
+            }
+            timer.start(0, 0, "g");
+            let done = timer.tick(&s, 25 * MIN, 0, "n").unwrap();
+            assert_eq!(done.next_phase, Phase::ShortBreak, "{chosen:?}: not a long break after every focus");
+            assert_eq!(timer.state.cycle_index, 1);
+        }
+
+        // Looking at the long break tab and coming back mid-cycle changes nothing.
+        let mut timer = Timer::new(&s);
+        timer.state.cycle_index = 1;
+        assert!(timer.select_phase(&s, Phase::LongBreak));
+        assert!(timer.select_phase(&s, Phase::Focus));
+        assert_eq!(timer.state.cycle_index, 1);
+        // Choosing the long break when it is due keeps the count: finishing it resets it.
+        timer.state.cycle_index = 4;
+        assert!(timer.select_phase(&s, Phase::LongBreak));
+        assert_eq!(timer.state.cycle_index, 4);
+    }
+
+    #[test]
+    fn a_shorter_cycle_makes_the_focus_in_front_the_last_one() {
+        let s = settings();
+        let mut timer = Timer::new(&s);
+        timer.state.cycle_index = 3;
+        let shorter = Settings { cycles_before_long: 2, ..settings() };
+        timer.apply_settings(&shorter);
+        assert_eq!(timer.state.cycle_index, 1, "inside the new cycle, one focus from its end");
+        timer.start(0, 0, "a");
+        assert_eq!(timer.tick(&shorter, 25 * MIN, 0, "n").unwrap().next_phase, Phase::LongBreak);
+        timer.skip(&shorter, 25 * MIN);
+        assert_eq!((timer.state.phase, timer.state.cycle_index), (Phase::Focus, 0));
+        timer.start(0, 0, "b");
+        assert_eq!(timer.tick(&shorter, 25 * MIN, 0, "n").unwrap().next_phase, Phase::ShortBreak);
+
+        // A proposed long break keeps its count, and so does a session in progress.
+        let mut timer = Timer::new(&s);
+        timer.state.cycle_index = 4;
+        assert!(timer.select_phase(&s, Phase::LongBreak));
+        timer.apply_settings(&shorter);
+        assert_eq!(timer.state.cycle_index, 4);
+        let mut timer = Timer::new(&s);
+        timer.state.cycle_index = 3;
+        timer.start(0, 0, "c");
+        timer.apply_settings(&shorter);
+        assert_eq!(timer.state.cycle_index, 3);
+        // A longer cycle, or a count already inside the cycle, is left alone.
+        let mut timer = Timer::new(&s);
+        timer.state.cycle_index = 3;
+        timer.apply_settings(&Settings { cycles_before_long: 6, ..settings() });
+        assert_eq!(timer.state.cycle_index, 3);
+    }
+
+    #[test]
+    fn restore_heals_a_cycle_count_past_the_limit() {
+        let s = settings();
+        // What an older build left behind after "Focus" was chosen over the long break.
+        let stuck = r#"{"phase":"focus","status":"idle","ends_at_ms":null,"remaining_ms":1500000,"duration_ms":1500000,"cycle_index":7,"task":"","session_id":null,"started_at_ms":null}"#;
+        let mut timer = Timer::restore(stuck, &s);
+        assert_eq!(timer.state.cycle_index, 3);
+        timer.start(0, 0, "a");
+        assert_eq!(timer.tick(&s, 25 * MIN, 0, "n").unwrap().next_phase, Phase::LongBreak);
+        timer.skip(&s, 25 * MIN);
+        timer.start(0, 0, "b");
+        assert_eq!(timer.tick(&s, 25 * MIN, 0, "n").unwrap().next_phase, Phase::ShortBreak);
+
+        // A long break that was due stays due.
+        let due = stuck.replace("\"focus\"", "\"long_break\"").replace(":7,", ":4,");
+        let timer = Timer::restore(&due, &s);
+        assert_eq!((timer.state.phase, timer.state.cycle_index), (Phase::LongBreak, 4));
+    }
+
+    #[test]
+    fn a_stale_completion_never_starts_the_next_phase() {
+        let s = Settings { auto_start_breaks: true, auto_start_focus: true, ..settings() };
+
+        // Fresh: the user is there, the break starts on its own. A hidden browser tab may
+        // notice the end a whole minute late; that is still "there".
+        for late in [0, 1_000, 61_000, AUTO_START_GRACE_MS] {
+            let mut timer = Timer::new(&s);
+            timer.start(0, 0, "a");
+            let now = 25 * MIN + late;
+            let done = timer.tick(&s, now, 0, "n").unwrap();
+            assert!(done.auto_started, "{late} ms late");
+            assert_eq!(timer.state.status, TimerStatus::Running);
+            assert_eq!(timer.state.started_at_ms, Some(now));
+        }
+
+        // Stale: the machine slept or the app was closed; the next phase is only proposed.
+        for late in [AUTO_START_GRACE_MS + 1, 10 * MIN, 8 * 60 * MIN, i64::MAX - 25 * MIN] {
+            let mut timer = Timer::new(&s);
+            timer.start(0, 0, "a");
+            let done = timer.tick(&s, 25 * MIN + late, 0, "n").unwrap();
+            assert!(!done.auto_started, "{late} ms late");
+            assert_eq!(done.ended.ended_at_ms, 25 * MIN);
+            assert_eq!((timer.state.phase, timer.state.status), (Phase::ShortBreak, TimerStatus::Idle));
+            assert_eq!(timer.state.session_id, None);
+        }
+
+        // The same holds for a break that ran out unattended: no phantom pomodoro follows.
+        let mut timer = Timer::new(&s);
+        assert!(timer.select_phase(&s, Phase::ShortBreak));
+        timer.start(0, 0, "b");
+        let done = timer.tick(&s, 9 * 60 * MIN, 0, "n").unwrap();
+        assert!(!done.auto_started);
+        assert_eq!((timer.state.phase, timer.state.status), (Phase::Focus, TimerStatus::Idle));
+    }
+
+    #[test]
+    fn task_drops_invisible_and_control_characters() {
+        // A task made only of characters nobody can see is no task.
+        for invisible in ["\u{200B}", "\u{FEFF}", "\u{2060}\u{200B}", " \u{202E}\u{202C} ", "\u{0}\u{7}", "\u{2066}\u{2069}"] {
+            assert_eq!(normalize_task(invisible), "", "{invisible:?}");
+        }
+        assert_eq!(normalize_task("\u{FEFF}x"), "x");
+        assert_eq!(normalize_task("te\u{200B}si"), "tesi");
+        assert_eq!(normalize_task("\u{202E}evil"), "evil", "no bidi override reaches the page");
+        assert_eq!(normalize_task("a\u{0}b\u{7}c"), "a b c", "control characters separate words");
+        assert_eq!(normalize_task("uno\u{1B}[31m due"), "uno [31m due");
+
+        // What visible text needs is kept: joiners, variation selectors, accents, RTL marks.
+        for kept in ["👩\u{200D}💻 x", "❤\u{FE0F}", "caffe\u{301}", "می\u{200C}خواهم", "a\u{200F}b"] {
+            assert_eq!(normalize_task(kept), kept, "{kept:?}");
+        }
+        // Still idempotent, still capped after cleaning.
+        for sample in ["\u{200B} a \u{0} b \u{FEFF}", "\u{202E}x  y"] {
+            let once = normalize_task(sample);
+            assert_eq!(normalize_task(&once), once);
+        }
+        let padded = format!("{}{}", "\u{200B}".repeat(300), "a".repeat(MAX_TASK_CHARS));
+        assert_eq!(normalize_task(&padded), "a".repeat(MAX_TASK_CHARS));
     }
 }

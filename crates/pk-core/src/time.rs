@@ -16,6 +16,19 @@ pub const MS_PER_DAY: i64 = 86_400_000;
 /// -12:00..=+14:00; one full day leaves room and keeps range queries bounded.
 pub const MAX_TZ_OFFSET_MIN: i32 = 24 * 60;
 
+/// Earliest timestamp accepted from outside (an imported file): 1970-01-01T00:00:00Z.
+pub const MIN_TIMESTAMP_MS: i64 = 0;
+
+/// Latest timestamp accepted from outside: 9999-12-30T23:59:59.999Z. Whatever the offset
+/// (at most one day), the local day is then a real four-digit-year date, so every day key
+/// derived from an accepted timestamp can be parsed back, here and by the UI.
+pub const MAX_TIMESTAMP_MS: i64 = 253_402_214_399_999;
+
+/// `true` if a timestamp coming from outside is one the calendar code can represent.
+pub fn timestamp_in_range(utc_ms: i64) -> bool {
+    (MIN_TIMESTAMP_MS..=MAX_TIMESTAMP_MS).contains(&utc_ms)
+}
+
 /// Day number of a civil date. `month` is 1..=12, `day` is 1..=31.
 pub fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
@@ -209,6 +222,28 @@ mod tests {
         ] {
             assert_eq!(parse_day_key(bad), None, "{bad:?} must be rejected");
         }
+    }
+
+    #[test]
+    fn accepted_timestamps_always_give_a_real_day_key() {
+        assert_eq!(MIN_TIMESTAMP_MS, days_from_civil(1970, 1, 1) * MS_PER_DAY);
+        assert_eq!(MAX_TIMESTAMP_MS, days_from_civil(9999, 12, 31) * MS_PER_DAY - 1);
+        assert!(timestamp_in_range(MIN_TIMESTAMP_MS) && timestamp_in_range(MAX_TIMESTAMP_MS));
+        assert!(timestamp_in_range(1_796_812_345_678));
+        for outside in [i64::MIN, -1, MAX_TIMESTAMP_MS + 1, 9_000_000_000_000_000, i64::MAX] {
+            assert!(!timestamp_in_range(outside), "{outside}");
+        }
+        // At the edges, with the largest offsets accepted, the day key is still one that
+        // parses back (and that a JavaScript `Date` can hold).
+        for ms in [MIN_TIMESTAMP_MS, MAX_TIMESTAMP_MS] {
+            for offset in [-MAX_TZ_OFFSET_MIN, 0, MAX_TZ_OFFSET_MIN] {
+                let key = local_day_key(ms, offset);
+                assert_eq!(key.len(), 10, "{key}");
+                assert_eq!(parse_day_key(&key), Some(local_day(ms, offset)), "{key}");
+            }
+        }
+        assert_eq!(local_day_key(MIN_TIMESTAMP_MS, -MAX_TZ_OFFSET_MIN), "1969-12-31");
+        assert_eq!(local_day_key(MAX_TIMESTAMP_MS, MAX_TZ_OFFSET_MIN), "9999-12-31");
     }
 
     #[test]

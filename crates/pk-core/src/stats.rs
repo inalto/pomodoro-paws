@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::model::{
     BestDay, DayCell, DayDetail, PeriodStats, Phase, Session, Stats, TaskTotal, TodaySummary,
 };
-use crate::time::{day_key, local_day, local_hour, week_start, weekday};
+use crate::time::{day_key, local_day, local_hour, parse_day_key, week_start, weekday};
 
 pub const HEATMAP_WEEKS: i64 = 53;
 pub const HEATMAP_CELLS: usize = 53 * 7;
@@ -63,18 +63,39 @@ fn cell(day: i64, today: i64, days: &BTreeMap<i64, PeriodStats>) -> DayCell {
     }
 }
 
+/// What makes two task texts the same task: letter case does not ("Tesi" typed on a phone
+/// and "tesi" typed on a keyboard are one task).
+fn task_key(task: &str) -> String {
+    task.to_lowercase()
+}
+
 /// Focus time per task, largest first (then most pomodoros, then by name).
+///
+/// Tasks are grouped ignoring letter case; each group is named with the spelling of its
+/// most recent session.
 pub fn task_totals<'a>(sessions: impl IntoIterator<Item = &'a Session>) -> Vec<TaskTotal> {
-    let mut by_task: BTreeMap<&str, PeriodStats> = BTreeMap::new();
+    struct Group<'a> {
+        /// The session whose spelling names the group.
+        latest: &'a Session,
+        totals: PeriodStats,
+    }
+    let mut by_task: BTreeMap<String, Group<'a>> = BTreeMap::new();
     for session in sessions.into_iter().filter(|s| is_focus(s)) {
-        add(by_task.entry(session.task.as_str()).or_default(), session);
+        let group = by_task
+            .entry(task_key(&session.task))
+            .or_insert_with(|| Group { latest: session, totals: PeriodStats::default() });
+        let newer = (session.started_at_ms, session.id.as_str()) > (group.latest.started_at_ms, group.latest.id.as_str());
+        if newer {
+            group.latest = session;
+        }
+        add(&mut group.totals, session);
     }
     let mut totals: Vec<TaskTotal> = by_task
-        .into_iter()
-        .map(|(task, totals)| TaskTotal {
-            task: task.to_string(),
-            pomodoros: totals.pomodoros,
-            focus_ms: totals.focus_ms,
+        .into_values()
+        .map(|group| TaskTotal {
+            task: group.latest.task.clone(),
+            pomodoros: group.totals.pomodoros,
+            focus_ms: group.totals.focus_ms,
         })
         .collect();
     // Stable sort over a name-ordered list: equal totals stay in name order.
@@ -121,7 +142,8 @@ pub fn day_detail(day: i64, goal: Option<u32>, sessions: Vec<Session>) -> DayDet
     }
 }
 
-/// Distinct non-empty tasks of focus sessions, most recently used first.
+/// Distinct non-empty tasks of focus sessions, most recently used first. Tasks that differ
+/// only by letter case are one task, offered in its latest spelling.
 pub fn recent_tasks(sessions: &[Session], limit: usize) -> Vec<String> {
     let mut focus: Vec<&Session> = sessions
         .iter()
@@ -134,7 +156,7 @@ pub fn recent_tasks(sessions: &[Session], limit: usize) -> Vec<String> {
         if tasks.len() >= limit {
             break;
         }
-        if seen.insert(session.task.as_str()) {
+        if seen.insert(task_key(&session.task)) {
             tasks.push(session.task.clone());
         }
     }
@@ -193,10 +215,17 @@ pub fn compute(sessions: &[Session], now_ms: i64, tz_offset_min: i32) -> Stats {
     }
 
     // Ties go to the earliest day: the record belongs to whoever set it first.
+    // Only a day with a real `YYYY-MM-DD` key can be shown as the record: a row far outside
+    // the calendar (stored before imports checked their timestamps) must not put a date no
+    // UI can parse in front of the user.
     let mut best_day: Option<BestDay> = None;
     for (day, pomodoros) in &active {
+        let date = day_key(*day);
+        if parse_day_key(&date) != Some(*day) {
+            continue;
+        }
         if best_day.as_ref().is_none_or(|best| *pomodoros > best.pomodoros) {
-            best_day = Some(BestDay { date: day_key(*day), pomodoros: *pomodoros });
+            best_day = Some(BestDay { date, pomodoros: *pomodoros });
         }
     }
 
@@ -627,6 +656,70 @@ mod tests {
         assert_eq!(recent_tasks(&sessions, 2), ["tesi", "mail"]);
         assert!(recent_tasks(&sessions, 0).is_empty());
         assert!(recent_tasks(&[], 5).is_empty());
+    }
+
+    #[test]
+    fn the_same_task_in_another_letter_case_is_one_task() {
+        let day = parse_day_key("2026-12-09").unwrap();
+        let sessions = vec![
+            with_task(focus("a", at("2026-12-09", 9, 0, 60), 60), "Tesi"),
+            with_task(incomplete(focus("b", at("2026-12-09", 10, 0, 60), 60), 10 * MIN), "tesi"),
+            with_task(focus("c", at("2026-12-09", 11, 0, 60), 60), "TESI"),
+            with_task(focus("d", at("2026-12-09", 12, 0, 60), 60), "Città"),
+            with_task(focus("e", at("2026-12-09", 13, 0, 60), 60), "CITTÀ"),
+            with_task(focus("f", at("2026-12-09", 14, 0, 60), 60), "mail"),
+            // A different text stays a different task.
+            with_task(focus("g", at("2026-12-09", 15, 0, 60), 60), "tesi 2"),
+        ];
+        let detail = day_detail(day, None, sessions.clone());
+        assert_eq!(
+            detail.by_task,
+            vec![
+                // One row, named the way it was typed last.
+                TaskTotal { task: "TESI".into(), pomodoros: 2, focus_ms: 60 * MIN },
+                TaskTotal { task: "CITTÀ".into(), pomodoros: 2, focus_ms: 50 * MIN },
+                // Equal totals stay in name order, whatever the case.
+                TaskTotal { task: "mail".into(), pomodoros: 1, focus_ms: 25 * MIN },
+                TaskTotal { task: "tesi 2".into(), pomodoros: 1, focus_ms: 25 * MIN },
+            ]
+        );
+        assert_eq!(detail.by_task.iter().map(|t| t.focus_ms).sum::<i64>(), detail.focus_ms);
+
+        // The label does not depend on the order the sessions are handed over.
+        let mut reversed = sessions.clone();
+        reversed.reverse();
+        assert_eq!(task_totals(&reversed), task_totals(&sessions));
+        // Same start time: the higher id decides, so the result is still deterministic.
+        let tie = vec![
+            with_task(focus("2", at("2026-12-09", 9, 0, 60), 60), "Beta"),
+            with_task(focus("1", at("2026-12-09", 9, 0, 60), 60), "beta"),
+        ];
+        assert_eq!(task_totals(&tie)[0].task, "Beta");
+
+        let stats = compute(&sessions, at("2026-12-09", 18, 0, 60), 60);
+        assert_eq!(stats.top_tasks[0], TaskTotal { task: "TESI".into(), pomodoros: 2, focus_ms: 60 * MIN });
+        assert_eq!(stats.top_tasks.len(), 4);
+
+        // Suggestions offer each task once, in its latest spelling.
+        assert_eq!(recent_tasks(&sessions, 10), ["tesi 2", "mail", "CITTÀ", "TESI"]);
+        assert_eq!(recent_tasks(&sessions, 3), ["tesi 2", "mail", "CITTÀ"]);
+    }
+
+    #[test]
+    fn best_day_is_always_a_date_the_ui_can_show() {
+        // A row far outside the calendar (stored before imports checked their timestamps)
+        // has more pomodoros than any real day, but its "date" is not a date.
+        let beyond = 9_000_000_000_000_000;
+        let mut sessions: Vec<Session> = (0..3).map(|i| focus(&format!("x{i}"), beyond + i * HOUR, 0)).collect();
+        sessions.push(focus("before", i64::MIN + 1, 0));
+        let now = at("2026-12-09", 12, 0, 0);
+        assert_eq!(compute(&sessions, now, 0).best_day, None, "no real day has a pomodoro yet");
+
+        sessions.push(focus("real", at("2026-12-08", 9, 0, 0), 0));
+        let stats = compute(&sessions, now, 0);
+        assert_eq!(stats.best_day, Some(BestDay { date: "2026-12-08".into(), pomodoros: 1 }));
+        // The totals still count everything that is stored.
+        assert_eq!(stats.all_time.pomodoros, 5);
     }
 
     #[test]

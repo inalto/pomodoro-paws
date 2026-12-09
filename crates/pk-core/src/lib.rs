@@ -16,4 +16,4 @@ pub mod transfer;
 pub use api::{Ctx, Envelope, Event, Outcome, Request, Response, TimerCommand};
 pub use engine::Engine;
 pub use model::*;
-pub use store::{MemoryStore, Store, StoreError, StoreResult};
+pub use store::{MemoryStore, Salvaged, Store, StoreError, StoreResult};

@@ -10,7 +10,13 @@
 //!   but counted nowhere;
 //! - goals are matched by date with the same newer-wins rule.
 //!
-//! A file is either accepted whole or rejected whole: any invalid row rejects it.
+//! A file is either accepted whole or rejected whole: any invalid row rejects it. A row is
+//! invalid also when its numbers are impossible (a start outside the calendar, a phase
+//! longer than any phase can be): such a row could never have been written by the app, and
+//! once stored it would poison statistics and every later merge.
+//!
+//! A tombstone is only a marker that a session was deleted: it never carries the task text
+//! of that session, neither into an export nor out of an import.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -19,12 +25,25 @@ use serde_json::Value;
 use crate::messages as msg;
 use crate::model::{
     ExportFile, Goal, ImportReport, Phase, Session, Settings, EXPORT_FORMAT, EXPORT_VERSION, MAX_GOAL,
+    MAX_MINUTES,
 };
-use crate::time::{parse_day_key, MAX_TZ_OFFSET_MIN};
+use crate::time::{parse_day_key, timestamp_in_range, MAX_TZ_OFFSET_MIN, MS_PER_MINUTE};
 use crate::timer::normalize_task;
 
 /// How many row errors are spelled out before the rest are only counted.
 const MAX_LISTED_ERRORS: usize = 8;
+
+/// The longest a recorded phase can be: the longest duration the settings allow.
+const MAX_SESSION_MS: i64 = MAX_MINUTES as i64 * MS_PER_MINUTE;
+
+/// A session as it may be stored or exported: a tombstone keeps what a merge needs (id,
+/// phase, times, write time) and loses the text the user chose to delete.
+fn without_deleted_text(mut session: Session) -> Session {
+    if session.deleted {
+        session.task.clear();
+    }
+    session
+}
 
 /// Clamps a goal target the way `SetGoal` does: `None` stays cleared, numbers go to 1..=MAX_GOAL.
 pub fn clamp_goal_target(target: Option<u32>) -> Option<u32> {
@@ -44,19 +63,40 @@ pub fn build_export(
         version: EXPORT_VERSION,
         exported_at_ms: now_ms,
         device_id: device_id.to_string(),
-        sessions,
+        // Also covers tombstones stored before deleting started erasing the text.
+        sessions: sessions.into_iter().map(without_deleted_text).collect(),
         goals,
         settings,
         prefs: prefs.filter(|p| !p.is_null()),
     }
 }
 
-/// Parses and validates the text of an export file. `Err` = the reasons it is rejected.
-pub fn parse(text: &str) -> Result<ExportFile, Vec<String>> {
-    let reject = |message: &str| Err(vec![message.to_string()]);
+/// Why a file was rejected.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Rejection {
+    /// Sentences for the user (see `messages`).
+    pub errors: Vec<String>,
+    /// What the parser said, when it said something. For the host log only: it is English
+    /// and technical, and must never be shown.
+    pub detail: Option<String>,
+}
 
-    let Ok(value) = serde_json::from_str::<Value>(text) else {
-        return reject(msg::IMPORT_NOT_JSON);
+/// Parses and validates the text of an export file. `Err` = the reasons it is rejected,
+/// as sentences for the user.
+pub fn parse(text: &str) -> Result<ExportFile, Vec<String>> {
+    parse_detailed(text).map_err(|rejection| rejection.errors)
+}
+
+/// Like [`parse`], but a rejection also carries the technical detail for the log.
+pub fn parse_detailed(text: &str) -> Result<ExportFile, Rejection> {
+    let reject = |message: &str| Err(Rejection { errors: vec![message.to_string()], detail: None });
+    let reject_with = |message: &str, error: serde_json::Error| {
+        Err(Rejection { errors: vec![message.to_string()], detail: Some(error.to_string()) })
+    };
+
+    let value = match serde_json::from_str::<Value>(text) {
+        Ok(value) => value,
+        Err(error) => return reject_with(msg::IMPORT_NOT_JSON, error),
     };
     // Identify the file before judging its shape, so a foreign or newer file gets the
     // message that actually helps instead of a generic "malformed".
@@ -72,7 +112,7 @@ pub fn parse(text: &str) -> Result<ExportFile, Vec<String>> {
     }
     let file: ExportFile = match serde_json::from_value(value) {
         Ok(file) => file,
-        Err(error) => return Err(vec![format!("{}: {error}", msg::IMPORT_MALFORMED)]),
+        Err(error) => return reject_with(msg::IMPORT_MALFORMED, error),
     };
 
     let mut problems: Vec<String> = Vec::new();
@@ -82,8 +122,8 @@ pub fn parse(text: &str) -> Result<ExportFile, Vec<String>> {
         }
     }
     for (index, goal) in file.goals.iter().enumerate() {
-        if parse_day_key(&goal.date).is_none() {
-            problems.push(format!("{} {}: {}", msg::IMPORT_GOAL, index + 1, msg::IMPORT_BAD_DATE));
+        if let Some(problem) = goal_problem(goal) {
+            problems.push(format!("{} {}: {problem}", msg::IMPORT_GOAL, index + 1));
         }
     }
     if problems.is_empty() {
@@ -94,10 +134,14 @@ pub fn parse(text: &str) -> Result<ExportFile, Vec<String>> {
         problems.truncate(MAX_LISTED_ERRORS);
         problems.push(format!("… {hidden} {}", msg::IMPORT_MORE_ERRORS));
     }
-    Err(problems)
+    Err(Rejection { errors: problems, detail: None })
 }
 
+/// The bounds are absolute, never relative to "now": a file from a device whose clock runs
+/// ahead is still a good file. They apply to tombstones too, so that a deletion stamped at
+/// the end of time cannot win every later merge.
 fn session_problem(session: &Session) -> Option<&'static str> {
+    let timestamps = [session.started_at_ms, session.ended_at_ms, session.updated_at_ms];
     if session.id.trim().is_empty() {
         Some(msg::IMPORT_EMPTY_ID)
     } else if session.planned_ms < 0 || session.actual_ms < 0 {
@@ -106,6 +150,20 @@ fn session_problem(session: &Session) -> Option<&'static str> {
         Some(msg::IMPORT_ENDS_BEFORE_START)
     } else if session.tz_offset_min.unsigned_abs() > MAX_TZ_OFFSET_MIN.unsigned_abs() {
         Some(msg::IMPORT_BAD_OFFSET)
+    } else if !timestamps.into_iter().all(timestamp_in_range) {
+        Some(msg::IMPORT_BAD_TIMESTAMP)
+    } else if session.planned_ms > MAX_SESSION_MS || session.actual_ms > MAX_SESSION_MS {
+        Some(msg::IMPORT_DURATION_TOO_LONG)
+    } else {
+        None
+    }
+}
+
+fn goal_problem(goal: &Goal) -> Option<&'static str> {
+    if parse_day_key(&goal.date).is_none() {
+        Some(msg::IMPORT_BAD_DATE)
+    } else if !timestamp_in_range(goal.updated_at_ms) {
+        Some(msg::IMPORT_BAD_TIMESTAMP)
     } else {
         None
     }
@@ -196,6 +254,7 @@ pub fn plan(file: &ExportFile, local_sessions: &[Session], local_goals: &[Goal])
         sessions: session_writes
             .into_values()
             .map(|session| Session { task: normalize_task(&session.task), ..session.clone() })
+            .map(without_deleted_text)
             .collect(),
         goals: goal_writes
             .into_values()
@@ -298,8 +357,7 @@ mod tests {
             r#"{"format":"pomodoro-kitty","version":1,"exported_at_ms":0,"device_id":"x","sessions":[],"goals":[],"settings":{"focus_min":"tanto"}}"#,
         ] {
             let errors = parse(malformed).expect_err(malformed);
-            assert_eq!(errors.len(), 1);
-            assert!(errors[0].starts_with(msg::IMPORT_MALFORMED), "{malformed} -> {errors:?}");
+            assert_eq!(errors, [msg::IMPORT_MALFORMED], "{malformed}");
         }
     }
 
@@ -333,6 +391,94 @@ mod tests {
         let errors = parse(&text(&file(many, vec![]))).unwrap_err();
         assert_eq!(errors.len(), MAX_LISTED_ERRORS + 1);
         assert!(errors.last().unwrap().contains("42"));
+    }
+
+    #[test]
+    fn parse_rejects_rows_with_impossible_numbers() {
+        use crate::time::{MAX_TIMESTAMP_MS, MIN_TIMESTAMP_MS};
+
+        let valid = session("ok", 10, 20);
+        let at = |started_at_ms: i64| Session { started_at_ms, ended_at_ms: started_at_ms, ..valid.clone() };
+        let cases: Vec<(Session, &str)> = vec![
+            // The row that left the statistics page stuck: a start no calendar can show.
+            (at(9_000_000_000_000_000), msg::IMPORT_BAD_TIMESTAMP),
+            (at(i64::MAX), msg::IMPORT_BAD_TIMESTAMP),
+            (at(MAX_TIMESTAMP_MS + 1), msg::IMPORT_BAD_TIMESTAMP),
+            (Session { started_at_ms: i64::MIN, ..valid.clone() }, msg::IMPORT_BAD_TIMESTAMP),
+            (Session { started_at_ms: MIN_TIMESTAMP_MS - 1, ..valid.clone() }, msg::IMPORT_BAD_TIMESTAMP),
+            (Session { ended_at_ms: i64::MAX, ..valid.clone() }, msg::IMPORT_BAD_TIMESTAMP),
+            (Session { updated_at_ms: i64::MAX, ..valid.clone() }, msg::IMPORT_BAD_TIMESTAMP),
+            (Session { updated_at_ms: -1, ..valid.clone() }, msg::IMPORT_BAD_TIMESTAMP),
+            // A tombstone stamped at the end of time would win every merge for ever.
+            (Session { updated_at_ms: i64::MAX, ..tombstone("t", 10, 20) }, msg::IMPORT_BAD_TIMESTAMP),
+            (Session { actual_ms: i64::MAX, ..valid.clone() }, msg::IMPORT_DURATION_TOO_LONG),
+            (Session { actual_ms: MAX_SESSION_MS + 1, ..valid.clone() }, msg::IMPORT_DURATION_TOO_LONG),
+            (Session { planned_ms: MAX_SESSION_MS + 1, ..valid.clone() }, msg::IMPORT_DURATION_TOO_LONG),
+        ];
+        for (bad, reason) in cases {
+            let errors = parse(&text(&file(vec![valid.clone(), bad.clone()], vec![]))).unwrap_err();
+            assert_eq!(errors, vec![format!("{} 2: {reason}", msg::IMPORT_SESSION)], "{bad:?}");
+        }
+        for updated_at_ms in [i64::MAX, i64::MIN, -1, MAX_TIMESTAMP_MS + 1] {
+            let errors = parse(&text(&file(vec![], vec![goal("2026-12-09", Some(1), updated_at_ms)]))).unwrap_err();
+            assert_eq!(errors, vec![format!("{} 1: {}", msg::IMPORT_GOAL, msg::IMPORT_BAD_TIMESTAMP)]);
+        }
+
+        // The edges themselves, and everything the app can write, are accepted: the longest
+        // phase the settings allow, a clock that runs years ahead, the first and last instant.
+        let longest = Session { planned_ms: MAX_SESSION_MS, actual_ms: MAX_SESSION_MS, ..valid.clone() };
+        let first = Session { started_at_ms: MIN_TIMESTAMP_MS, ended_at_ms: MIN_TIMESTAMP_MS, updated_at_ms: MIN_TIMESTAMP_MS, ..valid.clone() };
+        let last = Session { started_at_ms: MAX_TIMESTAMP_MS, ended_at_ms: MAX_TIMESTAMP_MS, updated_at_ms: MAX_TIMESTAMP_MS, ..valid.clone() };
+        let ahead = session("ahead", 4_102_444_800_000, 4_102_444_800_000 + 1_500_000);
+        let accepted = file(vec![longest, first, last, ahead], vec![goal("9999-12-31", Some(1), MAX_TIMESTAMP_MS)]);
+        assert_eq!(parse(&text(&accepted)), Ok(accepted));
+    }
+
+    #[test]
+    fn rejections_keep_the_parser_detail_out_of_the_user_messages() {
+        let not_json = parse_detailed("{").unwrap_err();
+        assert_eq!(not_json.errors, [msg::IMPORT_NOT_JSON]);
+        assert!(not_json.detail.is_some_and(|detail| detail.contains("line 1")));
+
+        let fraction = r#"{"format":"pomodoro-kitty","version":1,"exported_at_ms":1.5,"device_id":"x","sessions":[],"goals":[]}"#;
+        let malformed = parse_detailed(fraction).unwrap_err();
+        assert_eq!(malformed.errors, [msg::IMPORT_MALFORMED], "only the sentence for the user");
+        let detail = malformed.detail.expect("the parser's own words are kept for the log");
+        assert!(detail.contains("1.5") && detail.contains("i64"), "{detail}");
+        assert_eq!(parse(fraction), Err(malformed.errors));
+
+        // Rejections decided here have nothing technical to add.
+        assert_eq!(parse_detailed("{}").unwrap_err().detail, None);
+        let bad_row = text(&file(vec![session("", 10, 20)], vec![]));
+        assert_eq!(parse_detailed(&bad_row).unwrap_err().detail, None);
+    }
+
+    #[test]
+    fn tombstones_never_carry_the_task() {
+        let mut live = session("live", 100, 5);
+        live.task = "tesi".into();
+        let mut dead = tombstone("dead", 200, 5);
+        dead.task = "SEGRETO".into();
+
+        // Out: whatever the store still holds, the file has no text for deleted sessions.
+        let exported = file(vec![live.clone(), dead.clone()], vec![]);
+        assert_eq!(exported.sessions, vec![live.clone(), tombstone("dead", 200, 5)]);
+        assert!(!text(&exported).contains("SEGRETO"));
+
+        // In: a file from a build that kept the text is stored without it, whether the
+        // tombstone is unknown, replaces a live session or replaces another tombstone.
+        let mut incoming = exported.clone();
+        let mut kills_live = tombstone("live", 100, 9);
+        kills_live.task = "SEGRETO 2".into();
+        let mut newer_dead = dead.clone();
+        newer_dead.updated_at_ms = 9;
+        let mut unknown = tombstone("unknown", 300, 1);
+        unknown.task = "SEGRETO 3".into();
+        incoming.sessions = vec![kills_live, newer_dead, unknown];
+        let planned = plan(&incoming, &[live, dead], &[]);
+        assert_eq!(ids(&planned.sessions), ["dead", "live", "unknown"]);
+        assert!(planned.sessions.iter().all(|s| s.deleted && s.task.is_empty()), "{:?}", planned.sessions);
+        assert_eq!((planned.report.sessions_deleted, planned.report.sessions_updated), (1, 1));
     }
 
     #[test]

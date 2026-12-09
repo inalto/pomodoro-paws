@@ -1,7 +1,8 @@
 //! End-to-end behaviour of the engine through its only door, `Engine::handle`,
 //! over a `MemoryStore` and a clock the test controls.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 
 use pk_core::time::{day_start_ms, local_day_key, parse_day_key, MS_PER_HOUR, MS_PER_MINUTE};
 use pk_core::*;
@@ -619,32 +620,191 @@ fn auto_start_breaks_runs_next_phase() {
 }
 
 #[test]
-fn auto_start_after_a_long_sleep_starts_from_now_and_completes_one_phase_per_call() {
+fn auto_start_after_a_long_sleep_only_proposes_the_next_phase() {
     let mut host = Host::new();
     host.set_settings(Settings { auto_start_breaks: true, auto_start_focus: true, ..Settings::default() });
     let ends_at = host.state_after(TimerCommand::Start).ends_at_ms.unwrap();
 
-    // Asleep for six hours: only the phase that was running is completed; the break starts
-    // now instead of a chain of phantom sessions being invented for the time spent asleep.
+    // Asleep for six hours: only the phase that was running is completed. Nobody was there
+    // when it ended, so the break is proposed, not started from the wake-up time, and no
+    // chain of phantom sessions is invented for the time spent asleep.
     host.advance(6 * HOUR);
     let outcome = host.timer(TimerCommand::Tick);
+    assert_eq!(kinds(&outcome), ["completed", "timer", "data"]);
     let done = completion_of(&outcome).unwrap();
     assert_eq!(done.session.ended_at_ms, ends_at);
-    assert!(done.auto_started);
+    assert_eq!(done.session.actual_ms, 25 * MIN);
+    assert!(!done.auto_started, "the event says what really happened, not what the setting says");
     let state = timer_of(&outcome);
-    assert_eq!((state.phase, state.status), (Phase::ShortBreak, TimerStatus::Running));
-    assert_eq!(state.started_at_ms, Some(host.now));
-    assert_eq!(state.ends_at_ms, Some(host.now + 5 * MIN));
+    assert_eq!((state.phase, state.status), (Phase::ShortBreak, TimerStatus::Idle));
+    assert_eq!((state.session_id.clone(), state.started_at_ms, state.ends_at_ms), (None, None, None));
+    assert_eq!(host.engine.next_wake_ms(), None);
     assert_eq!(host.rows().len(), 1);
-    assert!(host.timer(TimerCommand::Tick).events.is_empty());
 
-    // With both switches on the phases chain, one per tick.
+    // Left alone for the rest of the day, nothing more is recorded.
+    for _ in 0..4 {
+        host.advance(2 * HOUR);
+        assert!(host.timer(TimerCommand::Tick).events.is_empty());
+    }
+    assert_eq!(host.rows().len(), 1);
+    assert_eq!(host.snapshot().today.pomodoros, 1);
+
+    // The same after a restart: the app reopened the next morning does not open on a
+    // running break.
+    let mut closed = Host::new();
+    closed.set_settings(Settings { auto_start_breaks: true, auto_start_focus: true, ..Settings::default() });
+    closed.timer(TimerCommand::Start);
+    closed.advance(20 * HOUR);
+    let mut reopened = closed.restart();
+    let state = reopened.snapshot().timer;
+    assert_eq!((state.phase, state.status), (Phase::ShortBreak, TimerStatus::Idle));
+    assert_eq!(reopened.rows().len(), 1);
+
+    // Once the user is back and starts the break, the phases chain again, one per tick.
+    host.timer(TimerCommand::Start);
     host.advance(5 * MIN);
     let done = completion_of(&host.timer(TimerCommand::Tick)).unwrap();
     assert_eq!((done.phase, done.next_phase, done.auto_started), (Phase::ShortBreak, Phase::Focus, true));
     let state = host.snapshot().timer;
     assert_eq!((state.phase, state.status), (Phase::Focus, TimerStatus::Running));
     assert_eq!(state.ends_at_ms, Some(host.now + 25 * MIN));
+
+    // A tick that is only a little late (a hidden tab's timers fire once a minute) still chains.
+    host.advance(25 * MIN + 61_000);
+    let outcome = host.timer(TimerCommand::Tick);
+    let done = completion_of(&outcome).unwrap();
+    assert!(done.auto_started);
+    assert_eq!(done.session.ended_at_ms, host.now - 61_000);
+    let state = timer_of(&outcome);
+    assert_eq!((state.phase, state.status, state.started_at_ms), (Phase::ShortBreak, TimerStatus::Running, Some(host.now)));
+}
+
+#[test]
+fn a_clock_set_back_while_running_is_noticed_by_the_next_call() {
+    let mut host = Host::new();
+    let started = host.now;
+    host.timer(TimerCommand::Start);
+    host.advance(5 * MIN);
+
+    // The system clock is corrected three hours back. Any call notices: the countdown is
+    // given a new end and the UI is told.
+    host.now = started - 3 * HOUR;
+    let outcome = host.timer(TimerCommand::Tick);
+    assert_eq!(kinds(&outcome), ["timer"]);
+    let timer = timer_of(&outcome);
+    assert_eq!(timer.status, TimerStatus::Running);
+    assert_eq!(timer.ends_at_ms, Some(host.now + 25 * MIN));
+    assert_eq!(host.engine.next_wake_ms(), Some(host.now + 25 * MIN));
+    // It is stored, so a restart does not bring the stall back.
+    let mut host = host.restart();
+    assert_eq!(host.snapshot().timer.ends_at_ms, Some(host.now + 25 * MIN));
+
+    // Nothing more happens on later calls, and the phase completes once, on the new clock.
+    host.advance(MIN);
+    assert!(host.timer(TimerCommand::Tick).events.is_empty());
+    host.advance(24 * MIN);
+    let done = completion_of(&host.timer(TimerCommand::Tick)).expect("the focus completes");
+    assert!(done.session.completed);
+    assert_eq!(done.session.actual_ms, 25 * MIN);
+    assert_eq!(done.session.ended_at_ms, host.now);
+    assert!(done.session.started_at_ms <= done.session.ended_at_ms);
+    assert_eq!(host.rows().len(), 1);
+}
+
+#[test]
+fn choosing_another_phase_instead_of_the_long_break_starts_a_new_cycle() {
+    for chosen in [Phase::Focus, Phase::ShortBreak] {
+        let mut host = Host::new();
+        for n in 1..=4 {
+            let done = host.run_phase();
+            if n < 4 {
+                assert_eq!(done.next_phase, Phase::ShortBreak);
+                host.timer(TimerCommand::Skip);
+            } else {
+                assert_eq!(done.next_phase, Phase::LongBreak);
+            }
+        }
+        assert_eq!(host.snapshot().timer.cycle_index, 4);
+
+        // The long break is proposed, but the user clicks another tab.
+        let outcome = host.timer(TimerCommand::SelectPhase { phase: chosen });
+        assert_eq!(kinds(&outcome), ["timer"]);
+        let state = timer_of(&outcome);
+        assert_eq!((state.phase, state.cycle_index), (chosen, 0), "turning the long break down opens a new cycle");
+        if chosen == Phase::ShortBreak {
+            assert_eq!(host.run_phase().next_phase, Phase::Focus);
+        }
+
+        // The next pomodoros follow the normal rhythm again: three short breaks, then a long one.
+        for n in 1..=4u32 {
+            let done = host.run_phase();
+            assert_eq!(done.phase, Phase::Focus);
+            let expected = if n < 4 { Phase::ShortBreak } else { Phase::LongBreak };
+            assert_eq!(done.next_phase, expected, "{chosen:?}: focus {n} of the new cycle");
+            assert_eq!(host.snapshot().timer.cycle_index, n);
+            if n < 4 {
+                host.timer(TimerCommand::Skip);
+            }
+        }
+
+        // It survives a restart on the proposed long break too.
+        let mut host = host.restart();
+        assert_eq!(host.snapshot().timer.cycle_index, 4);
+        host.timer(TimerCommand::SelectPhase { phase: Phase::Focus });
+        let mut host = host.restart();
+        assert_eq!(host.snapshot().timer.cycle_index, 0);
+        assert_eq!(host.run_phase().next_phase, Phase::ShortBreak);
+    }
+
+    // Mid-cycle, looking at the long break tab and coming back keeps the count.
+    let mut host = Host::new();
+    host.run_phase();
+    host.timer(TimerCommand::SelectPhase { phase: Phase::LongBreak });
+    assert_eq!(host.state_after(TimerCommand::SelectPhase { phase: Phase::Focus }).cycle_index, 1);
+}
+
+#[test]
+fn a_shorter_cycle_gives_one_long_break_then_restarts() {
+    let mut host = Host::new();
+    for _ in 0..3 {
+        host.run_phase();
+        host.timer(TimerCommand::Skip);
+    }
+    let state = host.snapshot().timer;
+    assert_eq!((state.phase, state.cycle_index), (Phase::Focus, 3));
+
+    // Three focus sessions done, and the cycle is shortened to two.
+    let outcome = host.set_settings(Settings { cycles_before_long: 2, ..Settings::default() });
+    assert_eq!(kinds(&outcome), ["settings", "timer"]);
+    let state = host.snapshot().timer;
+    assert_eq!((state.phase, state.status, state.cycle_index), (Phase::Focus, TimerStatus::Idle, 1));
+
+    // Skipping the focus is not a way to earn the long break …
+    assert_eq!(host.state_after(TimerCommand::Skip).phase, Phase::ShortBreak);
+    host.timer(TimerCommand::Skip);
+    // … finishing it is: one long break, then the count starts again.
+    assert_eq!(host.run_phase().next_phase, Phase::LongBreak);
+    let rest = host.run_phase();
+    assert_eq!((rest.phase, rest.next_phase), (Phase::LongBreak, Phase::Focus));
+    assert_eq!(host.snapshot().timer.cycle_index, 0);
+    assert_eq!(host.run_phase().next_phase, Phase::ShortBreak);
+    assert_eq!(host.snapshot().timer.cycle_index, 1);
+}
+
+#[test]
+fn a_cycle_count_stuck_past_the_limit_heals_on_load() {
+    // What a build without the reset could leave behind: idle on focus, seven of four.
+    let mut store = MemoryStore::new();
+    store
+        .kv_set(keys::TIMER, r#"{"phase":"focus","status":"idle","ends_at_ms":null,"remaining_ms":1500000,"duration_ms":1500000,"cycle_index":7,"task":"tesi","session_id":null,"started_at_ms":null}"#)
+        .unwrap();
+    let mut host = Host::over(store, local(TODAY, 9, 0));
+    let state = host.snapshot().timer;
+    assert_eq!((state.phase, state.cycle_index, state.task.as_str()), (Phase::Focus, 3, "tesi"));
+    assert_eq!(host.run_phase().next_phase, Phase::LongBreak);
+    host.run_phase();
+    assert_eq!(host.snapshot().timer.cycle_index, 0);
+    assert_eq!(host.run_phase().next_phase, Phase::ShortBreak, "no more long breaks after every focus");
 }
 
 #[test]
@@ -934,6 +1094,88 @@ fn sessions_can_be_listed_retitled_and_deleted() {
 }
 
 #[test]
+fn deleting_a_session_erases_what_it_said() {
+    let mut host = Host::new();
+    let kept = host.pomodoro("Relazione");
+    let secret = host.pomodoro("SEGRETO-clinica-privata");
+    // The task field under the timer is the user's to clear; it is not part of the history.
+    host.timer(TimerCommand::SetTask { task: String::new() });
+    host.advance(MIN);
+    assert!(host.dump().contains("SEGRETO"));
+    assert_eq!(host.call(Request::DeleteSession { id: secret.id.clone() }).response, Response::Ok);
+
+    // What stays is an anonymous marker: enough for a later import to repeat the deletion.
+    let tombstone = host.engine.store().get_session(&secret.id).unwrap().unwrap();
+    assert_eq!(tombstone, Session { task: String::new(), deleted: true, updated_at_ms: host.now, ..secret.clone() });
+    assert!(!host.dump().contains("SEGRETO"), "the text is gone from the store");
+
+    // Nothing of it reaches an export, with or without settings.
+    for include_settings in [false, true] {
+        let file = host.export(include_settings);
+        assert_eq!(file.sessions, vec![kept.clone(), tombstone.clone()]);
+        assert!(!text(&file).contains("SEGRETO"));
+        assert!(text(&file).contains("Relazione"));
+    }
+    let Response::Tasks { tasks } = host.call(Request::RecentTasks { limit: 10 }).response else { panic!("tasks expected") };
+    assert_eq!(tasks, ["Relazione"]);
+    let host = host.restart();
+    assert!(!host.dump().contains("SEGRETO"));
+
+    // The deletion still travels: a device that has the session loses it, text included.
+    let mut host = host;
+    let mut other = Host::new();
+    let mut original = host.export(false);
+    original.sessions = vec![kept.clone(), secret.clone()];
+    assert_eq!(report_of(&other.call(Request::Import { data: text(&original) })).sessions_added, 2);
+    assert!(other.dump().contains("SEGRETO"));
+    let report = report_of(&other.call(Request::Import { data: text(&host.export(false)) }));
+    assert_eq!((report.sessions_deleted, report.sessions_unchanged), (1, 1));
+    assert!(!other.dump().contains("SEGRETO"));
+    assert_eq!(other.rows(), host.rows());
+}
+
+#[test]
+fn tombstones_that_still_carry_text_are_scrubbed() {
+    let live = Session {
+        id: "live".into(),
+        phase: Phase::Focus,
+        task: "tesi".into(),
+        planned_ms: 25 * MIN,
+        actual_ms: 25 * MIN,
+        started_at_ms: local(TODAY, 8, 0),
+        ended_at_ms: local(TODAY, 8, 25),
+        completed: true,
+        tz_offset_min: TZ,
+        updated_at_ms: local(TODAY, 8, 25),
+        deleted: false,
+        device_id: "old-build".into(),
+    };
+    let dead = Session { id: "dead".into(), task: "SEGRETO sul disco".into(), deleted: true, started_at_ms: local(TODAY, 7, 0), ..live.clone() };
+    let scrubbed = Session { task: String::new(), ..dead.clone() };
+
+    // Left on disk by a build that kept the text of deleted sessions: erased when the
+    // engine starts, without touching the write time the merge relies on.
+    let mut store = MemoryStore::new();
+    store.upsert_session(&live).unwrap();
+    store.upsert_session(&dead).unwrap();
+    let mut host = Host::over(store, local(TODAY, 9, 0));
+    assert_eq!(host.rows(), vec![scrubbed.clone(), live.clone()]);
+    assert!(!host.dump().contains("SEGRETO"));
+
+    // Arriving in a file written by such a build: stored without the text.
+    let mut file = host.export(false);
+    file.sessions = vec![Session { id: "imported-dead".into(), task: "SEGRETO nel file".into(), started_at_ms: local(TODAY, 6, 0), ..dead.clone() }];
+    let report = report_of(&host.call(Request::Import { data: text(&file) }));
+    assert!(report.errors.is_empty());
+    assert!(!host.dump().contains("SEGRETO"));
+    assert_eq!(host.engine.store().get_session("imported-dead").unwrap().unwrap().task, "");
+    // A newer tombstone over a live local session takes its text away as well.
+    file.sessions = vec![Session { task: "SEGRETO due".into(), deleted: true, updated_at_ms: live.updated_at_ms + 1, ..live.clone() }];
+    assert_eq!(report_of(&host.call(Request::Import { data: text(&file) })).sessions_deleted, 1);
+    assert!(!host.dump().contains("tesi") && !host.dump().contains("SEGRETO"));
+}
+
+#[test]
 fn edits_stay_newer_even_if_the_clock_goes_back() {
     let mut host = Host::new();
     let session = host.pomodoro("a");
@@ -1161,15 +1403,23 @@ struct FlakyStore {
     inner: MemoryStore,
     broken: Cell<bool>,
     writes: Cell<u32>,
+    /// What the next writes do, in order (`true` = fail); once used up, `broken` decides.
+    script: RefCell<VecDeque<bool>>,
 }
 
 impl FlakyStore {
     fn write(&self) -> StoreResult<()> {
-        if self.broken.get() {
+        let fails = self.script.borrow_mut().pop_front().unwrap_or_else(|| self.broken.get());
+        if fails {
             return Err(StoreError("disk full".into()));
         }
         self.writes.set(self.writes.get() + 1);
         Ok(())
+    }
+
+    /// The next writes succeed (`false`) or fail (`true`) as listed.
+    fn plan(&self, outcomes: &[bool]) {
+        *self.script.borrow_mut() = outcomes.iter().copied().collect();
     }
 }
 
@@ -1271,6 +1521,138 @@ fn a_failed_write_changes_nothing_and_the_next_call_retries() {
     assert_eq!((report.sessions_added, report.settings_applied), (0, false));
     assert!(outcome.events.is_empty());
     assert_eq!(engine.store().inner.all_sessions(true).unwrap().len(), 1);
+}
+
+#[test]
+fn a_settings_change_that_is_only_half_written_changes_nothing() {
+    let now = local(TODAY, 9, 0);
+    let ctx = |id: &str| Ctx { now_ms: now, tz_offset_min: TZ, new_id: id.to_string() };
+    let wanted = Settings { focus_min: 50, ..Settings::default() };
+    let snapshot_of = |engine: &mut Engine<FlakyStore>| match engine.handle(Request::GetSnapshot, &ctx("s")).response {
+        Response::Snapshot { snapshot } => snapshot,
+        other => panic!("snapshot expected, got {other:?}"),
+    };
+
+    // Saving settings on an idle timer takes two writes (the settings and the timer that
+    // follows them). The first fails; or the second fails and the store works again right
+    // after; or the second fails and the store stays broken.
+    for script in [vec![true], vec![false, true], vec![false, true, true]] {
+        let mut engine = Engine::new(FlakyStore::default(), "dev").unwrap();
+        engine.store().plan(&script);
+        let outcome = engine.handle(Request::SetSettings { settings: wanted.clone() }, &ctx("a"));
+        assert!(is_error(&outcome), "{script:?}");
+        assert!(outcome.events.is_empty(), "{script:?}: nothing is announced that did not happen");
+        assert_eq!(engine.last_error_detail(), Some("disk full"));
+        engine.store().plan(&[]);
+
+        // Memory is as it was: the settings and the timer still agree.
+        assert_eq!(engine.settings(), &Settings::default(), "{script:?}");
+        let snapshot = snapshot_of(&mut engine);
+        assert_eq!(snapshot.settings, Settings::default(), "{script:?}");
+        assert_eq!((snapshot.timer.duration_ms, snapshot.timer.remaining_ms), (25 * MIN, 25 * MIN), "{script:?}");
+        // So does what a restart would load, even if the store never recovered.
+        let mut reloaded = Host::over(engine.store().inner.clone(), now);
+        let after_restart = reloaded.snapshot();
+        assert_eq!(after_restart.settings.focus_min, 25, "{script:?}");
+        assert_eq!(after_restart.timer.duration_ms, 25 * MIN, "{script:?}");
+
+        // Start runs the length the settings page shows.
+        let running = timer_of(&engine.handle(Request::Timer { command: TimerCommand::Start }, &ctx("b")));
+        assert_eq!(running.ends_at_ms, Some(now + 25 * MIN), "{script:?}");
+        engine.handle(Request::Timer { command: TimerCommand::Reset }, &ctx("c"));
+
+        // The next attempt goes through and announces both changes.
+        let outcome = engine.handle(Request::SetSettings { settings: wanted.clone() }, &ctx("d"));
+        assert_eq!(kinds(&outcome), ["settings", "timer"], "{script:?}");
+        let snapshot = snapshot_of(&mut engine);
+        assert_eq!(snapshot.settings.focus_min, 50);
+        assert_eq!(snapshot.timer.duration_ms, 50 * MIN);
+    }
+}
+
+#[test]
+fn an_import_whose_settings_cannot_be_saved_reports_what_was_imported() {
+    let file = seeded().export(true);
+    assert!(file.settings.is_some() && file.prefs.is_some());
+    let data = text(&file);
+    let ctx = Ctx { now_ms: local(TODAY, 20, 0), tz_offset_min: TZ, new_id: "x".into() };
+
+    // The batch is written; then the timer, the settings or the prefs cannot be.
+    for (script, settings_changed) in [(vec![false, true], false), (vec![false, false, true], false), (vec![false, false, false, true], true)] {
+        let mut engine = Engine::new(FlakyStore::default(), "dev").unwrap();
+        engine.store().plan(&script);
+        let outcome = engine.handle(Request::Import { data: data.clone() }, &ctx);
+        let report = report_of(&outcome);
+        assert!(report.errors.is_empty(), "{script:?}: the history was imported, this is not a rejection");
+        assert_eq!((report.sessions_total, report.sessions_added, report.goals_added), (4, 3, 2), "{script:?}");
+        assert!(!report.settings_applied, "{script:?}: not everything the file carried was applied");
+        assert_eq!(engine.last_error_detail(), Some("disk full"), "{script:?}: the reason is there for the log");
+        assert_eq!(engine.store().inner.all_sessions(true).unwrap().len(), 4, "{script:?}");
+        assert_eq!(engine.store().inner.all_goals().unwrap().len(), 2, "{script:?}");
+
+        // Events tell exactly what changed; memory and store agree.
+        let expected: &[&str] = if settings_changed { &["data", "settings", "timer"] } else { &["data"] };
+        assert_eq!(kinds(&outcome), expected, "{script:?}");
+        let focus_min = if settings_changed { 30 } else { 25 };
+        assert_eq!(engine.settings().focus_min, focus_min, "{script:?}");
+        let Response::Snapshot { snapshot } = engine.handle(Request::GetSnapshot, &ctx).response else { panic!("snapshot expected") };
+        assert_eq!(snapshot.timer.duration_ms, i64::from(focus_min) * MIN, "{script:?}");
+        assert_eq!(snapshot.prefs, Value::Null, "{script:?}");
+
+        // Importing again once the store works applies the rest and adds nothing twice.
+        let report = report_of(&engine.handle(Request::Import { data: data.clone() }, &ctx));
+        assert_eq!((report.sessions_added, report.sessions_unchanged, report.settings_applied), (0, 4, true), "{script:?}");
+        assert_eq!(engine.settings().focus_min, 30);
+    }
+}
+
+#[test]
+fn messages_for_the_user_carry_no_technical_text() {
+    use pk_core::messages as msg;
+
+    // A file with the right envelope but a number where it cannot be.
+    let mut host = seeded();
+    let good = text(&host.export(false));
+    let with_fraction = good.replacen("\"tz_offset_min\":60", "\"tz_offset_min\":60.5", 1);
+    assert_ne!(with_fraction, good);
+    for data in [with_fraction, good.replace("\"completed\":true", "\"completed\":\"yes\"")] {
+        for dry_run in [true, false] {
+            let request = if dry_run { Request::PreviewImport { data: data.clone() } } else { Request::Import { data: data.clone() } };
+            assert_eq!(report_of(&host.call(request)).errors, [msg::IMPORT_MALFORMED]);
+            // What the parser said is not lost: the host can log it.
+            let detail = host.engine.last_error_detail().expect("the technical reason is kept for the log");
+            assert!(detail.contains("invalid type"), "{detail}");
+        }
+    }
+    // The detail belongs to the last call only.
+    host.snapshot();
+    assert_eq!(host.engine.last_error_detail(), None);
+
+    // A store that refuses to write: the sentence for the user, nothing appended.
+    let mut engine = Engine::new(FlakyStore::default(), "dev").unwrap();
+    let ctx = Ctx { now_ms: local(TODAY, 9, 0), tz_offset_min: TZ, new_id: "a".into() };
+    engine.store().broken.set(true);
+    let outcome = engine.handle(Request::SetSettings { settings: Settings::default() }, &ctx);
+    assert_eq!(outcome.response, Response::Error { message: msg::STORAGE_FAILED.to_string() });
+    assert_eq!(engine.last_error_detail(), Some("disk full"));
+    let outcome = engine.handle(Request::Import { data: good.clone() }, &ctx);
+    assert_eq!(report_of(&outcome).errors, [msg::STORAGE_FAILED]);
+    assert_eq!(engine.last_error_detail(), Some("disk full"));
+    engine.store().broken.set(false);
+    assert!(report_of(&engine.handle(Request::Import { data: good.clone() }, &ctx)).errors.is_empty());
+    assert_eq!(engine.last_error_detail(), None, "a call that works leaves nothing to log");
+
+    // A request the engine cannot read.
+    let out: Value = serde_json::from_str(&engine.handle_json("{\"request\":{\"type\":\"nope\"}}", ctx.now_ms, "id")).unwrap();
+    assert_eq!(out["response"]["message"], msg::INVALID_REQUEST);
+    assert!(engine.last_error_detail().is_some_and(|detail| detail.contains("nope")));
+
+    // Every message is a plain Italian sentence or fragment: no serde or SQLite wording.
+    for message in [msg::STORAGE_FAILED, msg::IMPORT_MALFORMED, msg::INVALID_REQUEST] {
+        for english in ["invalid", "expected", "error", "disk", "column"] {
+            assert!(!message.to_lowercase().contains(english), "{message}");
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1443,6 +1825,42 @@ fn preview_import_writes_nothing() {
 }
 
 #[test]
+fn an_import_never_replaces_prefs_with_something_that_is_not_prefs() {
+    let source = seeded().export(true);
+    let own = json!({ "theme": "light", "character": { "id": "fox" } });
+
+    // Prefs are an object the UI reads field by field: a file carrying a string, a number, a
+    // list or a boolean there must leave the stored prefs alone. The rest of the file is fine
+    // and is imported.
+    for bad in [json!("x"), json!(5), json!([1, 2]), json!(true)] {
+        let mut file = serde_json::to_value(&source).unwrap();
+        file["prefs"] = bad.clone();
+        file.as_object_mut().unwrap().remove("settings");
+
+        let mut host = Host::new();
+        host.call(Request::SetPrefs { prefs: own.clone() });
+        let outcome = host.call(Request::Import { data: file.to_string() });
+        let report = report_of(&outcome);
+        assert!(report.errors.is_empty(), "{bad}: {:?}", report.errors);
+        assert_eq!(report.sessions_added, 3, "{bad}");
+        assert!(!report.settings_applied, "{bad}: nothing of the settings was applied");
+        assert_eq!(kinds(&outcome), ["data"], "{bad}");
+        assert_eq!(host.snapshot().prefs, own, "{bad}");
+        let stored = host.engine.store().kv_get(keys::PREFS).unwrap().unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&stored).unwrap(), own, "{bad}");
+    }
+
+    // An object is applied as before, whatever is inside: the UI normalizes its fields.
+    let mut file = serde_json::to_value(&source).unwrap();
+    file["prefs"] = json!({ "sound": null });
+    let mut host = Host::new();
+    host.call(Request::SetPrefs { prefs: own.clone() });
+    let outcome = host.call(Request::Import { data: file.to_string() });
+    assert!(report_of(&outcome).settings_applied);
+    assert_eq!(host.snapshot().prefs, json!({ "sound": null }));
+}
+
+#[test]
 fn import_rejects_bad_files_atomically() {
     let mut host = seeded();
     let good = host.export(true);
@@ -1484,6 +1902,26 @@ fn import_rejects_bad_files_atomically() {
         ("negative actual", invalid(|f| f.sessions.last_mut().unwrap().actual_ms = -25)),
         ("ends before it starts", invalid(|f| f.sessions[2].ended_at_ms = f.sessions[2].started_at_ms - 1)),
         ("absurd offset", invalid(|f| f.sessions[0].tz_offset_min = 100_000)),
+        ("start beyond any calendar", invalid(|f| {
+            f.sessions[0].started_at_ms = 9_000_000_000_000_000;
+            f.sessions[0].ended_at_ms = 9_000_000_000_000_000;
+        })),
+        ("start at the end of time", invalid(|f| {
+            f.sessions[0].started_at_ms = i64::MAX;
+            f.sessions[0].ended_at_ms = i64::MAX;
+        })),
+        ("start at the beginning of time", invalid(|f| f.sessions[0].started_at_ms = i64::MIN)),
+        ("start before 1970", invalid(|f| f.sessions[0].started_at_ms = -1)),
+        ("end beyond any calendar", invalid(|f| f.sessions[1].ended_at_ms = i64::MAX)),
+        ("written at the end of time", invalid(|f| f.sessions[0].updated_at_ms = i64::MAX)),
+        ("tombstone written at the end of time", invalid(|f| {
+            let tombstone = f.sessions.iter_mut().find(|s| s.deleted).unwrap();
+            tombstone.updated_at_ms = i64::MAX;
+        })),
+        ("written before 1970", invalid(|f| f.sessions[0].updated_at_ms = -1)),
+        ("endless focus", invalid(|f| f.sessions[0].actual_ms = i64::MAX)),
+        ("planned longer than any phase", invalid(|f| f.sessions[0].planned_ms = 181 * MIN)),
+        ("goal written at the end of time", invalid(|f| f.goals[0].updated_at_ms = i64::MAX)),
         ("bad goal date", invalid(|f| f.goals[0].date = "2026-02-31".into())),
         ("goal date not a date", invalid(|f| f.goals.last_mut().unwrap().date = "domani".into())),
         ("wrong field type", text(&with_news).replace("\"completed\":true", "\"completed\":\"yes\"")),

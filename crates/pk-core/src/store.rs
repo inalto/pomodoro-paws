@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::model::{Goal, Session};
 
@@ -61,9 +62,79 @@ pub struct MemoryStore {
     goals: BTreeMap<String, Goal>,
 }
 
+/// What [`MemoryStore::salvage`] could read of a damaged saved state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Salvaged {
+    pub store: MemoryStore,
+    /// Entries (sessions, goals, kv values, or a whole section) that could not be read
+    /// and are not in `store`.
+    pub skipped: usize,
+}
+
 impl MemoryStore {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Reads back what serializing a store produced. Strict: one unreadable row is an
+    /// error, because loading "what could be read" without saying so would make the next
+    /// save destroy the rest. The error text is technical (for the host log).
+    pub fn from_json(json: &str) -> StoreResult<Self> {
+        // The derived reader would also take a positional array; a saved state never is one.
+        if !json.trim_start().starts_with('{') {
+            return Err(StoreError("the saved state is not a JSON object".into()));
+        }
+        serde_json::from_str(json).map_err(|error| StoreError(error.to_string()))
+    }
+
+    /// Reads whatever can still be read of a saved state that [`MemoryStore::from_json`]
+    /// refuses: every session, goal and kv value is judged on its own, so one bad row (a
+    /// truncated write, a field from a newer build) does not cost the whole history.
+    /// `Err` only if the text is not a JSON object at all, i.e. nothing can be saved.
+    ///
+    /// The caller is expected to keep a copy of the original text and to tell the user
+    /// when `skipped` is not zero.
+    pub fn salvage(json: &str) -> StoreResult<Salvaged> {
+        let value: Value = serde_json::from_str(json).map_err(|error| StoreError(error.to_string()))?;
+        let Value::Object(mut root) = value else {
+            return Err(StoreError("the saved state is not a JSON object".into()));
+        };
+        let mut store = MemoryStore::new();
+        let mut skipped = 0;
+        // Each section is a map; a section of another shape is lost as a whole.
+        let mut section = |name: &str, skipped: &mut usize| match root.remove(name) {
+            None | Some(Value::Null) => serde_json::Map::new(),
+            Some(Value::Object(entries)) => entries,
+            Some(_) => {
+                *skipped += 1;
+                serde_json::Map::new()
+            }
+        };
+        for (key, value) in section("kv", &mut skipped) {
+            match value {
+                Value::String(text) => {
+                    store.kv.insert(key, text);
+                }
+                _ => skipped += 1,
+            }
+        }
+        for (_, row) in section("sessions", &mut skipped) {
+            match serde_json::from_value::<Session>(row) {
+                Ok(session) if !session.id.trim().is_empty() => {
+                    store.sessions.insert(session.id.clone(), session);
+                }
+                _ => skipped += 1,
+            }
+        }
+        for (_, row) in section("goals", &mut skipped) {
+            match serde_json::from_value::<Goal>(row) {
+                Ok(goal) if !goal.date.is_empty() => {
+                    store.goals.insert(goal.date.clone(), goal);
+                }
+                _ => skipped += 1,
+            }
+        }
+        Ok(Salvaged { store, skipped })
     }
 }
 
@@ -95,6 +166,15 @@ impl Store for MemoryStore {
             .cloned()
             .collect();
         // The map is already ordered by id, and the sort is stable: ties stay in id order.
+        found.sort_by_key(|s| s.started_at_ms);
+        Ok(found)
+    }
+
+    /// Every session, whatever its start: unlike a range ending at `i64::MAX` (exclusive)
+    /// this cannot leave a row behind, so exports and merges always see all of them.
+    fn all_sessions(&self, include_deleted: bool) -> StoreResult<Vec<Session>> {
+        let mut found: Vec<Session> =
+            self.sessions.values().filter(|s| include_deleted || !s.deleted).cloned().collect();
         found.sort_by_key(|s| s.started_at_ms);
         Ok(found)
     }
@@ -434,6 +514,96 @@ mod tests {
         two.kv_set("y", "2").unwrap();
         two.kv_set("x", "1").unwrap();
         assert_eq!(serde_json::to_string(&one).unwrap(), serde_json::to_string(&two).unwrap());
+    }
+
+    #[test]
+    fn all_sessions_misses_no_row_however_extreme_its_start() {
+        let mut store = MemoryStore::new();
+        for (id, start) in [("last", i64::MAX), ("first", i64::MIN), ("mid", 5)] {
+            store.upsert_session(&session(id, 0)).unwrap();
+            store.upsert_session(&Session { started_at_ms: start, ..session(id, 0) }).unwrap();
+        }
+        let mut dead = Session { started_at_ms: i64::MAX, ..session("dead", 0) };
+        dead.deleted = true;
+        store.upsert_session(&dead).unwrap();
+        let ids = |sessions: Vec<Session>| sessions.into_iter().map(|s| s.id).collect::<Vec<_>>();
+        assert_eq!(ids(store.all_sessions(false).unwrap()), ["first", "mid", "last"]);
+        assert_eq!(ids(store.all_sessions(true).unwrap()), ["first", "mid", "dead", "last"]);
+    }
+
+    #[test]
+    fn from_json_is_strict() {
+        let mut store = MemoryStore::new();
+        store.kv_set("settings", "{}").unwrap();
+        store.upsert_session(&session("a", 1)).unwrap();
+        store.upsert_goal(&Goal { date: "2026-12-09".into(), target: Some(4), updated_at_ms: 3 }).unwrap();
+        let json = serde_json::to_string(&store).unwrap();
+        assert_eq!(MemoryStore::from_json(&json), Ok(store));
+        assert_eq!(MemoryStore::from_json("{}"), Ok(MemoryStore::new()));
+        assert_eq!(MemoryStore::from_json("  {\"kv\":{}}\n"), Ok(MemoryStore::new()));
+
+        let truncated = &json[..json.len() - 7];
+        let bad_phase = json.replace("\"focus\"", "\"nap\"");
+        let missing_field = json.replace("\"device_id\":\"d\"", "\"device\":\"d\"");
+        assert_ne!(bad_phase, json);
+        assert_ne!(missing_field, json);
+        for bad in ["", "   ", "null", "42", "\"x\"", "not json at all", "[]", "[1,2]", "{\"sessions\":42}", truncated, &bad_phase, &missing_field] {
+            let error = MemoryStore::from_json(bad).expect_err(bad);
+            assert!(!error.0.is_empty(), "{bad}: the log gets a reason");
+        }
+    }
+
+    #[test]
+    fn salvage_keeps_every_row_that_can_be_read() {
+        let mut store = MemoryStore::new();
+        store.kv_set("settings", "{\"focus_min\":50}").unwrap();
+        store.kv_set("device_id", "dev").unwrap();
+        for (id, start) in [("a", 1), ("b", 2), ("c", 3)] {
+            store.upsert_session(&session(id, start)).unwrap();
+        }
+        store.upsert_goal(&Goal { date: "2026-12-08".into(), target: Some(4), updated_at_ms: 3 }).unwrap();
+        store.upsert_goal(&Goal { date: "2026-12-09".into(), target: None, updated_at_ms: 4 }).unwrap();
+        let json = serde_json::to_string(&store).unwrap();
+
+        // A healthy state comes back whole.
+        assert_eq!(MemoryStore::salvage(&json), Ok(Salvaged { store: store.clone(), skipped: 0 }));
+        assert_eq!(MemoryStore::salvage("{}"), Ok(Salvaged { store: MemoryStore::new(), skipped: 0 }));
+
+        // One session with a phase this build does not know, one goal without its date, one
+        // kv value that is not text: each is lost alone.
+        let mut damaged: Value = serde_json::from_str(&json).unwrap();
+        damaged["sessions"]["b"]["phase"] = "nap".into();
+        damaged["goals"]["2026-12-08"].as_object_mut().unwrap().remove("date");
+        damaged["kv"]["settings"] = serde_json::json!({ "focus_min": 50 });
+        damaged["something_newer"] = serde_json::json!([1, 2, 3]);
+        let text = damaged.to_string();
+        assert!(MemoryStore::from_json(&text).is_err(), "the strict reader refuses it");
+        let salvaged = MemoryStore::salvage(&text).unwrap();
+        assert_eq!(salvaged.skipped, 3);
+        let ids: Vec<String> = salvaged.store.all_sessions(true).unwrap().into_iter().map(|s| s.id).collect();
+        assert_eq!(ids, ["a", "c"]);
+        assert_eq!(salvaged.store.get_session("a").unwrap(), Some(session("a", 1)));
+        assert_eq!(salvaged.store.all_goals().unwrap(), vec![Goal { date: "2026-12-09".into(), target: None, updated_at_ms: 4 }]);
+        assert_eq!(salvaged.store.kv_get("device_id").unwrap().as_deref(), Some("dev"));
+        assert_eq!(salvaged.store.kv_get("settings").unwrap(), None);
+        // What was salvaged is a healthy state again.
+        let again = serde_json::to_string(&salvaged.store).unwrap();
+        assert_eq!(MemoryStore::from_json(&again), Ok(salvaged.store));
+
+        // A whole section of the wrong shape is lost as one; the others survive.
+        let mut no_sessions: Value = serde_json::from_str(&json).unwrap();
+        no_sessions["sessions"] = 42.into();
+        let salvaged = MemoryStore::salvage(&no_sessions.to_string()).unwrap();
+        assert_eq!(salvaged.skipped, 1);
+        assert!(salvaged.store.all_sessions(true).unwrap().is_empty());
+        assert_eq!(salvaged.store.all_goals().unwrap().len(), 2);
+        assert_eq!(salvaged.store.kv_get("device_id").unwrap().as_deref(), Some("dev"));
+
+        // Text that is not a JSON object has nothing to salvage.
+        let truncated = &json[..json.len() - 7];
+        for hopeless in ["", "null", "42", "[1,2]", "not json at all", truncated] {
+            assert!(MemoryStore::salvage(hopeless).is_err(), "{hopeless}");
+        }
     }
 
     #[test]
