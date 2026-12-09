@@ -14,7 +14,7 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use crate::messages as msg;
 
 /// File name of the database inside the app data directory.
-pub const DB_FILE_NAME: &str = "pomodoro-kitty.sqlite3";
+pub const DB_FILE_NAME: &str = "pomodoro-paws.sqlite3";
 
 /// One entry per schema version: `MIGRATIONS[n]` takes a database from version `n` to `n + 1`.
 /// Never edit an entry that has shipped: add a new one.
@@ -46,14 +46,17 @@ const MIGRATIONS: &[&str] = &[
     );",
 ];
 
-const SESSION_COLUMNS: &str = "id, phase, task, planned_ms, actual_ms, started_at_ms, ended_at_ms, \
+const SESSION_COLUMNS: &str =
+    "id, phase, task, planned_ms, actual_ms, started_at_ms, ended_at_ms, \
      completed, tz_offset_min, updated_at_ms, deleted, device_id";
 
-const UPSERT_SESSION: &str = "INSERT OR REPLACE INTO sessions (id, phase, task, planned_ms, actual_ms, \
+const UPSERT_SESSION: &str =
+    "INSERT OR REPLACE INTO sessions (id, phase, task, planned_ms, actual_ms, \
      started_at_ms, ended_at_ms, completed, tz_offset_min, updated_at_ms, deleted, device_id) \
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)";
 
-const UPSERT_GOAL: &str = "INSERT OR REPLACE INTO goals (date, target, updated_at_ms) VALUES (?1, ?2, ?3)";
+const UPSERT_GOAL: &str =
+    "INSERT OR REPLACE INTO goals (date, target, updated_at_ms) VALUES (?1, ?2, ?3)";
 
 pub struct SqliteStore {
     conn: Connection,
@@ -66,14 +69,18 @@ impl SqliteStore {
         // The app itself runs once per data directory (see `instance` in lib.rs), but
         // another program may have the file open (a backup, a database browser): wait for
         // it instead of failing.
-        conn.busy_timeout(Duration::from_secs(5)).map_err(db_error)?;
+        conn.busy_timeout(Duration::from_secs(5))
+            .map_err(db_error)?;
         // WAL: a crash in the middle of a write never leaves a half-written database, and
         // readers are not blocked by a writer. NORMAL is the durable setting for WAL.
-        conn.pragma_update(None, "journal_mode", "WAL").map_err(db_error)?;
-        conn.pragma_update(None, "synchronous", "NORMAL").map_err(db_error)?;
+        conn.pragma_update(None, "journal_mode", "WAL")
+            .map_err(db_error)?;
+        conn.pragma_update(None, "synchronous", "NORMAL")
+            .map_err(db_error)?;
         // Deleted rows are overwritten with zeros instead of being left in free pages.
         // The setting belongs to the connection, not to the file: set it on every open.
-        conn.pragma_update(None, "secure_delete", "ON").map_err(db_error)?;
+        conn.pragma_update(None, "secure_delete", "ON")
+            .map_err(db_error)?;
         migrate(&mut conn)?;
         Ok(Self { conn })
     }
@@ -133,7 +140,8 @@ fn migrate(conn: &mut Connection) -> StoreResult<()> {
     for (index, sql) in MIGRATIONS.iter().enumerate().skip(found as usize) {
         let tx = conn.transaction().map_err(db_error)?;
         tx.execute_batch(sql).map_err(db_error)?;
-        tx.pragma_update(None, "user_version", index as i64 + 1).map_err(db_error)?;
+        tx.pragma_update(None, "user_version", index as i64 + 1)
+            .map_err(db_error)?;
         tx.commit().map_err(db_error)?;
     }
     Ok(())
@@ -162,8 +170,15 @@ fn phase_from_text(text: &str) -> Option<Phase> {
 
 /// A value read from the database that the model cannot hold (only a damaged or
 /// hand-edited file can contain one).
-fn bad_value(column: usize, error: impl std::error::Error + Send + Sync + 'static) -> rusqlite::Error {
-    rusqlite::Error::FromSqlConversionFailure(column, rusqlite::types::Type::Integer, Box::new(error))
+fn bad_value(
+    column: usize,
+    error: impl std::error::Error + Send + Sync + 'static,
+) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(
+        column,
+        rusqlite::types::Type::Integer,
+        Box::new(error),
+    )
 }
 
 /// Reads a row selected with [`SESSION_COLUMNS`].
@@ -224,8 +239,11 @@ fn write_session(conn: &Connection, session: &Session) -> rusqlite::Result<()> {
 }
 
 fn write_goal(conn: &Connection, goal: &Goal) -> rusqlite::Result<()> {
-    conn.prepare_cached(UPSERT_GOAL)?
-        .execute(params![goal.date, goal.target, goal.updated_at_ms])?;
+    conn.prepare_cached(UPSERT_GOAL)?.execute(params![
+        goal.date,
+        goal.target,
+        goal.updated_at_ms
+    ])?;
     Ok(())
 }
 
@@ -233,7 +251,11 @@ impl Store for SqliteStore {
     fn kv_get(&self, key: &str) -> StoreResult<Option<String>> {
         self.conn
             .prepare_cached("SELECT value FROM kv WHERE key = ?1")
-            .and_then(|mut statement| statement.query_row(params![key], |row| row.get(0)).optional())
+            .and_then(|mut statement| {
+                statement
+                    .query_row(params![key], |row| row.get(0))
+                    .optional()
+            })
             .map_err(db_error)
     }
 
@@ -247,12 +269,23 @@ impl Store for SqliteStore {
 
     fn get_session(&self, id: &str) -> StoreResult<Option<Session>> {
         self.conn
-            .prepare_cached(&format!("SELECT {SESSION_COLUMNS} FROM sessions WHERE id = ?1"))
-            .and_then(|mut statement| statement.query_row(params![id], session_from_row).optional())
+            .prepare_cached(&format!(
+                "SELECT {SESSION_COLUMNS} FROM sessions WHERE id = ?1"
+            ))
+            .and_then(|mut statement| {
+                statement
+                    .query_row(params![id], session_from_row)
+                    .optional()
+            })
             .map_err(db_error)
     }
 
-    fn sessions_between(&self, from_ms: i64, to_ms: i64, include_deleted: bool) -> StoreResult<Vec<Session>> {
+    fn sessions_between(
+        &self,
+        from_ms: i64,
+        to_ms: i64,
+        include_deleted: bool,
+    ) -> StoreResult<Vec<Session>> {
         // `id` is compared byte by byte (SQLite's default BINARY collation), which is the
         // same order as Rust's `String`.
         let sql = format!(
@@ -278,7 +311,11 @@ impl Store for SqliteStore {
         );
         self.conn
             .prepare_cached(&sql)
-            .and_then(|mut statement| statement.query_map(params![include_deleted], session_from_row)?.collect())
+            .and_then(|mut statement| {
+                statement
+                    .query_map(params![include_deleted], session_from_row)?
+                    .collect()
+            })
             .map_err(db_error)
     }
 
@@ -354,7 +391,8 @@ mod tests {
 
     fn user_version(path: &Path) -> i64 {
         let conn = Connection::open(path).unwrap();
-        conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap()
+        conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap()
     }
 
     #[test]
@@ -367,7 +405,10 @@ mod tests {
             dirs.borrow_mut().push(dir);
             store
         });
-        assert!(dirs.borrow().len() >= 10, "the suite asks for a fresh store per check");
+        assert!(
+            dirs.borrow().len() >= 10,
+            "the suite asks for a fresh store per check"
+        );
     }
 
     #[test]
@@ -376,8 +417,16 @@ mod tests {
         let path = dir.path().join(DB_FILE_NAME);
         let mut dead = session("dead", 2_000);
         dead.deleted = true;
-        let goal = Goal { date: "2026-12-09".to_string(), target: Some(8), updated_at_ms: 5 };
-        let cleared = Goal { date: "2026-12-10".to_string(), target: None, updated_at_ms: 6 };
+        let goal = Goal {
+            date: "2026-12-09".to_string(),
+            target: Some(8),
+            updated_at_ms: 5,
+        };
+        let cleared = Goal {
+            date: "2026-12-10".to_string(),
+            target: None,
+            updated_at_ms: 6,
+        };
         {
             let mut store = SqliteStore::open(&path).unwrap();
             store.kv_set("settings", "{\"focus_min\":50}").unwrap();
@@ -389,10 +438,22 @@ mod tests {
         }
 
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.kv_get("settings").unwrap().as_deref(), Some("{\"focus_min\":50}"));
-        assert_eq!(store.kv_get("mini_pos").unwrap().as_deref(), Some("{\"x\":-10,\"y\":20}"));
-        assert_eq!(store.all_sessions(true).unwrap(), vec![session("live", 1_000), dead]);
-        assert_eq!(store.all_sessions(false).unwrap(), vec![session("live", 1_000)]);
+        assert_eq!(
+            store.kv_get("settings").unwrap().as_deref(),
+            Some("{\"focus_min\":50}")
+        );
+        assert_eq!(
+            store.kv_get("mini_pos").unwrap().as_deref(),
+            Some("{\"x\":-10,\"y\":20}")
+        );
+        assert_eq!(
+            store.all_sessions(true).unwrap(),
+            vec![session("live", 1_000), dead]
+        );
+        assert_eq!(
+            store.all_sessions(false).unwrap(),
+            vec![session("live", 1_000)]
+        );
         assert_eq!(store.all_goals().unwrap(), vec![goal, cleared]);
     }
 
@@ -404,22 +465,43 @@ mod tests {
         // ends at `i64::MAX` (exclusive) would leave "last" and "dead" out of every export
         // and every merge.
         for (id, start) in [("last", i64::MAX), ("first", i64::MIN), ("mid", 5)] {
-            store.upsert_session(&Session { started_at_ms: start, ..session(id, 0) }).unwrap();
+            store
+                .upsert_session(&Session {
+                    started_at_ms: start,
+                    ..session(id, 0)
+                })
+                .unwrap();
         }
-        let dead = Session { started_at_ms: i64::MAX, deleted: true, ..session("dead", 0) };
+        let dead = Session {
+            started_at_ms: i64::MAX,
+            deleted: true,
+            ..session("dead", 0)
+        };
         store.upsert_session(&dead).unwrap();
 
         let ids = |sessions: Vec<Session>| sessions.into_iter().map(|s| s.id).collect::<Vec<_>>();
-        assert_eq!(ids(store.all_sessions(false).unwrap()), ["first", "mid", "last"]);
-        assert_eq!(ids(store.all_sessions(true).unwrap()), ["first", "mid", "dead", "last"]);
+        assert_eq!(
+            ids(store.all_sessions(false).unwrap()),
+            ["first", "mid", "last"]
+        );
+        assert_eq!(
+            ids(store.all_sessions(true).unwrap()),
+            ["first", "mid", "dead", "last"]
+        );
         // The range query keeps its contract: the end is not included.
-        assert_eq!(ids(store.sessions_between(i64::MIN, i64::MAX, true).unwrap()), ["first", "mid"]);
+        assert_eq!(
+            ids(store.sessions_between(i64::MIN, i64::MAX, true).unwrap()),
+            ["first", "mid"]
+        );
     }
 
     /// How many times `needle` occurs in the raw bytes of the file (0 if there is no file).
     fn occurrences(path: &Path, needle: &str) -> usize {
         let bytes = std::fs::read(path).unwrap_or_default();
-        bytes.windows(needle.len()).filter(|window| *window == needle.as_bytes()).count()
+        bytes
+            .windows(needle.len())
+            .filter(|window| *window == needle.as_bytes())
+            .count()
     }
 
     /// The same count over everything SQLite keeps on disk for the database at `path`.
@@ -444,7 +526,11 @@ mod tests {
     }
 
     fn secret_goal(day: i64) -> Goal {
-        Goal { date: format!("{SECRET_MONTH}{day:02}"), target: Some(8), updated_at_ms: day }
+        Goal {
+            date: format!("{SECRET_MONTH}{day:02}"),
+            target: Some(8),
+            updated_at_ms: day,
+        }
     }
 
     #[test]
@@ -461,7 +547,10 @@ mod tests {
                 store.upsert_goal(&secret_goal(day)).unwrap();
             }
         }
-        assert!(occurrences_on_disk(&path, SECRET_TASK) >= 300, "the history is in the file before the clear");
+        assert!(
+            occurrences_on_disk(&path, SECRET_TASK) >= 300,
+            "the history is in the file before the clear"
+        );
         assert!(occurrences_on_disk(&path, SECRET_MONTH) >= 28);
 
         // The app was closed and opened again, and the user clears the history.
@@ -472,9 +561,21 @@ mod tests {
         assert!(store.all_sessions(true).unwrap().is_empty());
         assert!(store.all_goals().unwrap().is_empty());
         // With the app still open: nothing left in the database nor in its write-ahead log.
-        assert_eq!(occurrences_on_disk(&path, SECRET_TASK), 0, "task text is still on disk while the app runs");
-        assert_eq!(occurrences_on_disk(&path, SECRET_MONTH), 0, "goal dates are still on disk while the app runs");
-        assert_eq!(store.kv_get("settings").unwrap().as_deref(), Some("{\"focus_min\":50}"), "settings are kept");
+        assert_eq!(
+            occurrences_on_disk(&path, SECRET_TASK),
+            0,
+            "task text is still on disk while the app runs"
+        );
+        assert_eq!(
+            occurrences_on_disk(&path, SECRET_MONTH),
+            0,
+            "goal dates are still on disk while the app runs"
+        );
+        assert_eq!(
+            store.kv_get("settings").unwrap().as_deref(),
+            Some("{\"focus_min\":50}"),
+            "settings are kept"
+        );
 
         // The store still works after the clean-up, and the next clear is just as thorough.
         store.upsert_session(&secret_session(301)).unwrap();
@@ -483,11 +584,26 @@ mod tests {
         store.clear_history().unwrap();
         drop(store);
 
-        assert_eq!(occurrences_on_disk(&path, SECRET_TASK), 0, "task text is still on disk after closing the app");
-        assert_eq!(occurrences_on_disk(&path, SECRET_MONTH), 0, "goal dates are still on disk after closing the app");
+        assert_eq!(
+            occurrences_on_disk(&path, SECRET_TASK),
+            0,
+            "task text is still on disk after closing the app"
+        );
+        assert_eq!(
+            occurrences_on_disk(&path, SECRET_MONTH),
+            0,
+            "goal dates are still on disk after closing the app"
+        );
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.kv_get("settings").unwrap().as_deref(), Some("{\"focus_min\":50}"));
-        assert_eq!(user_version(&path), MIGRATIONS.len() as i64, "the schema version survives the rewrite");
+        assert_eq!(
+            store.kv_get("settings").unwrap().as_deref(),
+            Some("{\"focus_min\":50}")
+        );
+        assert_eq!(
+            user_version(&path),
+            MIGRATIONS.len() as i64,
+            "the schema version survives the rewrite"
+        );
     }
 
     #[test]
@@ -504,7 +620,10 @@ mod tests {
             }
             conn.execute("DELETE FROM sessions", []).unwrap();
         }
-        assert!(occurrences_on_disk(&path, SECRET_TASK) > 0, "the old delete left the text in the file");
+        assert!(
+            occurrences_on_disk(&path, SECRET_TASK) > 0,
+            "the old delete left the text in the file"
+        );
 
         let mut store = SqliteStore::open(&path).unwrap();
         store.clear_history().unwrap();
@@ -517,7 +636,10 @@ mod tests {
     fn deleted_content_is_overwritten_not_just_unlinked() {
         let dir = TempDir::new().unwrap();
         let store = SqliteStore::open(&dir.path().join(DB_FILE_NAME)).unwrap();
-        let secure: i64 = store.conn.query_row("PRAGMA secure_delete", [], |row| row.get(0)).unwrap();
+        let secure: i64 = store
+            .conn
+            .query_row("PRAGMA secure_delete", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(secure, 1);
     }
 
@@ -527,9 +649,15 @@ mod tests {
         let path = dir.path().join(DB_FILE_NAME);
         let store = SqliteStore::open(&path).unwrap();
 
-        let version: i64 = store.conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        let version: i64 = store
+            .conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(version, MIGRATIONS.len() as i64);
-        let journal: String = store.conn.query_row("PRAGMA journal_mode", [], |row| row.get(0)).unwrap();
+        let journal: String = store
+            .conn
+            .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(journal.to_lowercase(), "wal");
 
         // The range query of the history must use the index on the start time.
@@ -544,15 +672,24 @@ mod tests {
             .unwrap()
             .collect::<rusqlite::Result<_>>()
             .unwrap();
-        assert!(plan.iter().any(|step| step.contains("sessions_started_at")), "query plan: {plan:?}");
-        assert!(!plan.iter().any(|step| step.contains("TEMP B-TREE")), "no separate sort: {plan:?}");
+        assert!(
+            plan.iter().any(|step| step.contains("sessions_started_at")),
+            "query plan: {plan:?}"
+        );
+        assert!(
+            !plan.iter().any(|step| step.contains("TEMP B-TREE")),
+            "no separate sort: {plan:?}"
+        );
     }
 
     #[test]
     fn reopening_does_not_run_migrations_again() {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join(DB_FILE_NAME);
-        SqliteStore::open(&path).unwrap().upsert_session(&session("a", 1)).unwrap();
+        SqliteStore::open(&path)
+            .unwrap()
+            .upsert_session(&session("a", 1))
+            .unwrap();
         // Would fail with "table sessions already exists" if the schema were created twice.
         let store = SqliteStore::open(&path).unwrap();
         assert_eq!(store.all_sessions(true).unwrap().len(), 1);
@@ -563,18 +700,25 @@ mod tests {
     fn a_database_from_a_newer_version_is_refused_untouched() {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join(DB_FILE_NAME);
-        SqliteStore::open(&path).unwrap().upsert_session(&session("a", 1)).unwrap();
+        SqliteStore::open(&path)
+            .unwrap()
+            .upsert_session(&session("a", 1))
+            .unwrap();
         let newer = MIGRATIONS.len() as i64 + 1;
         Connection::open(&path)
             .unwrap()
             .pragma_update(None, "user_version", newer)
             .unwrap();
 
-        let error = SqliteStore::open(&path).err().expect("a newer schema must be refused");
+        let error = SqliteStore::open(&path)
+            .err()
+            .expect("a newer schema must be refused");
         assert_eq!(error.0, msg::DB_NEWER_VERSION);
         assert_eq!(user_version(&path), newer, "the file is left as it was");
         let conn = Connection::open(&path).unwrap();
-        let rows: i64 = conn.query_row("SELECT COUNT(*) FROM sessions", [], |row| row.get(0)).unwrap();
+        let rows: i64 = conn
+            .query_row("SELECT COUNT(*) FROM sessions", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(rows, 1);
     }
 
@@ -582,9 +726,18 @@ mod tests {
     fn a_file_that_is_not_a_database_is_an_error_not_a_panic() {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join(DB_FILE_NAME);
-        std::fs::write(&path, "questo non è un database SQLite, è solo testo. ".repeat(40)).unwrap();
+        std::fs::write(
+            &path,
+            "questo non è un database SQLite, è solo testo. ".repeat(40),
+        )
+        .unwrap();
         assert!(SqliteStore::open(&path).is_err());
-        assert!(std::fs::read_to_string(&path).unwrap().starts_with("questo non è"), "the file is not overwritten");
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .starts_with("questo non è"),
+            "the file is not overwritten"
+        );
     }
 
     #[test]
@@ -604,11 +757,19 @@ mod tests {
 
         let mut changed = session("kept", 1);
         changed.task = "cambiato".to_string();
-        let goal = Goal { date: "2026-12-09".to_string(), target: Some(4), updated_at_ms: 1 };
+        let goal = Goal {
+            date: "2026-12-09".to_string(),
+            target: Some(4),
+            updated_at_ms: 1,
+        };
         let result = store.apply_batch(&[session("new", 2), changed], &[goal]);
 
         assert!(result.is_err());
-        assert_eq!(store.all_sessions(true).unwrap(), vec![session("kept", 1)], "all or nothing");
+        assert_eq!(
+            store.all_sessions(true).unwrap(),
+            vec![session("kept", 1)],
+            "all or nothing"
+        );
         assert!(store.all_goals().unwrap().is_empty());
     }
 
@@ -617,8 +778,13 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let mut store = SqliteStore::open(&dir.path().join(DB_FILE_NAME)).unwrap();
         store.upsert_session(&session("a", 1)).unwrap();
-        store.conn.execute("UPDATE sessions SET phase = 'nap'", []).unwrap();
-        let error = store.get_session("a").expect_err("an unknown phase is an error");
+        store
+            .conn
+            .execute("UPDATE sessions SET phase = 'nap'", [])
+            .unwrap();
+        let error = store
+            .get_session("a")
+            .expect_err("an unknown phase is an error");
         assert!(error.0.contains(msg::DB_UNKNOWN_PHASE), "{error}");
     }
 }

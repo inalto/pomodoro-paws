@@ -42,7 +42,12 @@ pub fn open_main(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(desktop)]
     let builder = builder.on_document_title_changed(|window, document_title| {
         use tauri::Manager;
-        let product = window.app_handle().config().product_name.clone().unwrap_or_default();
+        let product = window
+            .app_handle()
+            .config()
+            .product_name
+            .clone()
+            .unwrap_or_default();
         if let Err(error) = window.set_title(titles::native_title(&document_title, &product)) {
             eprintln!("[pk] could not update the window title: {error}");
         }
@@ -118,7 +123,8 @@ mod desktop {
     use std::time::Instant;
 
     use tauri::{
-        AppHandle, Manager, Monitor, PhysicalPosition, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent,
+        AppHandle, Manager, Monitor, PhysicalPosition, WebviewWindow, WebviewWindowBuilder, Window,
+        WindowEvent,
     };
 
     use super::geometry::{self, Point, Rect};
@@ -153,7 +159,10 @@ mod desktop {
         let _gate = lock(&state.gate);
         let (mini, created) = match app.get_webview_window(MINI) {
             Some(mini) => (mini, false),
-            None => (WebviewWindowBuilder::from_config(app, window_config(app, MINI)?)?.build()?, true),
+            None => (
+                WebviewWindowBuilder::from_config(app, window_config(app, MINI)?)?.build()?,
+                true,
+            ),
         };
         place(app, &mini, created);
         mini.show()?;
@@ -197,7 +206,9 @@ mod desktop {
     /// window-event handlers, it must not take the gate.
     pub fn reveal(app: &AppHandle) {
         let label = frontmost_label(mini_is_visible(app));
-        let Some(window) = app.get_webview_window(label) else { return };
+        let Some(window) = app.get_webview_window(label) else {
+            return;
+        };
         // Best effort, one step at a time: a window manager may refuse any of them.
         let _ = window.show();
         let _ = window.unminimize();
@@ -237,12 +248,22 @@ mod desktop {
 
     fn monitor_rect(monitor: &Monitor) -> Rect {
         let (at, size) = (monitor.position(), monitor.size());
-        Rect { x: at.x, y: at.y, width: size.width, height: size.height }
+        Rect {
+            x: at.x,
+            y: at.y,
+            width: size.width,
+            height: size.height,
+        }
     }
 
     fn work_rect(monitor: &Monitor) -> Rect {
         let area = monitor.work_area();
-        Rect { x: area.position.x, y: area.position.y, width: area.size.width, height: area.size.height }
+        Rect {
+            x: area.position.x,
+            y: area.position.y,
+            width: area.size.width,
+            height: area.size.height,
+        }
     }
 
     /// Puts the mini window where the user left it, if that place still exists; otherwise
@@ -258,7 +279,9 @@ mod desktop {
         let remembered = if created {
             saved_position(app)
         } else {
-            mini.outer_position().ok().map(|at| Point { x: at.x, y: at.y })
+            mini.outer_position()
+                .ok()
+                .map(|at| Point { x: at.x, y: at.y })
         };
         if let Some(at) = remembered.filter(|at| geometry::is_on_screen(*at, size, &screens)) {
             if created {
@@ -272,7 +295,11 @@ mod desktop {
             .as_ref()
             .and_then(|main| main.current_monitor().ok().flatten())
             .or_else(|| mini.primary_monitor().ok().flatten())
-            .or_else(|| mini.available_monitors().ok().and_then(|all| all.into_iter().next()));
+            .or_else(|| {
+                mini.available_monitors()
+                    .ok()
+                    .and_then(|all| all.into_iter().next())
+            });
         if let Some(monitor) = monitor {
             let margin = (EDGE_MARGIN * monitor.scale_factor()).round() as i32;
             let at = geometry::bottom_right(work_rect(&monitor), size, margin);
@@ -286,10 +313,15 @@ mod desktop {
     }
 
     fn persist(app: &AppHandle, at: Point) {
-        let Some(host) = app.try_state::<Host>() else { return };
+        let Some(host) = app.try_state::<Host>() else {
+            return;
+        };
         let saved = serde_json::to_string(&at)
             .map_err(|error| error.to_string())
-            .and_then(|json| host.kv_put(MINI_POS_KEY, &json).map_err(|error| error.to_string()));
+            .and_then(|json| {
+                host.kv_put(MINI_POS_KEY, &json)
+                    .map_err(|error| error.to_string())
+            });
         if let Err(error) = saved {
             eprintln!("[pk] could not save the mini window position: {error}");
         }
@@ -329,7 +361,9 @@ mod desktop {
     }
 
     pub fn save_position_now(app: &AppHandle) {
-        let Some(state) = app.try_state::<MiniState>() else { return };
+        let Some(state) = app.try_state::<MiniState>() else {
+            return;
+        };
         let pending = lock(&state.position).take();
         if let Some(at) = pending {
             persist(app, at);
@@ -446,7 +480,10 @@ mod geometry {
     impl Rect {
         fn contains(&self, x: i64, y: i64) -> bool {
             let (left, top) = (i64::from(self.x), i64::from(self.y));
-            x >= left && x < left + i64::from(self.width) && y >= top && y < top + i64::from(self.height)
+            x >= left
+                && x < left + i64::from(self.width)
+                && y >= top
+                && y < top + i64::from(self.height)
         }
     }
 
@@ -455,17 +492,25 @@ mod geometry {
     pub fn is_on_screen(at: Point, size: (u32, u32), screens: &[Rect]) -> bool {
         let centre_x = i64::from(at.x) + i64::from(size.0) / 2;
         let centre_y = i64::from(at.y) + i64::from(size.1) / 2;
-        screens.iter().any(|screen| screen.contains(centre_x, centre_y))
+        screens
+            .iter()
+            .any(|screen| screen.contains(centre_x, centre_y))
     }
 
     /// Bottom-right corner of `area`, `margin` away from its edges; never outside its
     /// top-left corner, even on a screen smaller than the window.
     pub fn bottom_right(area: Rect, size: (u32, u32), margin: i32) -> Point {
         let corner = |start: i32, length: u32, window: u32| -> i32 {
-            let wanted = i64::from(start) + i64::from(length) - i64::from(window) - i64::from(margin);
-            wanted.max(i64::from(start)).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+            let wanted =
+                i64::from(start) + i64::from(length) - i64::from(window) - i64::from(margin);
+            wanted
+                .max(i64::from(start))
+                .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
         };
-        Point { x: corner(area.x, area.width, size.0), y: corner(area.y, area.height, size.1) }
+        Point {
+            x: corner(area.x, area.width, size.0),
+            y: corner(area.y, area.height, size.1),
+        }
     }
 
     /// Windows reports a minimized window at (-32000, -32000): not a place to remember.
@@ -482,16 +527,27 @@ mod tests {
     use super::tracking::{Settled, Tracker, SETTLE};
 
     const MINI_SIZE: (u32, u32) = (180, 180);
-    const LAPTOP: Rect = Rect { x: 0, y: 0, width: 1920, height: 1080 };
+    const LAPTOP: Rect = Rect {
+        x: 0,
+        y: 0,
+        width: 1920,
+        height: 1080,
+    };
     /// A second monitor to the left of the first one, taller than it.
-    const LEFT: Rect = Rect { x: -2560, y: -200, width: 2560, height: 1440 };
+    const LEFT: Rect = Rect {
+        x: -2560,
+        y: -200,
+        width: 2560,
+        height: 1440,
+    };
 
     fn at(x: i32, y: i32) -> Point {
         Point { x, y }
     }
 
     fn configured_windows() -> Vec<serde_json::Value> {
-        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         config["app"]["windows"].as_array().unwrap().clone()
     }
 
@@ -506,20 +562,29 @@ mod tests {
         assert_eq!(margin["width"], 0, "preventOverflow: {margin}");
         // Tauri measures the title bar as if the screen were at 100 %: at 300 % it is
         // about 62 physical pixels taller than that. The margin covers the difference.
-        assert!(margin["height"].as_u64().is_some_and(|height| height >= 62), "preventOverflow: {margin}");
+        assert!(
+            margin["height"].as_u64().is_some_and(|height| height >= 62),
+            "preventOverflow: {margin}"
+        );
         assert_eq!(main["center"], true);
 
         // The smallest work area in common use is 672 logical pixels high; the window
         // must be allowed to shrink to fit it with room for the title bar and the margin.
         let min_height = main["minHeight"].as_u64().unwrap();
-        assert!(min_height <= 600, "minHeight {min_height} leaves no room on a small laptop screen");
+        assert!(
+            min_height <= 600,
+            "minHeight {min_height} leaves no room on a small laptop screen"
+        );
     }
 
     #[test]
     fn the_main_window_is_built_by_the_app_so_that_its_title_can_follow_the_page() {
         let main = &configured_windows()[0];
         assert_eq!(main["label"], super::MAIN);
-        assert_eq!(main["create"], false, "Tauri must not build it: `open_main` does, with the title handler");
+        assert_eq!(
+            main["create"], false,
+            "Tauri must not build it: `open_main` does, with the title handler"
+        );
     }
 
     #[test]
@@ -528,33 +593,53 @@ mod tests {
         // Any name will do: the real one comes from `productName` in tauri.conf.json.
         const NAME: &str = "Nome App";
 
-        assert_eq!(native_title("24:59 · Focus — Nome App", NAME), "24:59 · Focus — Nome App");
-        assert_eq!(native_title("⏸ 12:00 · Pausa breve — Nome App", NAME), "⏸ 12:00 · Pausa breve — Nome App");
+        assert_eq!(
+            native_title("24:59 · Focus — Nome App", NAME),
+            "24:59 · Focus — Nome App"
+        );
+        assert_eq!(
+            native_title("⏸ 12:00 · Pausa breve — Nome App", NAME),
+            "⏸ 12:00 · Pausa breve — Nome App"
+        );
         assert_eq!(native_title("Nome App", NAME), NAME, "idle: the plain name");
         // Not titles of the page: the window keeps its name.
         assert_eq!(native_title("", NAME), NAME);
         assert_eq!(native_title("http://tauri.localhost/", NAME), NAME);
         assert_eq!(native_title("about:blank", NAME), NAME);
-        assert_eq!(native_title("anything", ""), "", "no product name: nothing to compare with");
+        assert_eq!(
+            native_title("anything", ""),
+            "",
+            "no product name: nothing to compare with"
+        );
     }
 
     #[test]
     fn a_second_launch_brings_back_the_window_that_is_on_screen() {
         use super::frontmost_label;
         assert_eq!(frontmost_label(false), super::MAIN);
-        assert_eq!(frontmost_label(true), super::MINI, "main stays hidden while the mini is shown");
+        assert_eq!(
+            frontmost_label(true),
+            super::MINI,
+            "main stays hidden while the mini is shown"
+        );
     }
 
     #[test]
     fn labels_match_the_configuration_file() {
         let windows = configured_windows();
-        let labels: Vec<&str> = windows.iter().map(|w| w["label"].as_str().unwrap()).collect();
+        let labels: Vec<&str> = windows
+            .iter()
+            .map(|w| w["label"].as_str().unwrap())
+            .collect();
         assert_eq!(labels, [super::MAIN, super::MINI]);
 
         let mini = &windows[1];
         assert_eq!(mini["create"], false, "the mini window is built on demand");
         assert_eq!(mini["url"], "index.html#/mini");
-        assert_eq!((mini["width"].as_u64(), mini["height"].as_u64()), (Some(180), Some(180)));
+        assert_eq!(
+            (mini["width"].as_u64(), mini["height"].as_u64()),
+            (Some(180), Some(180))
+        );
         for (key, wanted) in [
             ("decorations", false),
             ("transparent", true),
@@ -570,33 +655,74 @@ mod tests {
     #[test]
     fn a_saved_position_is_reused_only_on_a_connected_screen() {
         assert!(is_on_screen(at(100, 100), MINI_SIZE, &[LAPTOP]));
-        assert!(is_on_screen(at(-2000, 300), MINI_SIZE, &[LAPTOP, LEFT]), "negative coordinates are normal");
-        assert!(!is_on_screen(at(-2000, 300), MINI_SIZE, &[LAPTOP]), "the left monitor was unplugged");
-        assert!(!is_on_screen(at(100, 100), MINI_SIZE, &[]), "no monitor information");
+        assert!(
+            is_on_screen(at(-2000, 300), MINI_SIZE, &[LAPTOP, LEFT]),
+            "negative coordinates are normal"
+        );
+        assert!(
+            !is_on_screen(at(-2000, 300), MINI_SIZE, &[LAPTOP]),
+            "the left monitor was unplugged"
+        );
+        assert!(
+            !is_on_screen(at(100, 100), MINI_SIZE, &[]),
+            "no monitor information"
+        );
     }
 
     #[test]
     fn a_window_hanging_over_an_edge_counts_while_its_centre_is_visible() {
-        assert!(is_on_screen(at(-80, 500), MINI_SIZE, &[LAPTOP]), "centre at x = 10");
-        assert!(!is_on_screen(at(-100, 500), MINI_SIZE, &[LAPTOP]), "centre at x = -10");
-        assert!(is_on_screen(at(1829, 989), MINI_SIZE, &[LAPTOP]), "centre on the last pixel");
-        assert!(!is_on_screen(at(1830, 500), MINI_SIZE, &[LAPTOP]), "centre one pixel past the right edge");
-        assert!(!is_on_screen(at(500, 990), MINI_SIZE, &[LAPTOP]), "centre one pixel past the bottom edge");
-        assert!(!is_on_screen(at(i32::MAX, i32::MAX), (u32::MAX, u32::MAX), &[LAPTOP]), "no overflow");
+        assert!(
+            is_on_screen(at(-80, 500), MINI_SIZE, &[LAPTOP]),
+            "centre at x = 10"
+        );
+        assert!(
+            !is_on_screen(at(-100, 500), MINI_SIZE, &[LAPTOP]),
+            "centre at x = -10"
+        );
+        assert!(
+            is_on_screen(at(1829, 989), MINI_SIZE, &[LAPTOP]),
+            "centre on the last pixel"
+        );
+        assert!(
+            !is_on_screen(at(1830, 500), MINI_SIZE, &[LAPTOP]),
+            "centre one pixel past the right edge"
+        );
+        assert!(
+            !is_on_screen(at(500, 990), MINI_SIZE, &[LAPTOP]),
+            "centre one pixel past the bottom edge"
+        );
+        assert!(
+            !is_on_screen(at(i32::MAX, i32::MAX), (u32::MAX, u32::MAX), &[LAPTOP]),
+            "no overflow"
+        );
     }
 
     #[test]
     fn the_default_place_is_the_bottom_right_corner_of_the_work_area() {
         // 1920×1040 work area (a 40 px taskbar at the bottom).
-        let work = Rect { x: 0, y: 0, width: 1920, height: 1040 };
+        let work = Rect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1040,
+        };
         assert_eq!(bottom_right(work, MINI_SIZE, 24), at(1716, 836));
         assert_eq!(bottom_right(LEFT, MINI_SIZE, 24), at(-204, 1036));
-        assert!(is_on_screen(bottom_right(LEFT, MINI_SIZE, 24), MINI_SIZE, &[LEFT]));
+        assert!(is_on_screen(
+            bottom_right(LEFT, MINI_SIZE, 24),
+            MINI_SIZE,
+            &[LEFT]
+        ));
     }
 
     #[test]
     fn the_default_place_stays_inside_a_tiny_screen() {
-        let tiny = Rect { x: 50, y: 60, width: 100, height: 100 };
+        let tiny = Rect {
+            x: 50,
+            y: 60,
+            width: 100,
+            height: 100,
+        };
         assert_eq!(bottom_right(tiny, MINI_SIZE, 24), at(50, 60));
     }
 
@@ -611,7 +737,10 @@ mod tests {
         let json = serde_json::to_string(&at(-12, 34)).unwrap();
         assert_eq!(json, "{\"x\":-12,\"y\":34}");
         assert_eq!(serde_json::from_str::<Point>(&json).unwrap(), at(-12, 34));
-        assert!(serde_json::from_str::<Point>("{\"x\":1}").is_err(), "a damaged value is ignored, not guessed");
+        assert!(
+            serde_json::from_str::<Point>("{\"x\":1}").is_err(),
+            "a damaged value is ignored, not guessed"
+        );
     }
 
     #[test]
@@ -620,13 +749,23 @@ mod tests {
         let ms = |n: u64| start + Duration::from_millis(n);
         let mut tracker = Tracker::default();
 
-        assert!(tracker.moved(at(1, 1), ms(0)), "the first move starts the saver");
+        assert!(
+            tracker.moved(at(1, 1), ms(0)),
+            "the first move starts the saver"
+        );
         assert!(!tracker.moved(at(2, 2), ms(100)), "later moves reuse it");
         assert!(!tracker.moved(at(3, 3), ms(300)));
 
         assert_eq!(tracker.settle(ms(400)), Settled::NotYet, "moved 100 ms ago");
-        assert_eq!(tracker.settle(ms(300) + SETTLE), Settled::Done(Some(at(3, 3))), "only the last position");
-        assert!(tracker.moved(at(4, 4), ms(2_000)), "a new drag starts a new saver");
+        assert_eq!(
+            tracker.settle(ms(300) + SETTLE),
+            Settled::Done(Some(at(3, 3))),
+            "only the last position"
+        );
+        assert!(
+            tracker.moved(at(4, 4), ms(2_000)),
+            "a new drag starts a new saver"
+        );
     }
 
     #[test]
@@ -635,9 +774,20 @@ mod tests {
         let mut tracker = Tracker::default();
         tracker.moved(at(5, 6), start);
 
-        assert_eq!(tracker.take(), Some(at(5, 6)), "hide / exit write it at once");
+        assert_eq!(
+            tracker.take(),
+            Some(at(5, 6)),
+            "hide / exit write it at once"
+        );
         assert_eq!(tracker.take(), None);
-        assert_eq!(tracker.settle(start + Duration::from_millis(1)), Settled::Done(None), "nothing to write twice");
-        assert!(tracker.moved(at(7, 8), start + SETTLE), "and the next drag starts a saver again");
+        assert_eq!(
+            tracker.settle(start + Duration::from_millis(1)),
+            Settled::Done(None),
+            "nothing to write twice"
+        );
+        assert!(
+            tracker.moved(at(7, 8), start + SETTLE),
+            "and the next drag starts a saver again"
+        );
     }
 }

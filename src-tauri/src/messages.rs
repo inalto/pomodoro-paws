@@ -34,6 +34,10 @@ pub const FILE_WRITE_FAILED: &str = "Non riesco a scrivere il file";
 pub const FILE_READ_FAILED: &str = "Non riesco a leggere il file";
 pub const FILE_TOO_LARGE: &str = "Il file è troppo grande (massimo 50 MB).";
 pub const FILE_NOT_TEXT: &str = "Il file non è un testo valido.";
+pub const CHARACTER_TOO_LARGE: &str = "Il personaggio è troppo grande (massimo 80 KB).";
+pub const CHARACTER_NOT_VALID: &str = "Questo non è un personaggio da esportare.";
+pub const CHARACTER_FILE_NAME: &str =
+    "Il nome del file deve finire con .json (per esempio gatto.pkc.json).";
 
 // --- Notifications ----------------------------------------------------------
 
@@ -55,22 +59,37 @@ mod tests {
 
     #[test]
     fn notification_text_follows_the_phase_that_ended() {
-        assert_eq!(phase_completed(Phase::Focus, Phase::ShortBreak, false), "Focus completato. Tempo di pausa!");
+        assert_eq!(
+            phase_completed(Phase::Focus, Phase::ShortBreak, false),
+            "Focus completato. Tempo di pausa!"
+        );
         assert_eq!(
             phase_completed(Phase::Focus, Phase::LongBreak, false),
             "Focus completato. Tempo di una pausa lunga!"
         );
-        assert_eq!(phase_completed(Phase::ShortBreak, Phase::Focus, false), "Pausa finita. Si riparte?");
-        assert_eq!(phase_completed(Phase::LongBreak, Phase::Focus, false), "Pausa finita. Si riparte?");
+        assert_eq!(
+            phase_completed(Phase::ShortBreak, Phase::Focus, false),
+            "Pausa finita. Si riparte?"
+        );
+        assert_eq!(
+            phase_completed(Phase::LongBreak, Phase::Focus, false),
+            "Pausa finita. Si riparte?"
+        );
     }
 
     #[test]
     fn notification_text_says_when_the_next_phase_already_runs() {
-        assert_eq!(phase_completed(Phase::Focus, Phase::ShortBreak, true), "Focus completato. La pausa è iniziata.");
+        assert_eq!(
+            phase_completed(Phase::Focus, Phase::ShortBreak, true),
+            "Focus completato. La pausa è iniziata."
+        );
         assert_eq!(
             phase_completed(Phase::Focus, Phase::LongBreak, true),
             "Focus completato. La pausa lunga è iniziata."
         );
-        assert_eq!(phase_completed(Phase::LongBreak, Phase::Focus, true), "Pausa finita. Il focus è ripartito.");
+        assert_eq!(
+            phase_completed(Phase::LongBreak, Phase::Focus, true),
+            "Pausa finita. Il focus è ripartito."
+        );
     }
 }

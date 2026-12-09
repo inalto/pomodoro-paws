@@ -19,7 +19,9 @@ use serde_json::Value;
 
 use crate::api::{Ctx, Envelope, Event, Outcome, Request, Response, TimerCommand};
 use crate::messages as msg;
-use crate::model::{keys, Goal, ImportReport, Session, Settings, Snapshot, TimerStatus, TodaySummary};
+use crate::model::{
+    keys, Goal, ImportReport, Session, Settings, Snapshot, TimerStatus, TodaySummary,
+};
 use crate::stats;
 use crate::store::{Store, StoreError, StoreResult};
 use crate::time::{day_key, local_day, parse_day_key, MAX_TZ_OFFSET_MIN, MS_PER_DAY};
@@ -65,13 +67,22 @@ impl<S: Store> Engine<S> {
             .and_then(|json| serde_json::from_str::<Value>(&json).ok())
             .unwrap_or(Value::Null);
         scrub_tombstones(&mut store);
-        Ok(Self { store, settings, timer, prefs, device_id, last_error_detail: None })
+        Ok(Self {
+            store,
+            settings,
+            timer,
+            prefs,
+            device_id,
+            last_error_detail: None,
+        })
     }
 
     pub fn handle(&mut self, request: Request, ctx: &Ctx) -> Outcome {
         // An absurd offset from the host must not scatter sessions across the calendar.
         let ctx = &Ctx {
-            tz_offset_min: ctx.tz_offset_min.clamp(-MAX_TZ_OFFSET_MIN, MAX_TZ_OFFSET_MIN),
+            tz_offset_min: ctx
+                .tz_offset_min
+                .clamp(-MAX_TZ_OFFSET_MIN, MAX_TZ_OFFSET_MIN),
             ..ctx.clone()
         };
         self.last_error_detail = None;
@@ -81,7 +92,9 @@ impl<S: Store> Engine<S> {
             .and_then(|()| self.dispatch(request, ctx, &mut events));
         let response = result.unwrap_or_else(|error| {
             self.last_error_detail = Some(error.to_string());
-            Response::Error { message: msg::STORAGE_FAILED.to_string() }
+            Response::Error {
+                message: msg::STORAGE_FAILED.to_string(),
+            }
         });
         Outcome { response, events }
     }
@@ -101,13 +114,18 @@ impl<S: Store> Engine<S> {
             Err(error) => {
                 self.last_error_detail = Some(error.to_string());
                 Outcome {
-                    response: Response::Error { message: msg::INVALID_REQUEST.to_string() },
+                    response: Response::Error {
+                        message: msg::INVALID_REQUEST.to_string(),
+                    },
                     events: Vec::new(),
                 }
             }
         };
         serde_json::to_string(&outcome).unwrap_or_else(|_| {
-            format!(r#"{{"response":{{"type":"error","message":"{}"}},"events":[]}}"#, msg::INVALID_REQUEST)
+            format!(
+                r#"{{"response":{{"type":"error","message":"{}"}},"events":[]}}"#,
+                msg::INVALID_REQUEST
+            )
         })
     }
 
@@ -140,13 +158,16 @@ impl<S: Store> Engine<S> {
             // The opposite case: the clock was set back and the end is out of reach.
             let mut next = self.timer.clone();
             if next.reanchor(ctx.now_ms) && self.save_timer(next)? {
-                events.push(Event::TimerChanged { timer: self.timer.state.clone() });
+                events.push(Event::TimerChanged {
+                    timer: self.timer.state.clone(),
+                });
             }
             return Ok(());
         }
         let new_id = self.fresh_id(ctx)?;
         let mut next = self.timer.clone();
-        let Some(completion) = next.tick(&self.settings, ctx.now_ms, ctx.tz_offset_min, &new_id) else {
+        let Some(completion) = next.tick(&self.settings, ctx.now_ms, ctx.tz_offset_min, &new_id)
+        else {
             return Ok(());
         };
         let session = completion.ended.into_session(&self.device_id, ctx.now_ms);
@@ -159,13 +180,24 @@ impl<S: Store> Engine<S> {
             next_phase: completion.next_phase,
             auto_started: completion.auto_started,
         });
-        events.push(Event::TimerChanged { timer: self.timer.state.clone() });
+        events.push(Event::TimerChanged {
+            timer: self.timer.state.clone(),
+        });
         events.push(Event::DataChanged);
         Ok(())
     }
 
-    fn dispatch(&mut self, request: Request, ctx: &Ctx, events: &mut Vec<Event>) -> StoreResult<Response> {
-        let error = |message: &str| Ok(Response::Error { message: message.to_string() });
+    fn dispatch(
+        &mut self,
+        request: Request,
+        ctx: &Ctx,
+        events: &mut Vec<Event>,
+    ) -> StoreResult<Response> {
+        let error = |message: &str| {
+            Ok(Response::Error {
+                message: message.to_string(),
+            })
+        };
         match request {
             Request::GetSnapshot => Ok(Response::Snapshot {
                 snapshot: Snapshot {
@@ -180,11 +212,15 @@ impl<S: Store> Engine<S> {
             Request::Timer { command } => self.timer_command(command, ctx, events),
             Request::SetSettings { settings } => {
                 self.apply_settings(settings, events)?;
-                Ok(Response::Settings { settings: self.settings.clone() })
+                Ok(Response::Settings {
+                    settings: self.settings.clone(),
+                })
             }
             Request::SetPrefs { prefs } => {
                 self.apply_prefs(prefs, events)?;
-                Ok(Response::Prefs { prefs: self.prefs.clone() })
+                Ok(Response::Prefs {
+                    prefs: self.prefs.clone(),
+                })
             }
             Request::SetGoal { date, target } => {
                 if parse_day_key(&date).is_none() {
@@ -226,14 +262,20 @@ impl<S: Store> Engine<S> {
                 Ok(Response::Ok)
             }
             Request::GetStats => Ok(Response::Stats {
-                stats: stats::compute(&self.store.all_sessions(false)?, ctx.now_ms, ctx.tz_offset_min),
+                stats: stats::compute(
+                    &self.store.all_sessions(false)?,
+                    ctx.now_ms,
+                    ctx.tz_offset_min,
+                ),
             }),
             Request::GetDay { date } => {
                 let Some(day) = parse_day_key(&date) else {
                     return error(msg::INVALID_DATE);
                 };
                 let goal = self.store.get_goal(&date)?.and_then(|goal| goal.target);
-                Ok(Response::Day { day: stats::day_detail(day, goal, self.sessions_around(day)?) })
+                Ok(Response::Day {
+                    day: stats::day_detail(day, goal, self.sessions_around(day)?),
+                })
             }
             Request::RecentTasks { limit } => Ok(Response::Tasks {
                 tasks: stats::recent_tasks(&self.store.all_sessions(false)?, limit as usize),
@@ -262,7 +304,12 @@ impl<S: Store> Engine<S> {
         }
     }
 
-    fn timer_command(&mut self, command: TimerCommand, ctx: &Ctx, events: &mut Vec<Event>) -> StoreResult<Response> {
+    fn timer_command(
+        &mut self,
+        command: TimerCommand,
+        ctx: &Ctx,
+        events: &mut Vec<Event>,
+    ) -> StoreResult<Response> {
         let now = ctx.now_ms;
         let mut next = self.timer.clone();
         let mut ended = None;
@@ -285,24 +332,31 @@ impl<S: Store> Engine<S> {
             TimerCommand::SetTask { task } => next.set_task(&task),
             TimerCommand::SelectPhase { phase } => {
                 if !next.select_phase(&self.settings, phase) {
-                    return Ok(Response::Error { message: msg::SELECT_PHASE_NOT_IDLE.to_string() });
+                    return Ok(Response::Error {
+                        message: msg::SELECT_PHASE_NOT_IDLE.to_string(),
+                    });
                 }
             }
         }
         let recorded = match ended {
             Some(ended) => {
-                self.store.upsert_session(&ended.into_session(&self.device_id, now))?;
+                self.store
+                    .upsert_session(&ended.into_session(&self.device_id, now))?;
                 true
             }
             None => false,
         };
         if self.save_timer(next)? {
-            events.push(Event::TimerChanged { timer: self.timer.state.clone() });
+            events.push(Event::TimerChanged {
+                timer: self.timer.state.clone(),
+            });
         }
         if recorded {
             events.push(Event::DataChanged);
         }
-        Ok(Response::Timer { timer: self.timer.state.clone() })
+        Ok(Response::Timer {
+            timer: self.timer.state.clone(),
+        })
     }
 
     /// Persists `next` and makes it current. `Ok(false)` if nothing changed (nothing written).
@@ -336,9 +390,13 @@ impl<S: Store> Engine<S> {
             return Err(error);
         }
         self.settings = settings;
-        events.push(Event::SettingsChanged { settings: self.settings.clone() });
+        events.push(Event::SettingsChanged {
+            settings: self.settings.clone(),
+        });
         if timer_changed {
-            events.push(Event::TimerChanged { timer: self.timer.state.clone() });
+            events.push(Event::TimerChanged {
+                timer: self.timer.state.clone(),
+            });
         }
         Ok(())
     }
@@ -346,12 +404,23 @@ impl<S: Store> Engine<S> {
     fn apply_prefs(&mut self, prefs: Value, events: &mut Vec<Event>) -> StoreResult<()> {
         self.store.kv_set(keys::PREFS, &to_json(&prefs)?)?;
         self.prefs = prefs;
-        events.push(Event::PrefsChanged { prefs: self.prefs.clone() });
+        events.push(Event::PrefsChanged {
+            prefs: self.prefs.clone(),
+        });
         Ok(())
     }
 
-    fn import(&mut self, data: &str, dry_run: bool, events: &mut Vec<Event>) -> StoreResult<ImportReport> {
-        let rejected = |errors: Vec<String>| ImportReport { dry_run, errors, ..ImportReport::default() };
+    fn import(
+        &mut self,
+        data: &str,
+        dry_run: bool,
+        events: &mut Vec<Event>,
+    ) -> StoreResult<ImportReport> {
+        let rejected = |errors: Vec<String>| ImportReport {
+            dry_run,
+            errors,
+            ..ImportReport::default()
+        };
         let file = match transfer::parse_detailed(data) {
             Ok(file) => file,
             Err(rejection) => {
@@ -359,8 +428,15 @@ impl<S: Store> Engine<S> {
                 return Ok(rejected(rejection.errors));
             }
         };
-        let plan = transfer::plan(&file, &self.store.all_sessions(true)?, &self.store.all_goals()?);
-        let mut report = ImportReport { dry_run, ..plan.report };
+        let plan = transfer::plan(
+            &file,
+            &self.store.all_sessions(true)?,
+            &self.store.all_goals()?,
+        );
+        let mut report = ImportReport {
+            dry_run,
+            ..plan.report
+        };
         if dry_run {
             return Ok(report);
         }
@@ -406,7 +482,10 @@ impl<S: Store> Engine<S> {
 
     fn today(&self, ctx: &Ctx) -> StoreResult<TodaySummary> {
         let day = local_day(ctx.now_ms, ctx.tz_offset_min);
-        let goal = self.store.get_goal(&day_key(day))?.and_then(|goal| goal.target);
+        let goal = self
+            .store
+            .get_goal(&day_key(day))?
+            .and_then(|goal| goal.target);
         Ok(stats::today_summary(day, goal, &self.sessions_around(day)?))
     }
 
@@ -421,7 +500,10 @@ impl<S: Store> Engine<S> {
 
     /// A stored session that has not been deleted.
     fn live_session(&self, id: &str) -> StoreResult<Option<Session>> {
-        Ok(self.store.get_session(id)?.filter(|session| !session.deleted))
+        Ok(self
+            .store
+            .get_session(id)?
+            .filter(|session| !session.deleted))
     }
 
     /// The id for a session about to start: the host's `new_id`, unless it is unusable
@@ -443,7 +525,8 @@ impl<S: Store> Engine<S> {
     }
 
     fn id_is_free(&self, id: &str) -> StoreResult<bool> {
-        Ok(self.timer.state.session_id.as_deref() != Some(id) && self.store.get_session(id)?.is_none())
+        Ok(self.timer.state.session_id.as_deref() != Some(id)
+            && self.store.get_session(id)?.is_none())
     }
 }
 
@@ -455,7 +538,10 @@ fn scrub_tombstones<S: Store>(store: &mut S) {
     let Ok(sessions) = store.all_sessions(true) else {
         return;
     };
-    for mut session in sessions.into_iter().filter(|s| s.deleted && !s.task.is_empty()) {
+    for mut session in sessions
+        .into_iter()
+        .filter(|s| s.deleted && !s.task.is_empty())
+    {
         session.task.clear();
         if store.upsert_session(&session).is_err() {
             return;

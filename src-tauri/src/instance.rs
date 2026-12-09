@@ -6,7 +6,7 @@
 //! - the single-instance plugin (registered in `lib.rs`): launching the app again hands
 //!   over to the copy that is running, which comes to the front, and the new one exits
 //!   before it opens anything. The plugin tells copies apart by the app identifier, so it
-//!   is left out when `POMODORO_KITTY_DATA_DIR` chooses another directory (portable
+//!   is left out when `POMODORO_PAWS_DATA_DIR` chooses another directory (portable
 //!   installs, tests): those must be able to run next to the installed app;
 //! - [`claim`], always: an exclusive lock on a file in the data directory, held for as
 //!   long as the process lives. Whatever the plugin cannot see (another session of the
@@ -18,7 +18,7 @@ use std::io;
 use std::path::Path;
 
 /// File name of the lock inside the data directory. It stays there, empty, between runs.
-pub const LOCK_FILE_NAME: &str = "pomodoro-kitty.lock";
+pub const LOCK_FILE_NAME: &str = "pomodoro-paws.lock";
 
 /// Proof that this process is the one using the data directory. Dropping it frees the
 /// directory for another process.
@@ -70,7 +70,10 @@ mod tests {
         assert!(matches!(first, Claim::Held(_)), "{first:?}");
         // What a second copy of the app started on the same directory finds.
         assert!(matches!(claim(dir.path()), Claim::Taken));
-        assert!(matches!(claim(dir.path()), Claim::Taken), "asking again changes nothing");
+        assert!(
+            matches!(claim(dir.path()), Claim::Taken),
+            "asking again changes nothing"
+        );
 
         // The first copy is closed (or crashed: the system drops its lock either way).
         drop(first);
@@ -98,6 +101,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let _held = claim(dir.path());
         // The database opens normally next to a held lock.
-        crate::sqlite_store::SqliteStore::open(&dir.path().join(crate::sqlite_store::DB_FILE_NAME)).unwrap();
+        crate::sqlite_store::SqliteStore::open(&dir.path().join(crate::sqlite_store::DB_FILE_NAME))
+            .unwrap();
     }
 }

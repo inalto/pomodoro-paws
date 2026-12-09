@@ -30,7 +30,10 @@ impl PkEngine {
     /// the next save erase the user's history: the host must keep the text aside and warn,
     /// then try [`PkEngine::recover`] or start fresh.
     #[wasm_bindgen(constructor)]
-    pub fn new(saved_state_json: Option<String>, seed_device_id: &str) -> Result<PkEngine, JsError> {
+    pub fn new(
+        saved_state_json: Option<String>,
+        seed_device_id: &str,
+    ) -> Result<PkEngine, JsError> {
         open(saved_state_json.as_deref(), seed_device_id).map_err(|reason| JsError::new(&reason))
     }
 
@@ -53,7 +56,8 @@ impl PkEngine {
     /// `envelope_json` = serialized `Envelope`; returns a serialized `Outcome`.
     /// Never throws: an invalid envelope gives an `error` response with no events.
     pub fn call(&mut self, envelope_json: &str, now_ms: f64, new_id: &str) -> String {
-        self.engine.handle_json(envelope_json, to_ms(now_ms), new_id)
+        self.engine
+            .handle_json(envelope_json, to_ms(now_ms), new_id)
     }
 
     /// The technical reason behind the last `call` that failed or was only partly done
@@ -78,9 +82,13 @@ impl PkEngine {
 fn open(saved_state_json: Option<&str>, seed_device_id: &str) -> Result<PkEngine, String> {
     let store = match saved_state_json.filter(|json| !json.trim().is_empty()) {
         None => MemoryStore::new(),
-        Some(json) => MemoryStore::from_json(json).map_err(|error| format!("saved state unreadable: {error}"))?,
+        Some(json) => MemoryStore::from_json(json)
+            .map_err(|error| format!("saved state unreadable: {error}"))?,
     };
-    Ok(PkEngine { engine: engine_over(store, seed_device_id)?, skipped_rows: 0 })
+    Ok(PkEngine {
+        engine: engine_over(store, seed_device_id)?,
+        skipped_rows: 0,
+    })
 }
 
 /// [`PkEngine::recover`], with a plain error.
@@ -117,24 +125,59 @@ mod tests {
     }
 
     fn sessions(engine: &mut PkEngine) -> Vec<Value> {
-        let out = call(engine, json!({ "type": "list_sessions", "from_ms": 0, "to_ms": 9_007_199_254_740_991_i64 }), T0);
-        out["response"]["sessions"].as_array().expect("a session list").clone()
+        let out = call(
+            engine,
+            json!({ "type": "list_sessions", "from_ms": 0, "to_ms": 9_007_199_254_740_991_i64 }),
+            T0,
+        );
+        out["response"]["sessions"]
+            .as_array()
+            .expect("a session list")
+            .clone()
     }
 
     /// A saved state with two completed pomodoros, a goal, settings and prefs.
     fn saved_state() -> String {
         let mut engine = open(None, "device-a").unwrap();
-        call(&mut engine, json!({ "type": "set_settings", "settings": { "focus_min": 25, "cycles_before_long": 3 } }), T0);
-        call(&mut engine, json!({ "type": "set_prefs", "prefs": { "theme": "dark" } }), T0);
-        call(&mut engine, json!({ "type": "set_goal", "date": "2026-12-09", "target": 6 }), T0);
+        call(
+            &mut engine,
+            json!({ "type": "set_settings", "settings": { "focus_min": 25, "cycles_before_long": 3 } }),
+            T0,
+        );
+        call(
+            &mut engine,
+            json!({ "type": "set_prefs", "prefs": { "theme": "dark" } }),
+            T0,
+        );
+        call(
+            &mut engine,
+            json!({ "type": "set_goal", "date": "2026-12-09", "target": 6 }),
+            T0,
+        );
         let mut now = T0;
         for task in ["uno", "due"] {
-            call(&mut engine, json!({ "type": "timer", "command": { "type": "set_task", "task": task } }), now);
-            call(&mut engine, json!({ "type": "timer", "command": { "type": "start" } }), now);
+            call(
+                &mut engine,
+                json!({ "type": "timer", "command": { "type": "set_task", "task": task } }),
+                now,
+            );
+            call(
+                &mut engine,
+                json!({ "type": "timer", "command": { "type": "start" } }),
+                now,
+            );
             now += FOCUS_MS;
-            let done = call(&mut engine, json!({ "type": "timer", "command": { "type": "tick" } }), now);
+            let done = call(
+                &mut engine,
+                json!({ "type": "timer", "command": { "type": "tick" } }),
+                now,
+            );
             assert_eq!(done["events"][0]["type"], "phase_completed");
-            call(&mut engine, json!({ "type": "timer", "command": { "type": "skip" } }), now);
+            call(
+                &mut engine,
+                json!({ "type": "timer", "command": { "type": "skip" } }),
+                now,
+            );
         }
         assert_eq!(sessions(&mut engine).len(), 2);
         engine.save()
@@ -164,7 +207,11 @@ mod tests {
         let saved = saved_state();
         let mut engine = open(Some(&saved), "device-b").unwrap();
         assert_eq!(sessions(&mut engine).len(), 2);
-        assert_eq!(engine.save(), saved, "loading changes nothing, the stored device id included");
+        assert_eq!(
+            engine.save(),
+            saved,
+            "loading changes nothing, the stored device id included"
+        );
     }
 
     #[test]
@@ -190,7 +237,9 @@ mod tests {
             &one_missing_field,
         ] {
             match open(Some(bad), "device-a") {
-                Ok(_) => panic!("{bad}: loaded as if nothing were wrong; the next save would erase the history"),
+                Ok(_) => panic!(
+                    "{bad}: loaded as if nothing were wrong; the next save would erase the history"
+                ),
                 Err(reason) => assert!(reason.starts_with("saved state unreadable: "), "{reason}"),
             }
         }
@@ -209,8 +258,14 @@ mod tests {
         assert_eq!(kept.len(), 1, "the readable session survives");
         let snapshot = call(&mut engine, json!({ "type": "get_snapshot" }), T0);
         let snapshot = &snapshot["response"]["snapshot"];
-        assert_eq!(snapshot["device_id"], "device-a", "the device keeps its identity");
-        assert_eq!(snapshot["settings"]["cycles_before_long"], 3, "settings survive");
+        assert_eq!(
+            snapshot["device_id"], "device-a",
+            "the device keeps its identity"
+        );
+        assert_eq!(
+            snapshot["settings"]["cycles_before_long"], 3,
+            "settings survive"
+        );
         assert_eq!(snapshot["prefs"]["theme"], "dark", "prefs survive");
         assert_eq!(snapshot["today"]["goal"], 6, "goals survive");
         // What it saves from now on is a state the constructor accepts again.
@@ -222,10 +277,19 @@ mod tests {
         let mut whole = salvage(&saved, "device-b").unwrap();
         assert_eq!((whole.skipped_rows(), sessions(&mut whole).len()), (0, 2));
         assert_eq!(whole.save(), saved);
-        for hopeless in ["", "not json at all", "null", "[1,2]", &saved[..saved.len() - 7]] {
+        for hopeless in [
+            "",
+            "not json at all",
+            "null",
+            "[1,2]",
+            &saved[..saved.len() - 7],
+        ] {
             match salvage(hopeless, "device-a") {
                 Ok(_) => panic!("{hopeless}: nothing to recover"),
-                Err(reason) => assert!(reason.starts_with("saved state cannot be recovered: "), "{reason}"),
+                Err(reason) => assert!(
+                    reason.starts_with("saved state cannot be recovered: "),
+                    "{reason}"
+                ),
             }
         }
     }
@@ -235,12 +299,21 @@ mod tests {
         let mut engine = open(None, "device-a").unwrap();
         assert_eq!(engine.last_error_detail(), None);
 
-        let out = call(&mut engine, json!({ "type": "import", "data": "{\"format\":\"pomodoro-kitty\",\"version\":1,\"exported_at_ms\":1.5}" }), T0);
+        let out = call(
+            &mut engine,
+            json!({ "type": "import", "data": "{\"format\":\"pomodoro-paws\",\"version\":1,\"exported_at_ms\":1.5}" }),
+            T0,
+        );
         let errors = out["response"]["report"]["errors"].as_array().unwrap();
         assert_eq!(errors.len(), 1);
         let shown = errors[0].as_str().unwrap();
-        assert!(!shown.contains("invalid type") && !shown.contains("expected"), "{shown}");
-        assert!(engine.last_error_detail().is_some_and(|detail| detail.contains("1.5")));
+        assert!(
+            !shown.contains("invalid type") && !shown.contains("expected"),
+            "{shown}"
+        );
+        assert!(engine
+            .last_error_detail()
+            .is_some_and(|detail| detail.contains("1.5")));
 
         let out: Value = serde_json::from_str(&engine.call("{{{", T0, "id")).unwrap();
         assert_eq!(out["response"]["type"], "error");

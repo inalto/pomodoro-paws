@@ -83,8 +83,12 @@ pub fn task_totals<'a>(sessions: impl IntoIterator<Item = &'a Session>) -> Vec<T
     for session in sessions.into_iter().filter(|s| is_focus(s)) {
         let group = by_task
             .entry(task_key(&session.task))
-            .or_insert_with(|| Group { latest: session, totals: PeriodStats::default() });
-        let newer = (session.started_at_ms, session.id.as_str()) > (group.latest.started_at_ms, group.latest.id.as_str());
+            .or_insert_with(|| Group {
+                latest: session,
+                totals: PeriodStats::default(),
+            });
+        let newer = (session.started_at_ms, session.id.as_str())
+            > (group.latest.started_at_ms, group.latest.id.as_str());
         if newer {
             group.latest = session;
         }
@@ -99,14 +103,21 @@ pub fn task_totals<'a>(sessions: impl IntoIterator<Item = &'a Session>) -> Vec<T
         })
         .collect();
     // Stable sort over a name-ordered list: equal totals stay in name order.
-    totals.sort_by(|a, b| b.focus_ms.cmp(&a.focus_ms).then(b.pomodoros.cmp(&a.pomodoros)));
+    totals.sort_by(|a, b| {
+        b.focus_ms
+            .cmp(&a.focus_ms)
+            .then(b.pomodoros.cmp(&a.pomodoros))
+    });
     totals
 }
 
 /// Pomodoros and focus time of the sessions that started on local day `day`.
 pub fn day_totals(day: i64, sessions: &[Session]) -> PeriodStats {
     let mut totals = PeriodStats::default();
-    for session in sessions.iter().filter(|s| is_focus(s) && session_day(s) == day) {
+    for session in sessions
+        .iter()
+        .filter(|s| is_focus(s) && session_day(s) == day)
+    {
         add(&mut totals, session);
     }
     totals
@@ -129,7 +140,11 @@ pub fn day_detail(day: i64, goal: Option<u32>, sessions: Vec<Session>) -> DayDet
         .into_iter()
         .filter(|s| !s.deleted && session_day(s) == day)
         .collect();
-    sessions.sort_by(|a, b| a.started_at_ms.cmp(&b.started_at_ms).then_with(|| a.id.cmp(&b.id)));
+    sessions.sort_by(|a, b| {
+        a.started_at_ms
+            .cmp(&b.started_at_ms)
+            .then_with(|| a.id.cmp(&b.id))
+    });
     let totals = day_totals(day, &sessions);
     let by_task = task_totals(&sessions);
     DayDetail {
@@ -149,7 +164,11 @@ pub fn recent_tasks(sessions: &[Session], limit: usize) -> Vec<String> {
         .iter()
         .filter(|s| is_focus(s) && !s.task.is_empty())
         .collect();
-    focus.sort_by(|a, b| b.started_at_ms.cmp(&a.started_at_ms).then_with(|| b.id.cmp(&a.id)));
+    focus.sort_by(|a, b| {
+        b.started_at_ms
+            .cmp(&a.started_at_ms)
+            .then_with(|| b.id.cmp(&a.id))
+    });
     let mut seen = BTreeSet::new();
     let mut tasks = Vec::new();
     for session in focus {
@@ -199,7 +218,11 @@ pub fn compute(sessions: &[Session], now_ms: i64, tz_offset_min: i32) -> Stats {
 
     // Today not done yet must not break a streak that reached yesterday.
     let mut current_streak = 0u32;
-    let mut cursor = if is_active(today) { today } else { today.saturating_sub(1) };
+    let mut cursor = if is_active(today) {
+        today
+    } else {
+        today.saturating_sub(1)
+    };
     while is_active(cursor) {
         current_streak += 1;
         cursor -= 1;
@@ -209,7 +232,11 @@ pub fn compute(sessions: &[Session], now_ms: i64, tz_offset_min: i32) -> Stats {
     let mut run = 0u32;
     let mut previous: Option<i64> = None;
     for (day, _) in &active {
-        run = if previous == Some(day - 1) { run + 1 } else { 1 };
+        run = if previous == Some(day - 1) {
+            run + 1
+        } else {
+            1
+        };
         best_streak = best_streak.max(run);
         previous = Some(*day);
     }
@@ -224,8 +251,14 @@ pub fn compute(sessions: &[Session], now_ms: i64, tz_offset_min: i32) -> Stats {
         if parse_day_key(&date) != Some(*day) {
             continue;
         }
-        if best_day.as_ref().is_none_or(|best| *pomodoros > best.pomodoros) {
-            best_day = Some(BestDay { date, pomodoros: *pomodoros });
+        if best_day
+            .as_ref()
+            .is_none_or(|best| *pomodoros > best.pomodoros)
+        {
+            best_day = Some(BestDay {
+                date,
+                pomodoros: *pomodoros,
+            });
         }
     }
 
@@ -339,8 +372,19 @@ mod tests {
         // The session's own offset decides its day, not the offset of whoever is looking.
         let sessions = vec![rome, new_york];
         for viewer_offset in [-300, 0, 60] {
-            let stats = compute(&sessions, at("2026-12-10", 12, 0, viewer_offset), viewer_offset);
-            let find = |date: &str| stats.heatmap.iter().find(|c| c.date == date).unwrap().pomodoros;
+            let stats = compute(
+                &sessions,
+                at("2026-12-10", 12, 0, viewer_offset),
+                viewer_offset,
+            );
+            let find = |date: &str| {
+                stats
+                    .heatmap
+                    .iter()
+                    .find(|c| c.date == date)
+                    .unwrap()
+                    .pomodoros
+            };
             assert_eq!(find("2026-12-10"), 1);
             assert_eq!(find("2026-12-08"), 1);
             assert_eq!(find("2026-12-09"), 0);
@@ -349,9 +393,18 @@ mod tests {
 
         // "Today" itself follows the viewer's offset: 23:30 UTC is tomorrow in Rome.
         let late = at("2026-12-09", 23, 30, 0);
-        assert_eq!(compute(&[], late, 60).last_30_days.last().unwrap().date, "2026-12-10");
-        assert_eq!(compute(&[], late, 0).last_30_days.last().unwrap().date, "2026-12-09");
-        assert_eq!(compute(&[], late, -300).last_30_days.last().unwrap().date, "2026-12-09");
+        assert_eq!(
+            compute(&[], late, 60).last_30_days.last().unwrap().date,
+            "2026-12-10"
+        );
+        assert_eq!(
+            compute(&[], late, 0).last_30_days.last().unwrap().date,
+            "2026-12-09"
+        );
+        assert_eq!(
+            compute(&[], late, -300).last_30_days.last().unwrap().date,
+            "2026-12-09"
+        );
 
         // The hour of the day is local too.
         let stats = compute(&sessions, late, 0);
@@ -368,8 +421,15 @@ mod tests {
             focus("mon", at("2026-12-07", 9, 0, offset), offset),
             focus("tue", at("2026-12-08", 23, 50, offset), offset),
         ];
-        assert_eq!(day_key(local_day(sessions[1].ended_at_ms, offset)), "2026-12-09");
-        assert_eq!(day_key(session_day(&sessions[1])), "2026-12-08", "it counts where it started");
+        assert_eq!(
+            day_key(local_day(sessions[1].ended_at_ms, offset)),
+            "2026-12-09"
+        );
+        assert_eq!(
+            day_key(session_day(&sessions[1])),
+            "2026-12-08",
+            "it counts where it started"
+        );
 
         // Just after it ends (Wed 00:20, nothing done yet today): the streak still stands.
         let stats = compute(&sessions, at("2026-12-09", 0, 20, offset), offset);
@@ -404,8 +464,14 @@ mod tests {
 
         // Five in a row long ago, a gap, then three ending today.
         let sessions = one_per_day(&[
-            "2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05",
-            "2026-12-07", "2026-12-08", "2026-12-09",
+            "2026-11-01",
+            "2026-11-02",
+            "2026-11-03",
+            "2026-11-04",
+            "2026-11-05",
+            "2026-12-07",
+            "2026-12-08",
+            "2026-12-09",
         ]);
         let stats = compute(&sessions, now, 0);
         assert_eq!(stats.current_streak, 3);
@@ -430,7 +496,10 @@ mod tests {
         let not_pomodoros = vec![
             focus("ok", at("2026-12-07", 10, 0, 0), 0),
             incomplete(focus("half", at("2026-12-08", 10, 0, 0), 0), 10 * MIN),
-            of_phase(focus("break", at("2026-12-08", 11, 0, 0), 0), Phase::ShortBreak),
+            of_phase(
+                focus("break", at("2026-12-08", 11, 0, 0), 0),
+                Phase::ShortBreak,
+            ),
             deleted(focus("gone", at("2026-12-08", 12, 0, 0), 0)),
             focus("today", at("2026-12-09", 10, 0, 0), 0),
         ];
@@ -440,13 +509,25 @@ mod tests {
 
         // Streaks cross month and year boundaries.
         let new_year = one_per_day(&["2026-12-30", "2026-12-31", "2027-01-01"]);
-        assert_eq!(compute(&new_year, at("2027-01-01", 23, 0, 0), 0).current_streak, 3);
+        assert_eq!(
+            compute(&new_year, at("2027-01-01", 23, 0, 0), 0).current_streak,
+            3
+        );
     }
 
     #[test]
     fn heatmap_has_53_weeks_aligned_to_monday() {
         // Check every weekday as "today", including a Monday and a Sunday.
-        for date in ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2024-02-29"] {
+        for date in [
+            "2026-12-07",
+            "2026-12-08",
+            "2026-12-09",
+            "2026-12-10",
+            "2026-12-11",
+            "2026-12-12",
+            "2026-12-13",
+            "2024-02-29",
+        ] {
             let today = parse_day_key(date).unwrap();
             let stats = compute(&[], at(date, 12, 0, 0), 0);
             let cells = &stats.heatmap;
@@ -458,14 +539,24 @@ mod tests {
             for (i, cell) in cells.iter().enumerate() {
                 let day = parse_day_key(&cell.date).expect("valid date");
                 assert_eq!(day, first + i as i64, "cells are consecutive days");
-                assert_eq!(weekday(day) as usize, i % 7, "each column runs Monday to Sunday");
+                assert_eq!(
+                    weekday(day) as usize,
+                    i % 7,
+                    "each column runs Monday to Sunday"
+                );
                 assert_eq!(cell.future, day > today);
                 assert_eq!(cell.level, 0);
             }
-            let position = cells.iter().position(|c| c.date == date).expect("today is in the grid");
+            let position = cells
+                .iter()
+                .position(|c| c.date == date)
+                .expect("today is in the grid");
             assert!(position >= 52 * 7, "today is in the last week");
             assert_eq!(cells.iter().filter(|c| c.future).count(), 370 - position);
-            assert_eq!(cells.iter().filter(|c| c.future).count(), 6 - weekday(today) as usize);
+            assert_eq!(
+                cells.iter().filter(|c| c.future).count(),
+                6 - weekday(today) as usize
+            );
         }
     }
 
@@ -481,13 +572,26 @@ mod tests {
         for i in 0..5 {
             sessions.push(focus(&format!("p{i}"), at("2026-12-01", 8 + i, 0, 0), 0));
         }
-        sessions.push(incomplete(focus("half", at("2026-12-01", 20, 0, 0), 0), 7 * MIN));
-        sessions.push(incomplete(focus("only-half", at("2026-12-02", 20, 0, 0), 0), 7 * MIN));
+        sessions.push(incomplete(
+            focus("half", at("2026-12-01", 20, 0, 0), 0),
+            7 * MIN,
+        ));
+        sessions.push(incomplete(
+            focus("only-half", at("2026-12-02", 20, 0, 0), 0),
+            7 * MIN,
+        ));
         // Outside the grid (older than 53 weeks): counted all-time, not drawn.
         sessions.push(focus("old", at("2020-01-01", 9, 0, 0), 0));
 
         let stats = compute(&sessions, at("2026-12-09", 12, 0, 0), 0);
-        let find = |date: &str| stats.heatmap.iter().find(|c| c.date == date).unwrap().clone();
+        let find = |date: &str| {
+            stats
+                .heatmap
+                .iter()
+                .find(|c| c.date == date)
+                .unwrap()
+                .clone()
+        };
         let full = find("2026-12-01");
         assert_eq!((full.pomodoros, full.level), (5, 3));
         assert_eq!(full.focus_ms, 5 * 25 * MIN + 7 * MIN);
@@ -505,15 +609,36 @@ mod tests {
             focus("mon", at("2026-12-07", 0, 0, 0), 0),
             focus("today-1", at("2026-12-09", 9, 0, 0), 0),
             incomplete(focus("today-2", at("2026-12-09", 10, 0, 0), 0), 10 * MIN),
-            of_phase(focus("today-break", at("2026-12-09", 11, 0, 0), 0), Phase::LongBreak),
+            of_phase(
+                focus("today-break", at("2026-12-09", 11, 0, 0), 0),
+                Phase::LongBreak,
+            ),
             deleted(focus("today-deleted", at("2026-12-09", 12, 0, 0), 0)),
             focus("sun", at("2026-12-13", 23, 59, 0), 0),
             focus("next-mon", at("2026-12-14", 0, 0, 0), 0),
         ];
         let stats = compute(&sessions, at("2026-12-09", 13, 0, 0), 0);
-        assert_eq!(stats.today, PeriodStats { pomodoros: 1, focus_ms: 35 * MIN });
-        assert_eq!(stats.week, PeriodStats { pomodoros: 3, focus_ms: 85 * MIN });
-        assert_eq!(stats.all_time, PeriodStats { pomodoros: 5, focus_ms: 135 * MIN });
+        assert_eq!(
+            stats.today,
+            PeriodStats {
+                pomodoros: 1,
+                focus_ms: 35 * MIN
+            }
+        );
+        assert_eq!(
+            stats.week,
+            PeriodStats {
+                pomodoros: 3,
+                focus_ms: 85 * MIN
+            }
+        );
+        assert_eq!(
+            stats.all_time,
+            PeriodStats {
+                pomodoros: 5,
+                focus_ms: 135 * MIN
+            }
+        );
         assert_eq!(stats.completion_rate, 5.0 / 6.0);
         assert_eq!(stats.active_days, 5);
         assert_eq!(stats.daily_avg, 1.0);
@@ -521,7 +646,10 @@ mod tests {
         assert_eq!(stats.by_weekday, [2, 0, 1, 0, 0, 0, 2]);
         assert_eq!(stats.by_hour.len(), 24);
         assert_eq!(stats.by_hour[9], 1);
-        assert_eq!(stats.by_hour[10], 1, "only completed pomodoros: the 10:00 one is `sun-before`");
+        assert_eq!(
+            stats.by_hour[10], 1,
+            "only completed pomodoros: the 10:00 one is `sun-before`"
+        );
         assert_eq!(stats.by_hour[0], 2);
         assert_eq!(stats.by_hour[23], 1);
     }
@@ -539,12 +667,18 @@ mod tests {
         assert_eq!(stats.by_weekday, vec![0; 7]);
         assert_eq!(stats.last_30_days.len(), 30);
         // Only breaks, or only interrupted focus: still no division by zero.
-        let only_break = [of_phase(focus("b", at("2026-12-09", 9, 0, 0), 0), Phase::ShortBreak)];
+        let only_break = [of_phase(
+            focus("b", at("2026-12-09", 9, 0, 0), 0),
+            Phase::ShortBreak,
+        )];
         let stats = compute(&only_break, at("2026-12-09", 13, 0, 0), 0);
         assert_eq!((stats.completion_rate, stats.daily_avg), (0.0, 0.0));
         let only_half = [incomplete(focus("h", at("2026-12-09", 9, 0, 0), 0), MIN)];
         let stats = compute(&only_half, at("2026-12-09", 13, 0, 0), 0);
-        assert_eq!((stats.completion_rate, stats.daily_avg, stats.active_days), (0.0, 0.0, 0));
+        assert_eq!(
+            (stats.completion_rate, stats.daily_avg, stats.active_days),
+            (0.0, 0.0, 0)
+        );
         assert_eq!(stats.all_time.focus_ms, MIN);
     }
 
@@ -558,7 +692,10 @@ mod tests {
         let stats = compute(&sessions, at("2026-12-09", 13, 0, 0), 0);
         assert_eq!(
             stats.best_day,
-            Some(BestDay { date: "2026-11-20".into(), pomodoros: 3 }),
+            Some(BestDay {
+                date: "2026-11-20".into(),
+                pomodoros: 3
+            }),
             "on a tie the first day to reach the record keeps it"
         );
         assert_eq!(stats.active_days, 4);
@@ -581,13 +718,28 @@ mod tests {
         let sessions = vec![
             with_task(focus("t1", at("2026-12-09", 9, 0, 60), 60), "tesi"),
             with_task(focus("t2", at("2026-12-09", 10, 0, 60), 60), "tesi"),
-            with_task(incomplete(focus("t3", at("2026-12-09", 11, 0, 60), 60), 10 * MIN), "tesi"),
+            with_task(
+                incomplete(focus("t3", at("2026-12-09", 11, 0, 60), 60), 10 * MIN),
+                "tesi",
+            ),
             with_task(focus("m1", at("2026-12-09", 12, 0, 60), 60), "mail"),
             focus("none", at("2026-12-09", 13, 0, 60), 60),
-            with_task(incomplete(focus("z1", at("2026-12-09", 14, 0, 60), 60), 25 * MIN), "zeta"),
+            with_task(
+                incomplete(focus("z1", at("2026-12-09", 14, 0, 60), 60), 25 * MIN),
+                "zeta",
+            ),
             // Not counted: a break, a deleted session, another day.
-            with_task(of_phase(focus("br", at("2026-12-09", 15, 0, 60), 60), Phase::ShortBreak), "tesi"),
-            deleted(with_task(focus("del", at("2026-12-09", 16, 0, 60), 60), "tesi")),
+            with_task(
+                of_phase(
+                    focus("br", at("2026-12-09", 15, 0, 60), 60),
+                    Phase::ShortBreak,
+                ),
+                "tesi",
+            ),
+            deleted(with_task(
+                focus("del", at("2026-12-09", 16, 0, 60), 60),
+                "tesi",
+            )),
             with_task(focus("other", at("2026-12-10", 0, 0, 60), 60), "tesi"),
             with_task(focus("before", at("2026-12-08", 23, 59, 60), 60), "tesi"),
         ];
@@ -598,25 +750,51 @@ mod tests {
         assert_eq!(detail.pomodoros, 4);
         assert_eq!(detail.focus_ms, (4 * 25 + 10 + 25) * MIN);
         assert_eq!(
-            detail.sessions.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            detail
+                .sessions
+                .iter()
+                .map(|s| s.id.as_str())
+                .collect::<Vec<_>>(),
             ["t1", "t2", "t3", "m1", "none", "z1", "br"],
             "all live sessions of the day, breaks included, oldest first"
         );
         assert_eq!(
             detail.by_task,
             vec![
-                TaskTotal { task: "tesi".into(), pomodoros: 2, focus_ms: 60 * MIN },
+                TaskTotal {
+                    task: "tesi".into(),
+                    pomodoros: 2,
+                    focus_ms: 60 * MIN
+                },
                 // Same focus time: more pomodoros first, then by name ("" before "mail").
-                TaskTotal { task: String::new(), pomodoros: 1, focus_ms: 25 * MIN },
-                TaskTotal { task: "mail".into(), pomodoros: 1, focus_ms: 25 * MIN },
-                TaskTotal { task: "zeta".into(), pomodoros: 0, focus_ms: 25 * MIN },
+                TaskTotal {
+                    task: String::new(),
+                    pomodoros: 1,
+                    focus_ms: 25 * MIN
+                },
+                TaskTotal {
+                    task: "mail".into(),
+                    pomodoros: 1,
+                    focus_ms: 25 * MIN
+                },
+                TaskTotal {
+                    task: "zeta".into(),
+                    pomodoros: 0,
+                    focus_ms: 25 * MIN
+                },
             ]
         );
-        assert_eq!(detail.by_task.iter().map(|t| t.focus_ms).sum::<i64>(), detail.focus_ms);
+        assert_eq!(
+            detail.by_task.iter().map(|t| t.focus_ms).sum::<i64>(),
+            detail.focus_ms
+        );
 
         let summary = today_summary(day, None, &sessions);
         assert_eq!(summary.date, "2026-12-09");
-        assert_eq!((summary.pomodoros, summary.focus_ms, summary.goal), (4, detail.focus_ms, None));
+        assert_eq!(
+            (summary.pomodoros, summary.focus_ms, summary.goal),
+            (4, detail.focus_ms, None)
+        );
 
         let empty = day_detail(parse_day_key("2026-01-01").unwrap(), None, sessions);
         assert!(empty.sessions.is_empty() && empty.by_task.is_empty());
@@ -638,7 +816,10 @@ mod tests {
         assert_eq!(stats.top_tasks[0].task, "task 11");
         assert_eq!(stats.top_tasks[0].pomodoros, 12);
         assert_eq!(stats.top_tasks[9].task, "task 02");
-        assert!(stats.top_tasks.windows(2).all(|w| w[0].focus_ms >= w[1].focus_ms));
+        assert!(stats
+            .top_tasks
+            .windows(2)
+            .all(|w| w[0].focus_ms >= w[1].focus_ms));
     }
 
     #[test]
@@ -646,10 +827,19 @@ mod tests {
         let sessions = vec![
             with_task(focus("1", at("2026-12-01", 9, 0, 0), 0), "tesi"),
             with_task(focus("2", at("2026-12-02", 9, 0, 0), 0), "mail"),
-            with_task(incomplete(focus("3", at("2026-12-03", 9, 0, 0), 0), MIN), "tesi"),
+            with_task(
+                incomplete(focus("3", at("2026-12-03", 9, 0, 0), 0), MIN),
+                "tesi",
+            ),
             focus("4", at("2026-12-04", 9, 0, 0), 0),
-            with_task(of_phase(focus("5", at("2026-12-05", 9, 0, 0), 0), Phase::ShortBreak), "pausa"),
-            deleted(with_task(focus("6", at("2026-12-06", 9, 0, 0), 0), "cancellata")),
+            with_task(
+                of_phase(focus("5", at("2026-12-05", 9, 0, 0), 0), Phase::ShortBreak),
+                "pausa",
+            ),
+            deleted(with_task(
+                focus("6", at("2026-12-06", 9, 0, 0), 0),
+                "cancellata",
+            )),
             with_task(focus("7", at("2026-11-01", 9, 0, 0), 0), "vecchia"),
         ];
         assert_eq!(recent_tasks(&sessions, 10), ["tesi", "mail", "vecchia"]);
@@ -663,7 +853,10 @@ mod tests {
         let day = parse_day_key("2026-12-09").unwrap();
         let sessions = vec![
             with_task(focus("a", at("2026-12-09", 9, 0, 60), 60), "Tesi"),
-            with_task(incomplete(focus("b", at("2026-12-09", 10, 0, 60), 60), 10 * MIN), "tesi"),
+            with_task(
+                incomplete(focus("b", at("2026-12-09", 10, 0, 60), 60), 10 * MIN),
+                "tesi",
+            ),
             with_task(focus("c", at("2026-12-09", 11, 0, 60), 60), "TESI"),
             with_task(focus("d", at("2026-12-09", 12, 0, 60), 60), "Città"),
             with_task(focus("e", at("2026-12-09", 13, 0, 60), 60), "CITTÀ"),
@@ -676,14 +869,33 @@ mod tests {
             detail.by_task,
             vec![
                 // One row, named the way it was typed last.
-                TaskTotal { task: "TESI".into(), pomodoros: 2, focus_ms: 60 * MIN },
-                TaskTotal { task: "CITTÀ".into(), pomodoros: 2, focus_ms: 50 * MIN },
+                TaskTotal {
+                    task: "TESI".into(),
+                    pomodoros: 2,
+                    focus_ms: 60 * MIN
+                },
+                TaskTotal {
+                    task: "CITTÀ".into(),
+                    pomodoros: 2,
+                    focus_ms: 50 * MIN
+                },
                 // Equal totals stay in name order, whatever the case.
-                TaskTotal { task: "mail".into(), pomodoros: 1, focus_ms: 25 * MIN },
-                TaskTotal { task: "tesi 2".into(), pomodoros: 1, focus_ms: 25 * MIN },
+                TaskTotal {
+                    task: "mail".into(),
+                    pomodoros: 1,
+                    focus_ms: 25 * MIN
+                },
+                TaskTotal {
+                    task: "tesi 2".into(),
+                    pomodoros: 1,
+                    focus_ms: 25 * MIN
+                },
             ]
         );
-        assert_eq!(detail.by_task.iter().map(|t| t.focus_ms).sum::<i64>(), detail.focus_ms);
+        assert_eq!(
+            detail.by_task.iter().map(|t| t.focus_ms).sum::<i64>(),
+            detail.focus_ms
+        );
 
         // The label does not depend on the order the sessions are handed over.
         let mut reversed = sessions.clone();
@@ -697,11 +909,21 @@ mod tests {
         assert_eq!(task_totals(&tie)[0].task, "Beta");
 
         let stats = compute(&sessions, at("2026-12-09", 18, 0, 60), 60);
-        assert_eq!(stats.top_tasks[0], TaskTotal { task: "TESI".into(), pomodoros: 2, focus_ms: 60 * MIN });
+        assert_eq!(
+            stats.top_tasks[0],
+            TaskTotal {
+                task: "TESI".into(),
+                pomodoros: 2,
+                focus_ms: 60 * MIN
+            }
+        );
         assert_eq!(stats.top_tasks.len(), 4);
 
         // Suggestions offer each task once, in its latest spelling.
-        assert_eq!(recent_tasks(&sessions, 10), ["tesi 2", "mail", "CITTÀ", "TESI"]);
+        assert_eq!(
+            recent_tasks(&sessions, 10),
+            ["tesi 2", "mail", "CITTÀ", "TESI"]
+        );
         assert_eq!(recent_tasks(&sessions, 3), ["tesi 2", "mail", "CITTÀ"]);
     }
 
@@ -710,14 +932,26 @@ mod tests {
         // A row far outside the calendar (stored before imports checked their timestamps)
         // has more pomodoros than any real day, but its "date" is not a date.
         let beyond = 9_000_000_000_000_000;
-        let mut sessions: Vec<Session> = (0..3).map(|i| focus(&format!("x{i}"), beyond + i * HOUR, 0)).collect();
+        let mut sessions: Vec<Session> = (0..3)
+            .map(|i| focus(&format!("x{i}"), beyond + i * HOUR, 0))
+            .collect();
         sessions.push(focus("before", i64::MIN + 1, 0));
         let now = at("2026-12-09", 12, 0, 0);
-        assert_eq!(compute(&sessions, now, 0).best_day, None, "no real day has a pomodoro yet");
+        assert_eq!(
+            compute(&sessions, now, 0).best_day,
+            None,
+            "no real day has a pomodoro yet"
+        );
 
         sessions.push(focus("real", at("2026-12-08", 9, 0, 0), 0));
         let stats = compute(&sessions, now, 0);
-        assert_eq!(stats.best_day, Some(BestDay { date: "2026-12-08".into(), pomodoros: 1 }));
+        assert_eq!(
+            stats.best_day,
+            Some(BestDay {
+                date: "2026-12-08".into(),
+                pomodoros: 1
+            })
+        );
         // The totals still count everything that is stored.
         assert_eq!(stats.all_time.pomodoros, 5);
     }

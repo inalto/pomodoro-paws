@@ -1,4 +1,4 @@
-//! Pomodoro Kitty — the Tauri host.
+//! Pomodoro Paws — the Tauri host.
 //!
 //! All the rules of the app live in `pk-core`. This crate gives the core what it cannot
 //! have on its own: a database ([`sqlite_store`]), a clock and a wake-up call (`host`),
@@ -27,12 +27,14 @@ use crate::messages as msg;
 /// Desktop only: keep the database in this directory instead of the per-user app data
 /// directory (portable installs, tests).
 #[cfg(desktop)]
-const DATA_DIR_ENV: &str = "POMODORO_KITTY_DATA_DIR";
+const DATA_DIR_ENV: &str = "POMODORO_PAWS_DATA_DIR";
 
 /// The directory [`DATA_DIR_ENV`] asks for, if any.
 #[cfg(desktop)]
 fn data_dir_override() -> Option<PathBuf> {
-    std::env::var_os(DATA_DIR_ENV).filter(|dir| !dir.is_empty()).map(PathBuf::from)
+    std::env::var_os(DATA_DIR_ENV)
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -43,7 +45,9 @@ pub fn run() {
     // Not with a data directory of its own: see `instance`.
     #[cfg(desktop)]
     let builder = if data_dir_override().is_none() {
-        builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| windows::reveal(app)))
+        builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            windows::reveal(app)
+        }))
     } else {
         builder
     };
@@ -54,7 +58,8 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         // A webview has no tabs: the plugin's page script hands a click on a
         // `target="_blank"` link to the system browser. The main window may open exactly
-        // one address that way, the source repository (see `capabilities/main.json`).
+        // three addresses that way: the source repository (About), the community
+        // characters and the guide to drawing one (Personalizza); see `capabilities/main.json`.
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             windows::open_main(app.handle())?;
@@ -68,6 +73,7 @@ pub fn run() {
             windows::mini_hide,
             files::export_to_file,
             files::import_read_file,
+            files::export_character_to_file,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Tauri application")
@@ -103,7 +109,10 @@ fn start(app: &AppHandle) {
 }
 
 fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
-    std::thread::Builder::new().name(name.to_string()).spawn(body).map(drop)
+    std::thread::Builder::new()
+        .name(name.to_string())
+        .spawn(body)
+        .map(drop)
 }
 
 /// Makes this process the owner of the data directory and opens the database in it.
@@ -120,16 +129,28 @@ fn open_data(app: &AppHandle) -> Result<(Host, Receiver<Outgoing>), String> {
             app.manage(lock);
         }
         instance::Claim::Taken => {
-            return Err(format!("{}\n\n{}", msg::STARTUP_ALREADY_RUNNING, dir.display()));
+            return Err(format!(
+                "{}\n\n{}",
+                msg::STARTUP_ALREADY_RUNNING,
+                dir.display()
+            ));
         }
         instance::Claim::Unavailable(error) => {
-            eprintln!("[pk] could not lock the data directory {}: {error}", dir.display());
+            eprintln!(
+                "[pk] could not lock the data directory {}: {error}",
+                dir.display()
+            );
         }
     }
 
     let path = dir.join(sqlite_store::DB_FILE_NAME);
-    Host::open(&path)
-        .map_err(|error| untouched(format!("{}: {error}\n{}", msg::STARTUP_DB_FAILED, path.display())))
+    Host::open(&path).map_err(|error| {
+        untouched(format!(
+            "{}: {error}\n{}",
+            msg::STARTUP_DB_FAILED,
+            path.display()
+        ))
+    })
 }
 
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -172,15 +193,29 @@ fn startup_failed(app: &AppHandle, message: &str) {
 mod tests {
     use serde_json::{json, Value};
 
+    /// The string value of `export const <name> = '…'` in a UI source file.
+    fn constant_of_the_ui(source: &str, name: &str) -> String {
+        let declaration = format!("export const {name} ");
+        let line = source
+            .lines()
+            .find(|line| line.trim_start().starts_with(&declaration))
+            .unwrap_or_else(|| panic!("the UI no longer declares {name}"));
+        let quoted = line
+            .split(['\'', '"'])
+            .nth(1)
+            .unwrap_or_else(|| panic!("{name} is not a string literal"));
+        quoted.to_string()
+    }
+
     /// `REPO_URL` in `src/config.ts`: the address the About page links to.
     fn repo_url_of_the_ui() -> String {
-        let config = include_str!("../../src/config.ts");
-        let line = config
-            .lines()
-            .find(|line| line.trim_start().starts_with("export const REPO_URL"))
-            .expect("src/config.ts no longer declares REPO_URL");
-        let quoted = line.split(['\'', '"']).nth(1).expect("REPO_URL is not a string literal");
-        quoted.to_string()
+        constant_of_the_ui(include_str!("../../src/config.ts"), "REPO_URL")
+    }
+
+    /// The two links of Personalizza, in `src/characters/transfer.ts`.
+    fn character_urls_of_the_ui() -> [String; 2] {
+        let source = include_str!("../../src/characters/transfer.ts");
+        ["CHARACTERS_REPO_URL", "CHARACTER_GUIDE_URL"].map(|name| constant_of_the_ui(source, name))
     }
 
     fn opener_permissions(capability: &str) -> Vec<Value> {
@@ -190,7 +225,9 @@ mod tests {
             .unwrap()
             .iter()
             .filter(|permission| {
-                let identifier = permission.as_str().or_else(|| permission["identifier"].as_str());
+                let identifier = permission
+                    .as_str()
+                    .or_else(|| permission["identifier"].as_str());
                 identifier.is_some_and(|identifier| identifier.starts_with("opener:"))
             })
             .cloned()
@@ -198,20 +235,33 @@ mod tests {
     }
 
     #[test]
-    fn the_about_link_opens_in_the_system_browser_and_nothing_else_can() {
+    fn the_links_of_the_app_open_in_the_system_browser_and_nothing_else_can() {
         let repo = repo_url_of_the_ui();
-        assert!(repo.starts_with("https://"), "{repo}");
-        // The scope is a glob pattern: the address must stand for itself only.
-        assert!(!repo.contains(['*', '?', '[', ']']), "{repo}");
+        let [characters, guide] = character_urls_of_the_ui();
+        for url in [&repo, &characters, &guide] {
+            assert!(url.starts_with("https://github.com/inalto/"), "{url}");
+            // The scope is a glob pattern: each address must stand for itself only.
+            assert!(!url.contains(['*', '?', '[', ']']), "{url}");
+        }
 
-        // Without this permission the click on the link (`target="_blank"`) does nothing
+        // Without this permission the click on a link (`target="_blank"`) does nothing
         // in the app: a webview has no new tab to open, and the opener plugin refuses.
         assert_eq!(
             opener_permissions(include_str!("../capabilities/main.json")),
-            [json!({ "identifier": "opener:allow-open-url", "allow": [{ "url": repo }] })],
-            "main may open exactly the address the About page links to",
+            [json!({
+                "identifier": "opener:allow-open-url",
+                "allow": [{ "url": repo }, { "url": characters }, { "url": guide }],
+            })],
+            "main may open exactly the addresses the About and Personalizza pages link to",
         );
-        assert_eq!(opener_permissions(include_str!("../capabilities/mini.json")), [] as [Value; 0]);
-        assert_eq!(env!("CARGO_PKG_REPOSITORY"), repo, "Cargo.toml names the same repository");
+        assert_eq!(
+            opener_permissions(include_str!("../capabilities/mini.json")),
+            [] as [Value; 0]
+        );
+        assert_eq!(
+            env!("CARGO_PKG_REPOSITORY"),
+            repo,
+            "Cargo.toml names the same repository"
+        );
     }
 }

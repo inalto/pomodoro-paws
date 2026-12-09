@@ -52,7 +52,11 @@ pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let shifted_month = (5 * day_of_year + 2) / 153;
     let day = (day_of_year - (153 * shifted_month + 2) / 5 + 1) as u32;
-    let month = (if shifted_month < 10 { shifted_month + 3 } else { shifted_month - 9 }) as u32;
+    let month = (if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    }) as u32;
     let year = year_of_era + era * 400 + i64::from(month <= 2);
     (year, month, day)
 }
@@ -153,7 +157,10 @@ mod tests {
         for days in -50_000..=50_000_i64 {
             let (y, m, d) = civil_from_days(days);
             assert!((1..=12).contains(&m), "month out of range at {days}");
-            assert!(d >= 1 && d <= days_in_month(y, m), "day out of range at {days}");
+            assert!(
+                d >= 1 && d <= days_in_month(y, m),
+                "day out of range at {days}"
+            );
             assert_eq!(days_from_civil(y, m, d), days, "round trip at {days}");
             let (py, pm, pd) = previous;
             let consecutive = if d > 1 {
@@ -163,7 +170,11 @@ mod tests {
             } else {
                 (py, pm, pd) == (y - 1, 12, 31)
             };
-            assert!(consecutive, "{previous:?} is not the day before {:?}", (y, m, d));
+            assert!(
+                consecutive,
+                "{previous:?} is not the day before {:?}",
+                (y, m, d)
+            );
             assert_eq!(parse_day_key(&day_key(days)), Some(days));
             previous = (y, m, d);
         }
@@ -173,7 +184,11 @@ mod tests {
     fn weekday_is_monday_based() {
         assert_eq!(weekday(0), 3, "1970-01-01 was a Thursday");
         assert_eq!(weekday(-1), 2);
-        assert_eq!(weekday(parse_day_key("2026-12-09").unwrap()), 2, "a Wednesday");
+        assert_eq!(
+            weekday(parse_day_key("2026-12-09").unwrap()),
+            2,
+            "a Wednesday"
+        );
         assert_eq!(weekday(parse_day_key("2026-12-07").unwrap()), 0);
         assert_eq!(weekday(parse_day_key("2026-12-13").unwrap()), 6);
         for days in -1_000..1_000_i64 {
@@ -186,7 +201,8 @@ mod tests {
     #[test]
     fn local_day_key_applies_offset() {
         let day = days_from_civil(2026, 12, 9);
-        let at = |hour: i64, minute: i64| day * MS_PER_DAY + hour * MS_PER_HOUR + minute * MS_PER_MINUTE;
+        let at =
+            |hour: i64, minute: i64| day * MS_PER_DAY + hour * MS_PER_HOUR + minute * MS_PER_MINUTE;
         assert_eq!(local_day_key(at(23, 30), 0), "2026-12-09");
         assert_eq!(local_day_key(at(23, 30), 60), "2026-12-10");
         assert_eq!(local_day_key(at(3, 0), -300), "2026-12-08");
@@ -213,12 +229,31 @@ mod tests {
 
     #[test]
     fn parse_day_key_is_strict() {
-        assert_eq!(parse_day_key("2026-12-09"), Some(days_from_civil(2026, 12, 9)));
-        assert_eq!(parse_day_key("2024-02-29"), Some(days_from_civil(2024, 2, 29)));
+        assert_eq!(
+            parse_day_key("2026-12-09"),
+            Some(days_from_civil(2026, 12, 9))
+        );
+        assert_eq!(
+            parse_day_key("2024-02-29"),
+            Some(days_from_civil(2024, 2, 29))
+        );
         for bad in [
-            "", "2026-12-9", "2026/12/09", "2026-13-01", "2026-00-10", "2026-02-30", "2025-02-29",
-            "2026-12-00", "2026-12-32", "20261209", "2026-12-09 ", " 2026-12-09", "+026-12-09",
-            "2026-1२-09", "abcd-ef-gh", "2026-12-09T00:00",
+            "",
+            "2026-12-9",
+            "2026/12/09",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-02-30",
+            "2025-02-29",
+            "2026-12-00",
+            "2026-12-32",
+            "20261209",
+            "2026-12-09 ",
+            " 2026-12-09",
+            "+026-12-09",
+            "2026-1२-09",
+            "abcd-ef-gh",
+            "2026-12-09T00:00",
         ] {
             assert_eq!(parse_day_key(bad), None, "{bad:?} must be rejected");
         }
@@ -227,10 +262,19 @@ mod tests {
     #[test]
     fn accepted_timestamps_always_give_a_real_day_key() {
         assert_eq!(MIN_TIMESTAMP_MS, days_from_civil(1970, 1, 1) * MS_PER_DAY);
-        assert_eq!(MAX_TIMESTAMP_MS, days_from_civil(9999, 12, 31) * MS_PER_DAY - 1);
+        assert_eq!(
+            MAX_TIMESTAMP_MS,
+            days_from_civil(9999, 12, 31) * MS_PER_DAY - 1
+        );
         assert!(timestamp_in_range(MIN_TIMESTAMP_MS) && timestamp_in_range(MAX_TIMESTAMP_MS));
         assert!(timestamp_in_range(1_796_812_345_678));
-        for outside in [i64::MIN, -1, MAX_TIMESTAMP_MS + 1, 9_000_000_000_000_000, i64::MAX] {
+        for outside in [
+            i64::MIN,
+            -1,
+            MAX_TIMESTAMP_MS + 1,
+            9_000_000_000_000_000,
+            i64::MAX,
+        ] {
             assert!(!timestamp_in_range(outside), "{outside}");
         }
         // At the edges, with the largest offsets accepted, the day key is still one that
@@ -242,8 +286,14 @@ mod tests {
                 assert_eq!(parse_day_key(&key), Some(local_day(ms, offset)), "{key}");
             }
         }
-        assert_eq!(local_day_key(MIN_TIMESTAMP_MS, -MAX_TZ_OFFSET_MIN), "1969-12-31");
-        assert_eq!(local_day_key(MAX_TIMESTAMP_MS, MAX_TZ_OFFSET_MIN), "9999-12-31");
+        assert_eq!(
+            local_day_key(MIN_TIMESTAMP_MS, -MAX_TZ_OFFSET_MIN),
+            "1969-12-31"
+        );
+        assert_eq!(
+            local_day_key(MAX_TIMESTAMP_MS, MAX_TZ_OFFSET_MIN),
+            "9999-12-31"
+        );
     }
 
     #[test]

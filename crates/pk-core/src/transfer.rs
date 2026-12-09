@@ -24,8 +24,8 @@ use serde_json::Value;
 
 use crate::messages as msg;
 use crate::model::{
-    ExportFile, Goal, ImportReport, Phase, Session, Settings, EXPORT_FORMAT, EXPORT_VERSION, MAX_GOAL,
-    MAX_MINUTES,
+    ExportFile, Goal, ImportReport, Phase, Session, Settings, EXPORT_FORMAT, EXPORT_VERSION,
+    MAX_GOAL, MAX_MINUTES,
 };
 use crate::time::{parse_day_key, timestamp_in_range, MAX_TZ_OFFSET_MIN, MS_PER_MINUTE};
 use crate::timer::normalize_task;
@@ -89,9 +89,17 @@ pub fn parse(text: &str) -> Result<ExportFile, Vec<String>> {
 
 /// Like [`parse`], but a rejection also carries the technical detail for the log.
 pub fn parse_detailed(text: &str) -> Result<ExportFile, Rejection> {
-    let reject = |message: &str| Err(Rejection { errors: vec![message.to_string()], detail: None });
+    let reject = |message: &str| {
+        Err(Rejection {
+            errors: vec![message.to_string()],
+            detail: None,
+        })
+    };
     let reject_with = |message: &str, error: serde_json::Error| {
-        Err(Rejection { errors: vec![message.to_string()], detail: Some(error.to_string()) })
+        Err(Rejection {
+            errors: vec![message.to_string()],
+            detail: Some(error.to_string()),
+        })
     };
 
     let value = match serde_json::from_str::<Value>(text) {
@@ -134,14 +142,21 @@ pub fn parse_detailed(text: &str) -> Result<ExportFile, Rejection> {
         problems.truncate(MAX_LISTED_ERRORS);
         problems.push(format!("… {hidden} {}", msg::IMPORT_MORE_ERRORS));
     }
-    Err(Rejection { errors: problems, detail: None })
+    Err(Rejection {
+        errors: problems,
+        detail: None,
+    })
 }
 
 /// The bounds are absolute, never relative to "now": a file from a device whose clock runs
 /// ahead is still a good file. They apply to tombstones too, so that a deletion stamped at
 /// the end of time cannot win every later merge.
 fn session_problem(session: &Session) -> Option<&'static str> {
-    let timestamps = [session.started_at_ms, session.ended_at_ms, session.updated_at_ms];
+    let timestamps = [
+        session.started_at_ms,
+        session.ended_at_ms,
+        session.updated_at_ms,
+    ];
     if session.id.trim().is_empty() {
         Some(msg::IMPORT_EMPTY_ID)
     } else if session.planned_ms < 0 || session.actual_ms < 0 {
@@ -191,7 +206,9 @@ pub fn plan(file: &ExportFile, local_sessions: &[Session], local_goals: &[Goal])
         local_sessions.iter().map(|s| (s.id.as_str(), s)).collect();
     let mut live_starts: HashMap<(Phase, i64), u32> = HashMap::new();
     for session in local_sessions.iter().filter(|s| !s.deleted) {
-        *live_starts.entry((session.phase, session.started_at_ms)).or_default() += 1;
+        *live_starts
+            .entry((session.phase, session.started_at_ms))
+            .or_default() += 1;
     }
     let mut session_writes: BTreeMap<&str, &Session> = BTreeMap::new();
 
@@ -253,12 +270,18 @@ pub fn plan(file: &ExportFile, local_sessions: &[Session], local_goals: &[Goal])
         report,
         sessions: session_writes
             .into_values()
-            .map(|session| Session { task: normalize_task(&session.task), ..session.clone() })
+            .map(|session| Session {
+                task: normalize_task(&session.task),
+                ..session.clone()
+            })
             .map(without_deleted_text)
             .collect(),
         goals: goal_writes
             .into_values()
-            .map(|goal| Goal { target: clamp_goal_target(goal.target), ..goal.clone() })
+            .map(|goal| Goal {
+                target: clamp_goal_target(goal.target),
+                ..goal.clone()
+            })
             .collect(),
     }
 }
@@ -285,11 +308,18 @@ mod tests {
     }
 
     fn tombstone(id: &str, started_at_ms: i64, updated_at_ms: i64) -> Session {
-        Session { deleted: true, ..session(id, started_at_ms, updated_at_ms) }
+        Session {
+            deleted: true,
+            ..session(id, started_at_ms, updated_at_ms)
+        }
     }
 
     fn goal(date: &str, target: Option<u32>, updated_at_ms: i64) -> Goal {
-        Goal { date: date.to_string(), target, updated_at_ms }
+        Goal {
+            date: date.to_string(),
+            target,
+            updated_at_ms,
+        }
     }
 
     fn file(sessions: Vec<Session>, goals: Vec<Goal>) -> ExportFile {
@@ -312,49 +342,66 @@ mod tests {
         );
         assert_eq!(parse(&text(&exported)), Ok(exported.clone()));
         let json = text(&exported);
-        assert!(!json.contains("settings") && !json.contains("prefs"), "absent options are omitted");
+        assert!(
+            !json.contains("settings") && !json.contains("prefs"),
+            "absent options are omitted"
+        );
 
         exported.settings = Some(Settings::default());
         exported.prefs = Some(serde_json::json!({ "theme": "dark" }));
         assert_eq!(parse(&text(&exported)), Ok(exported));
 
         // A file from an older writer without optional parts still loads.
-        let minimal = r#"{"format":"pomodoro-kitty","version":1,"exported_at_ms":0,"device_id":"x","sessions":[],"goals":[]}"#;
+        let minimal = r#"{"format":"pomodoro-paws","version":1,"exported_at_ms":0,"device_id":"x","sessions":[],"goals":[]}"#;
         assert!(parse(minimal).is_ok());
     }
 
     #[test]
     fn parse_rejects_what_is_not_an_export() {
         for bad in ["", "   ", "ciao", "{", "[1,2", "\u{0}", "{\"format\":"] {
-            assert_eq!(parse(bad), Err(vec![msg::IMPORT_NOT_JSON.to_string()]), "{bad:?}");
+            assert_eq!(
+                parse(bad),
+                Err(vec![msg::IMPORT_NOT_JSON.to_string()]),
+                "{bad:?}"
+            );
         }
         for foreign in [
             "null",
             "42",
-            "\"pomodoro-kitty\"",
+            "\"pomodoro-paws\"",
             "[]",
             "{}",
             r#"{"format":"other-app","version":1,"sessions":[],"goals":[]}"#,
             r#"{"format":1,"version":1}"#,
             r#"{"version":1,"exported_at_ms":0,"device_id":"x","sessions":[],"goals":[]}"#,
         ] {
-            assert_eq!(parse(foreign), Err(vec![msg::IMPORT_FOREIGN.to_string()]), "{foreign}");
+            assert_eq!(
+                parse(foreign),
+                Err(vec![msg::IMPORT_FOREIGN.to_string()]),
+                "{foreign}"
+            );
         }
-        let newer = r#"{"format":"pomodoro-kitty","version":2,"exported_at_ms":0,"device_id":"x","sessions":[],"goals":[],"something_new":true}"#;
-        assert_eq!(parse(newer), Err(vec![msg::IMPORT_NEWER_VERSION.to_string()]));
+        let newer = r#"{"format":"pomodoro-paws","version":2,"exported_at_ms":0,"device_id":"x","sessions":[],"goals":[],"something_new":true}"#;
+        assert_eq!(
+            parse(newer),
+            Err(vec![msg::IMPORT_NEWER_VERSION.to_string()])
+        );
         // A newer version is reported as such even when its shape is unknown to us.
-        let newer_other_shape = r#"{"format":"pomodoro-kitty","version":99,"data":{}}"#;
-        assert_eq!(parse(newer_other_shape), Err(vec![msg::IMPORT_NEWER_VERSION.to_string()]));
+        let newer_other_shape = r#"{"format":"pomodoro-paws","version":99,"data":{}}"#;
+        assert_eq!(
+            parse(newer_other_shape),
+            Err(vec![msg::IMPORT_NEWER_VERSION.to_string()])
+        );
 
         for malformed in [
-            r#"{"format":"pomodoro-kitty"}"#,
-            r#"{"format":"pomodoro-kitty","version":"1","exported_at_ms":0,"device_id":"x","sessions":[],"goals":[]}"#,
-            r#"{"format":"pomodoro-kitty","version":-1,"exported_at_ms":0,"device_id":"x","sessions":[],"goals":[]}"#,
-            r#"{"format":"pomodoro-kitty","version":1,"exported_at_ms":0,"device_id":"x","goals":[]}"#,
-            r#"{"format":"pomodoro-kitty","version":1,"exported_at_ms":0,"device_id":"x","sessions":{},"goals":[]}"#,
-            r#"{"format":"pomodoro-kitty","version":1,"exported_at_ms":0,"device_id":"x","sessions":[{"id":"a"}],"goals":[]}"#,
-            r#"{"format":"pomodoro-kitty","version":1,"exported_at_ms":0,"device_id":"x","sessions":[],"goals":[{"date":"2026-12-09","target":-3,"updated_at_ms":1}]}"#,
-            r#"{"format":"pomodoro-kitty","version":1,"exported_at_ms":0,"device_id":"x","sessions":[],"goals":[],"settings":{"focus_min":"tanto"}}"#,
+            r#"{"format":"pomodoro-paws"}"#,
+            r#"{"format":"pomodoro-paws","version":"1","exported_at_ms":0,"device_id":"x","sessions":[],"goals":[]}"#,
+            r#"{"format":"pomodoro-paws","version":-1,"exported_at_ms":0,"device_id":"x","sessions":[],"goals":[]}"#,
+            r#"{"format":"pomodoro-paws","version":1,"exported_at_ms":0,"device_id":"x","goals":[]}"#,
+            r#"{"format":"pomodoro-paws","version":1,"exported_at_ms":0,"device_id":"x","sessions":{},"goals":[]}"#,
+            r#"{"format":"pomodoro-paws","version":1,"exported_at_ms":0,"device_id":"x","sessions":[{"id":"a"}],"goals":[]}"#,
+            r#"{"format":"pomodoro-paws","version":1,"exported_at_ms":0,"device_id":"x","sessions":[],"goals":[{"date":"2026-12-09","target":-3,"updated_at_ms":1}]}"#,
+            r#"{"format":"pomodoro-paws","version":1,"exported_at_ms":0,"device_id":"x","sessions":[],"goals":[],"settings":{"focus_min":"tanto"}}"#,
         ] {
             let errors = parse(malformed).expect_err(malformed);
             assert_eq!(errors, [msg::IMPORT_MALFORMED], "{malformed}");
@@ -365,29 +412,88 @@ mod tests {
     fn parse_rejects_invalid_rows_and_names_them() {
         let valid = session("ok", 10, 20);
         let cases: Vec<(Session, &str)> = vec![
-            (Session { id: String::new(), ..valid.clone() }, msg::IMPORT_EMPTY_ID),
-            (Session { id: "  ".into(), ..valid.clone() }, msg::IMPORT_EMPTY_ID),
-            (Session { planned_ms: -1, ..valid.clone() }, msg::IMPORT_NEGATIVE_DURATION),
-            (Session { actual_ms: -1, ..valid.clone() }, msg::IMPORT_NEGATIVE_DURATION),
-            (Session { ended_at_ms: 9, ..valid.clone() }, msg::IMPORT_ENDS_BEFORE_START),
-            (Session { tz_offset_min: 1_441, ..valid.clone() }, msg::IMPORT_BAD_OFFSET),
-            (Session { tz_offset_min: i32::MIN, ..valid.clone() }, msg::IMPORT_BAD_OFFSET),
+            (
+                Session {
+                    id: String::new(),
+                    ..valid.clone()
+                },
+                msg::IMPORT_EMPTY_ID,
+            ),
+            (
+                Session {
+                    id: "  ".into(),
+                    ..valid.clone()
+                },
+                msg::IMPORT_EMPTY_ID,
+            ),
+            (
+                Session {
+                    planned_ms: -1,
+                    ..valid.clone()
+                },
+                msg::IMPORT_NEGATIVE_DURATION,
+            ),
+            (
+                Session {
+                    actual_ms: -1,
+                    ..valid.clone()
+                },
+                msg::IMPORT_NEGATIVE_DURATION,
+            ),
+            (
+                Session {
+                    ended_at_ms: 9,
+                    ..valid.clone()
+                },
+                msg::IMPORT_ENDS_BEFORE_START,
+            ),
+            (
+                Session {
+                    tz_offset_min: 1_441,
+                    ..valid.clone()
+                },
+                msg::IMPORT_BAD_OFFSET,
+            ),
+            (
+                Session {
+                    tz_offset_min: i32::MIN,
+                    ..valid.clone()
+                },
+                msg::IMPORT_BAD_OFFSET,
+            ),
         ];
         for (bad, reason) in cases {
             let errors = parse(&text(&file(vec![valid.clone(), bad], vec![]))).unwrap_err();
             assert_eq!(errors, vec![format!("{} 2: {reason}", msg::IMPORT_SESSION)]);
         }
         // Zero-length and zero-duration rows are odd but not invalid.
-        let zero = Session { planned_ms: 0, actual_ms: 0, ended_at_ms: 10, ..valid.clone() };
+        let zero = Session {
+            planned_ms: 0,
+            actual_ms: 0,
+            ended_at_ms: 10,
+            ..valid.clone()
+        };
         assert!(parse(&text(&file(vec![zero], vec![]))).is_ok());
 
         for date in ["", "2026-13-01", "2026-02-30", "9 dicembre", "2026-12-9"] {
-            let errors = parse(&text(&file(vec![], vec![goal("2026-12-09", Some(1), 1), goal(date, Some(1), 1)]))).unwrap_err();
-            assert_eq!(errors, vec![format!("{} 2: {}", msg::IMPORT_GOAL, msg::IMPORT_BAD_DATE)]);
+            let errors = parse(&text(&file(
+                vec![],
+                vec![goal("2026-12-09", Some(1), 1), goal(date, Some(1), 1)],
+            )))
+            .unwrap_err();
+            assert_eq!(
+                errors,
+                vec![format!("{} 2: {}", msg::IMPORT_GOAL, msg::IMPORT_BAD_DATE)]
+            );
         }
 
         // Many bad rows: a bounded list, with the rest counted.
-        let many: Vec<Session> = (0..50).map(|i| Session { id: String::new(), ..session("x", i, i) }).collect();
+        let many: Vec<Session> = (0..50)
+            .map(|i| Session {
+                id: String::new(),
+                ..session("x", i, i)
+            })
+            .collect();
         let errors = parse(&text(&file(many, vec![]))).unwrap_err();
         assert_eq!(errors.len(), MAX_LISTED_ERRORS + 1);
         assert!(errors.last().unwrap().contains("42"));
@@ -398,39 +504,129 @@ mod tests {
         use crate::time::{MAX_TIMESTAMP_MS, MIN_TIMESTAMP_MS};
 
         let valid = session("ok", 10, 20);
-        let at = |started_at_ms: i64| Session { started_at_ms, ended_at_ms: started_at_ms, ..valid.clone() };
+        let at = |started_at_ms: i64| Session {
+            started_at_ms,
+            ended_at_ms: started_at_ms,
+            ..valid.clone()
+        };
         let cases: Vec<(Session, &str)> = vec![
             // The row that left the statistics page stuck: a start no calendar can show.
             (at(9_000_000_000_000_000), msg::IMPORT_BAD_TIMESTAMP),
             (at(i64::MAX), msg::IMPORT_BAD_TIMESTAMP),
             (at(MAX_TIMESTAMP_MS + 1), msg::IMPORT_BAD_TIMESTAMP),
-            (Session { started_at_ms: i64::MIN, ..valid.clone() }, msg::IMPORT_BAD_TIMESTAMP),
-            (Session { started_at_ms: MIN_TIMESTAMP_MS - 1, ..valid.clone() }, msg::IMPORT_BAD_TIMESTAMP),
-            (Session { ended_at_ms: i64::MAX, ..valid.clone() }, msg::IMPORT_BAD_TIMESTAMP),
-            (Session { updated_at_ms: i64::MAX, ..valid.clone() }, msg::IMPORT_BAD_TIMESTAMP),
-            (Session { updated_at_ms: -1, ..valid.clone() }, msg::IMPORT_BAD_TIMESTAMP),
+            (
+                Session {
+                    started_at_ms: i64::MIN,
+                    ..valid.clone()
+                },
+                msg::IMPORT_BAD_TIMESTAMP,
+            ),
+            (
+                Session {
+                    started_at_ms: MIN_TIMESTAMP_MS - 1,
+                    ..valid.clone()
+                },
+                msg::IMPORT_BAD_TIMESTAMP,
+            ),
+            (
+                Session {
+                    ended_at_ms: i64::MAX,
+                    ..valid.clone()
+                },
+                msg::IMPORT_BAD_TIMESTAMP,
+            ),
+            (
+                Session {
+                    updated_at_ms: i64::MAX,
+                    ..valid.clone()
+                },
+                msg::IMPORT_BAD_TIMESTAMP,
+            ),
+            (
+                Session {
+                    updated_at_ms: -1,
+                    ..valid.clone()
+                },
+                msg::IMPORT_BAD_TIMESTAMP,
+            ),
             // A tombstone stamped at the end of time would win every merge for ever.
-            (Session { updated_at_ms: i64::MAX, ..tombstone("t", 10, 20) }, msg::IMPORT_BAD_TIMESTAMP),
-            (Session { actual_ms: i64::MAX, ..valid.clone() }, msg::IMPORT_DURATION_TOO_LONG),
-            (Session { actual_ms: MAX_SESSION_MS + 1, ..valid.clone() }, msg::IMPORT_DURATION_TOO_LONG),
-            (Session { planned_ms: MAX_SESSION_MS + 1, ..valid.clone() }, msg::IMPORT_DURATION_TOO_LONG),
+            (
+                Session {
+                    updated_at_ms: i64::MAX,
+                    ..tombstone("t", 10, 20)
+                },
+                msg::IMPORT_BAD_TIMESTAMP,
+            ),
+            (
+                Session {
+                    actual_ms: i64::MAX,
+                    ..valid.clone()
+                },
+                msg::IMPORT_DURATION_TOO_LONG,
+            ),
+            (
+                Session {
+                    actual_ms: MAX_SESSION_MS + 1,
+                    ..valid.clone()
+                },
+                msg::IMPORT_DURATION_TOO_LONG,
+            ),
+            (
+                Session {
+                    planned_ms: MAX_SESSION_MS + 1,
+                    ..valid.clone()
+                },
+                msg::IMPORT_DURATION_TOO_LONG,
+            ),
         ];
         for (bad, reason) in cases {
             let errors = parse(&text(&file(vec![valid.clone(), bad.clone()], vec![]))).unwrap_err();
-            assert_eq!(errors, vec![format!("{} 2: {reason}", msg::IMPORT_SESSION)], "{bad:?}");
+            assert_eq!(
+                errors,
+                vec![format!("{} 2: {reason}", msg::IMPORT_SESSION)],
+                "{bad:?}"
+            );
         }
         for updated_at_ms in [i64::MAX, i64::MIN, -1, MAX_TIMESTAMP_MS + 1] {
-            let errors = parse(&text(&file(vec![], vec![goal("2026-12-09", Some(1), updated_at_ms)]))).unwrap_err();
-            assert_eq!(errors, vec![format!("{} 1: {}", msg::IMPORT_GOAL, msg::IMPORT_BAD_TIMESTAMP)]);
+            let errors = parse(&text(&file(
+                vec![],
+                vec![goal("2026-12-09", Some(1), updated_at_ms)],
+            )))
+            .unwrap_err();
+            assert_eq!(
+                errors,
+                vec![format!(
+                    "{} 1: {}",
+                    msg::IMPORT_GOAL,
+                    msg::IMPORT_BAD_TIMESTAMP
+                )]
+            );
         }
 
         // The edges themselves, and everything the app can write, are accepted: the longest
         // phase the settings allow, a clock that runs years ahead, the first and last instant.
-        let longest = Session { planned_ms: MAX_SESSION_MS, actual_ms: MAX_SESSION_MS, ..valid.clone() };
-        let first = Session { started_at_ms: MIN_TIMESTAMP_MS, ended_at_ms: MIN_TIMESTAMP_MS, updated_at_ms: MIN_TIMESTAMP_MS, ..valid.clone() };
-        let last = Session { started_at_ms: MAX_TIMESTAMP_MS, ended_at_ms: MAX_TIMESTAMP_MS, updated_at_ms: MAX_TIMESTAMP_MS, ..valid.clone() };
+        let longest = Session {
+            planned_ms: MAX_SESSION_MS,
+            actual_ms: MAX_SESSION_MS,
+            ..valid.clone()
+        };
+        let first = Session {
+            started_at_ms: MIN_TIMESTAMP_MS,
+            ended_at_ms: MIN_TIMESTAMP_MS,
+            updated_at_ms: MIN_TIMESTAMP_MS,
+            ..valid.clone()
+        };
+        let last = Session {
+            started_at_ms: MAX_TIMESTAMP_MS,
+            ended_at_ms: MAX_TIMESTAMP_MS,
+            updated_at_ms: MAX_TIMESTAMP_MS,
+            ..valid.clone()
+        };
         let ahead = session("ahead", 4_102_444_800_000, 4_102_444_800_000 + 1_500_000);
-        let accepted = file(vec![longest, first, last, ahead], vec![goal("9999-12-31", Some(1), MAX_TIMESTAMP_MS)]);
+        let accepted = file(
+            vec![longest, first, last, ahead],
+            vec![goal("9999-12-31", Some(1), MAX_TIMESTAMP_MS)],
+        );
         assert_eq!(parse(&text(&accepted)), Ok(accepted));
     }
 
@@ -438,12 +634,20 @@ mod tests {
     fn rejections_keep_the_parser_detail_out_of_the_user_messages() {
         let not_json = parse_detailed("{").unwrap_err();
         assert_eq!(not_json.errors, [msg::IMPORT_NOT_JSON]);
-        assert!(not_json.detail.is_some_and(|detail| detail.contains("line 1")));
+        assert!(not_json
+            .detail
+            .is_some_and(|detail| detail.contains("line 1")));
 
-        let fraction = r#"{"format":"pomodoro-kitty","version":1,"exported_at_ms":1.5,"device_id":"x","sessions":[],"goals":[]}"#;
+        let fraction = r#"{"format":"pomodoro-paws","version":1,"exported_at_ms":1.5,"device_id":"x","sessions":[],"goals":[]}"#;
         let malformed = parse_detailed(fraction).unwrap_err();
-        assert_eq!(malformed.errors, [msg::IMPORT_MALFORMED], "only the sentence for the user");
-        let detail = malformed.detail.expect("the parser's own words are kept for the log");
+        assert_eq!(
+            malformed.errors,
+            [msg::IMPORT_MALFORMED],
+            "only the sentence for the user"
+        );
+        let detail = malformed
+            .detail
+            .expect("the parser's own words are kept for the log");
         assert!(detail.contains("1.5") && detail.contains("i64"), "{detail}");
         assert_eq!(parse(fraction), Err(malformed.errors));
 
@@ -462,7 +666,10 @@ mod tests {
 
         // Out: whatever the store still holds, the file has no text for deleted sessions.
         let exported = file(vec![live.clone(), dead.clone()], vec![]);
-        assert_eq!(exported.sessions, vec![live.clone(), tombstone("dead", 200, 5)]);
+        assert_eq!(
+            exported.sessions,
+            vec![live.clone(), tombstone("dead", 200, 5)]
+        );
         assert!(!text(&exported).contains("SEGRETO"));
 
         // In: a file from a build that kept the text is stored without it, whether the
@@ -477,8 +684,21 @@ mod tests {
         incoming.sessions = vec![kills_live, newer_dead, unknown];
         let planned = plan(&incoming, &[live, dead], &[]);
         assert_eq!(ids(&planned.sessions), ["dead", "live", "unknown"]);
-        assert!(planned.sessions.iter().all(|s| s.deleted && s.task.is_empty()), "{:?}", planned.sessions);
-        assert_eq!((planned.report.sessions_deleted, planned.report.sessions_updated), (1, 1));
+        assert!(
+            planned
+                .sessions
+                .iter()
+                .all(|s| s.deleted && s.task.is_empty()),
+            "{:?}",
+            planned.sessions
+        );
+        assert_eq!(
+            (
+                planned.report.sessions_deleted,
+                planned.report.sessions_updated
+            ),
+            (1, 1)
+        );
     }
 
     #[test]
@@ -497,7 +717,11 @@ mod tests {
 
     #[test]
     fn newer_wins_ties_keep_local() {
-        let local = vec![session("same", 100, 50), session("older", 200, 50), session("newer", 300, 50)];
+        let local = vec![
+            session("same", 100, 50),
+            session("older", 200, 50),
+            session("newer", 300, 50),
+        ];
         let mut renamed = session("newer", 300, 51);
         renamed.task = "rinominata".into();
         let mut ignored = session("older", 200, 49);
@@ -505,7 +729,11 @@ mod tests {
         let mut tie = session("same", 100, 50);
         tie.task = "pari".into();
 
-        let planned = plan(&file(vec![tie, ignored, renamed.clone()], vec![]), &local, &[]);
+        let planned = plan(
+            &file(vec![tie, ignored, renamed.clone()], vec![]),
+            &local,
+            &[],
+        );
         assert_eq!(planned.report.sessions_total, 3);
         assert_eq!(planned.report.sessions_updated, 1);
         assert_eq!(planned.report.sessions_unchanged, 2);
@@ -515,7 +743,11 @@ mod tests {
 
     #[test]
     fn tombstones_delete_only_when_newer() {
-        let local = vec![session("kill", 100, 50), session("keep", 200, 50), tombstone("gone", 300, 50)];
+        let local = vec![
+            session("kill", 100, 50),
+            session("keep", 200, 50),
+            tombstone("gone", 300, 50),
+        ];
         let incoming = file(
             vec![
                 tombstone("kill", 100, 60),
@@ -527,33 +759,48 @@ mod tests {
         );
         let planned = plan(&incoming, &local, &[]);
         assert_eq!(planned.report.sessions_total, 4);
-        assert_eq!(planned.report.sessions_deleted, 1, "only a live local session can be deleted");
+        assert_eq!(
+            planned.report.sessions_deleted, 1,
+            "only a live local session can be deleted"
+        );
         assert_eq!(planned.report.sessions_unchanged, 1);
-        assert_eq!(planned.report.sessions_updated, 1, "a newer tombstone over a tombstone is an update");
-        assert_eq!(planned.report.sessions_added, 0, "unknown tombstones are stored but not counted");
+        assert_eq!(
+            planned.report.sessions_updated, 1,
+            "a newer tombstone over a tombstone is an update"
+        );
+        assert_eq!(
+            planned.report.sessions_added, 0,
+            "unknown tombstones are stored but not counted"
+        );
         assert_eq!(ids(&planned.sessions), ["gone", "kill", "never-seen"]);
         assert!(planned.sessions.iter().all(|s| s.deleted));
     }
 
     #[test]
     fn duplicates_need_same_phase_and_start_on_a_live_local_session() {
-        let local = vec![session("local", 100, 50), tombstone("local-deleted", 500, 50)];
+        let local = vec![
+            session("local", 100, 50),
+            tombstone("local-deleted", 500, 50),
+        ];
         let mut other_phase = session("break", 100, 1);
         other_phase.phase = Phase::ShortBreak;
         let incoming = file(
             vec![
-                session("dup", 100, 999),          // same phase + start as "local"
-                other_phase,                       // same start, other phase: new
-                session("near", 101, 1),           // 1 ms later: new
-                session("revived", 500, 1),        // matches only a tombstone: new
-                tombstone("dead-dup", 100, 1),     // tombstones are never duplicates
+                session("dup", 100, 999),      // same phase + start as "local"
+                other_phase,                   // same start, other phase: new
+                session("near", 101, 1),       // 1 ms later: new
+                session("revived", 500, 1),    // matches only a tombstone: new
+                tombstone("dead-dup", 100, 1), // tombstones are never duplicates
             ],
             vec![],
         );
         let planned = plan(&incoming, &local, &[]);
         assert_eq!(planned.report.sessions_duplicate, 1);
         assert_eq!(planned.report.sessions_added, 3);
-        assert_eq!(ids(&planned.sessions), ["break", "dead-dup", "near", "revived"]);
+        assert_eq!(
+            ids(&planned.sessions),
+            ["break", "dead-dup", "near", "revived"]
+        );
     }
 
     #[test]
@@ -577,27 +824,43 @@ mod tests {
         assert_eq!(planned.report.sessions_duplicate, 1);
         assert_eq!(planned.report.sessions_updated, 1);
         assert_eq!(planned.report.sessions_unchanged, 1);
-        assert_eq!(planned.sessions, vec![session("first", 100, 1), second_version]);
+        assert_eq!(
+            planned.sessions,
+            vec![session("first", 100, 1), second_version]
+        );
 
         // Deleting a local session frees its slot for a different id at the same start.
         let local = vec![session("old", 100, 1)];
-        let incoming = file(vec![tombstone("old", 100, 2), session("replacement", 100, 3)], vec![]);
+        let incoming = file(
+            vec![tombstone("old", 100, 2), session("replacement", 100, 3)],
+            vec![],
+        );
         let planned = plan(&incoming, &local, &[]);
-        assert_eq!((planned.report.sessions_deleted, planned.report.sessions_added), (1, 1));
+        assert_eq!(
+            (
+                planned.report.sessions_deleted,
+                planned.report.sessions_added
+            ),
+            (1, 1)
+        );
         assert_eq!(planned.report.sessions_duplicate, 0);
     }
 
     #[test]
     fn goals_merge_by_date_newer_wins() {
-        let local = vec![goal("2026-12-08", Some(4), 50), goal("2026-12-09", Some(6), 50), goal("2026-12-10", Some(2), 50)];
+        let local = vec![
+            goal("2026-12-08", Some(4), 50),
+            goal("2026-12-09", Some(6), 50),
+            goal("2026-12-10", Some(2), 50),
+        ];
         let incoming = file(
             vec![],
             vec![
-                goal("2026-12-08", Some(9), 50),   // tie: local stays
-                goal("2026-12-09", None, 60),      // newer: cleared
-                goal("2026-12-10", Some(7), 40),   // older: ignored
-                goal("2026-12-11", Some(500), 1),  // new, clamped
-                goal("2026-12-12", Some(0), 1),    // new, clamped up
+                goal("2026-12-08", Some(9), 50),  // tie: local stays
+                goal("2026-12-09", None, 60),     // newer: cleared
+                goal("2026-12-10", Some(7), 40),  // older: ignored
+                goal("2026-12-11", Some(500), 1), // new, clamped
+                goal("2026-12-12", Some(0), 1),   // new, clamped up
             ],
         );
         let planned = plan(&incoming, &[], &local);
@@ -606,7 +869,11 @@ mod tests {
         assert_eq!(planned.report.goals_added, 2);
         assert_eq!(
             planned.goals,
-            vec![goal("2026-12-09", None, 60), goal("2026-12-11", Some(MAX_GOAL), 1), goal("2026-12-12", Some(1), 1)]
+            vec![
+                goal("2026-12-09", None, 60),
+                goal("2026-12-11", Some(MAX_GOAL), 1),
+                goal("2026-12-12", Some(1), 1)
+            ]
         );
         assert!(planned.sessions.is_empty());
     }
@@ -625,12 +892,18 @@ mod tests {
     fn merging_the_same_file_twice_changes_nothing_the_second_time() {
         let local = vec![session("l1", 100, 5), tombstone("l2", 200, 5)];
         let incoming = file(
-            vec![session("l1", 100, 9), session("n1", 300, 1), tombstone("n2", 400, 1), tombstone("l2", 200, 9)],
+            vec![
+                session("l1", 100, 9),
+                session("n1", 300, 1),
+                tombstone("n2", 400, 1),
+                tombstone("l2", 200, 9),
+            ],
             vec![goal("2026-12-09", Some(3), 1)],
         );
         let first = plan(&incoming, &local, &[]);
         // Apply the writes to the local copy, the way a store would.
-        let mut merged: BTreeMap<String, Session> = local.into_iter().map(|s| (s.id.clone(), s)).collect();
+        let mut merged: BTreeMap<String, Session> =
+            local.into_iter().map(|s| (s.id.clone(), s)).collect();
         for s in &first.sessions {
             merged.insert(s.id.clone(), s.clone());
         }
@@ -639,6 +912,11 @@ mod tests {
         assert!(second.sessions.is_empty() && second.goals.is_empty());
         assert_eq!(second.report.sessions_unchanged, 4);
         assert_eq!(second.report.goals_unchanged, 1);
-        assert_eq!(second.report.sessions_added + second.report.sessions_updated + second.report.sessions_deleted, 0);
+        assert_eq!(
+            second.report.sessions_added
+                + second.report.sessions_updated
+                + second.report.sessions_deleted,
+            0
+        );
     }
 }

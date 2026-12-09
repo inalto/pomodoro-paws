@@ -30,7 +30,12 @@ pub trait Store {
     fn get_session(&self, id: &str) -> StoreResult<Option<Session>>;
     /// Sessions with `from_ms <= started_at_ms < to_ms`, ordered by `started_at_ms` then `id`.
     /// Tombstones are returned only when `include_deleted`.
-    fn sessions_between(&self, from_ms: i64, to_ms: i64, include_deleted: bool) -> StoreResult<Vec<Session>>;
+    fn sessions_between(
+        &self,
+        from_ms: i64,
+        to_ms: i64,
+        include_deleted: bool,
+    ) -> StoreResult<Vec<Session>>;
     fn all_sessions(&self, include_deleted: bool) -> StoreResult<Vec<Session>> {
         self.sessions_between(i64::MIN, i64::MAX, include_deleted)
     }
@@ -95,7 +100,8 @@ impl MemoryStore {
     /// The caller is expected to keep a copy of the original text and to tell the user
     /// when `skipped` is not zero.
     pub fn salvage(json: &str) -> StoreResult<Salvaged> {
-        let value: Value = serde_json::from_str(json).map_err(|error| StoreError(error.to_string()))?;
+        let value: Value =
+            serde_json::from_str(json).map_err(|error| StoreError(error.to_string()))?;
         let Value::Object(mut root) = value else {
             return Err(StoreError("the saved state is not a JSON object".into()));
         };
@@ -157,7 +163,12 @@ impl Store for MemoryStore {
         Ok(self.sessions.get(id).cloned())
     }
 
-    fn sessions_between(&self, from_ms: i64, to_ms: i64, include_deleted: bool) -> StoreResult<Vec<Session>> {
+    fn sessions_between(
+        &self,
+        from_ms: i64,
+        to_ms: i64,
+        include_deleted: bool,
+    ) -> StoreResult<Vec<Session>> {
         let mut found: Vec<Session> = self
             .sessions
             .values()
@@ -173,8 +184,12 @@ impl Store for MemoryStore {
     /// Every session, whatever its start: unlike a range ending at `i64::MAX` (exclusive)
     /// this cannot leave a row behind, so exports and merges always see all of them.
     fn all_sessions(&self, include_deleted: bool) -> StoreResult<Vec<Session>> {
-        let mut found: Vec<Session> =
-            self.sessions.values().filter(|s| include_deleted || !s.deleted).cloned().collect();
+        let mut found: Vec<Session> = self
+            .sessions
+            .values()
+            .filter(|s| include_deleted || !s.deleted)
+            .cloned()
+            .collect();
         found.sort_by_key(|s| s.started_at_ms);
         Ok(found)
     }
@@ -237,7 +252,11 @@ pub mod contract_tests {
     }
 
     fn goal(date: &str, target: Option<u32>, updated_at_ms: i64) -> Goal {
-        Goal { date: date.to_string(), target, updated_at_ms }
+        Goal {
+            date: date.to_string(),
+            target,
+            updated_at_ms,
+        }
     }
 
     fn ids(sessions: &[Session]) -> Vec<&str> {
@@ -260,12 +279,30 @@ pub mod contract_tests {
     }
 
     fn starts_empty<S: Store>(store: S) {
-        assert_eq!(store.kv_get("missing").unwrap(), None, "kv: a missing key reads as None");
-        assert_eq!(store.get_session("missing").unwrap(), None, "a missing session reads as None");
-        assert_eq!(store.get_goal("2026-01-01").unwrap(), None, "a missing goal reads as None");
-        assert!(store.all_sessions(true).unwrap().is_empty(), "a new store has no sessions");
+        assert_eq!(
+            store.kv_get("missing").unwrap(),
+            None,
+            "kv: a missing key reads as None"
+        );
+        assert_eq!(
+            store.get_session("missing").unwrap(),
+            None,
+            "a missing session reads as None"
+        );
+        assert_eq!(
+            store.get_goal("2026-01-01").unwrap(),
+            None,
+            "a missing goal reads as None"
+        );
+        assert!(
+            store.all_sessions(true).unwrap().is_empty(),
+            "a new store has no sessions"
+        );
         assert!(store.sessions_between(0, 10, false).unwrap().is_empty());
-        assert!(store.all_goals().unwrap().is_empty(), "a new store has no goals");
+        assert!(
+            store.all_goals().unwrap().is_empty(),
+            "a new store has no goals"
+        );
     }
 
     fn kv_round_trip<S: Store>(mut store: S) {
@@ -274,13 +311,33 @@ pub mod contract_tests {
         let tricky = "{\"text\":\"perché 🐱 'quote' \\\"double\\\"\\nnew line\"}";
         store.kv_set("json", tricky).unwrap();
         assert_eq!(store.kv_get("a").unwrap().as_deref(), Some("1"));
-        assert_eq!(store.kv_get("b").unwrap().as_deref(), Some(""), "kv: an empty value is not a missing one");
-        assert_eq!(store.kv_get("json").unwrap().as_deref(), Some(tricky), "kv: values are stored verbatim");
-        assert_eq!(store.kv_get("A").unwrap(), None, "kv: keys are case-sensitive");
+        assert_eq!(
+            store.kv_get("b").unwrap().as_deref(),
+            Some(""),
+            "kv: an empty value is not a missing one"
+        );
+        assert_eq!(
+            store.kv_get("json").unwrap().as_deref(),
+            Some(tricky),
+            "kv: values are stored verbatim"
+        );
+        assert_eq!(
+            store.kv_get("A").unwrap(),
+            None,
+            "kv: keys are case-sensitive"
+        );
 
         store.kv_set("a", "2").unwrap();
-        assert_eq!(store.kv_get("a").unwrap().as_deref(), Some("2"), "kv: set replaces");
-        assert_eq!(store.kv_get("b").unwrap().as_deref(), Some(""), "kv: other keys are untouched");
+        assert_eq!(
+            store.kv_get("a").unwrap().as_deref(),
+            Some("2"),
+            "kv: set replaces"
+        );
+        assert_eq!(
+            store.kv_get("b").unwrap().as_deref(),
+            Some(""),
+            "kv: other keys are untouched"
+        );
     }
 
     fn session_upsert_inserts_then_replaces<S: Store>(mut store: S) {
@@ -294,8 +351,16 @@ pub mod contract_tests {
         changed.ended_at_ms = 9_000;
         changed.updated_at_ms = 10_000;
         store.upsert_session(&changed).unwrap();
-        assert_eq!(store.get_session("s1").unwrap(), Some(changed.clone()), "upsert replaces by id");
-        assert_eq!(store.all_sessions(true).unwrap(), vec![changed], "replacing must not duplicate");
+        assert_eq!(
+            store.get_session("s1").unwrap(),
+            Some(changed.clone()),
+            "upsert replaces by id"
+        );
+        assert_eq!(
+            store.all_sessions(true).unwrap(),
+            vec![changed],
+            "replacing must not duplicate"
+        );
         assert!(
             store.sessions_between(0, 2_000, true).unwrap().is_empty(),
             "a replaced session is found only at its new start time"
@@ -327,17 +392,35 @@ pub mod contract_tests {
         };
         store.upsert_session(&rich).unwrap();
         store.upsert_session(&before_epoch).unwrap();
-        assert_eq!(store.get_session(&rich.id).unwrap(), Some(rich.clone()), "every field round-trips");
-        assert_eq!(store.get_session("old").unwrap(), Some(before_epoch.clone()));
+        assert_eq!(
+            store.get_session(&rich.id).unwrap(),
+            Some(rich.clone()),
+            "every field round-trips"
+        );
+        assert_eq!(
+            store.get_session("old").unwrap(),
+            Some(before_epoch.clone())
+        );
         assert_eq!(store.all_sessions(true).unwrap(), vec![before_epoch, rich]);
     }
 
     fn sessions_are_ordered_by_start_then_id<S: Store>(mut store: S) {
-        for (id, start) in [("m", 300), ("z", 100), ("b", 200), ("a", 200), ("c", 200), ("k", -50)] {
+        for (id, start) in [
+            ("m", 300),
+            ("z", 100),
+            ("b", 200),
+            ("a", 200),
+            ("c", 200),
+            ("k", -50),
+        ] {
             store.upsert_session(&session(id, start)).unwrap();
         }
         let all = store.all_sessions(false).unwrap();
-        assert_eq!(ids(&all), ["k", "z", "a", "b", "c", "m"], "order: started_at_ms, then id");
+        assert_eq!(
+            ids(&all),
+            ["k", "z", "a", "b", "c", "m"],
+            "order: started_at_ms, then id"
+        );
         let some = store.sessions_between(100, 300, false).unwrap();
         assert_eq!(ids(&some), ["z", "a", "b", "c"]);
     }
@@ -347,13 +430,36 @@ pub mod contract_tests {
             store.upsert_session(&session(id, start)).unwrap();
         }
         let found = store.sessions_between(100, 200, false).unwrap();
-        assert_eq!(ids(&found), ["b", "c", "d"], "range: from_ms inclusive, to_ms exclusive");
-        assert!(store.sessions_between(150, 150, false).unwrap().is_empty(), "an empty range finds nothing");
-        assert!(store.sessions_between(200, 100, false).unwrap().is_empty(), "a reversed range finds nothing");
-        assert_eq!(ids(&store.sessions_between(150, 151, false).unwrap()), ["c"]);
-        assert_eq!(ids(&store.sessions_between(i64::MIN, 100, false).unwrap()), ["a"]);
-        assert_eq!(ids(&store.sessions_between(200, i64::MAX, false).unwrap()), ["e"]);
-        assert_eq!(store.all_sessions(false).unwrap().len(), 5, "all_sessions covers everything");
+        assert_eq!(
+            ids(&found),
+            ["b", "c", "d"],
+            "range: from_ms inclusive, to_ms exclusive"
+        );
+        assert!(
+            store.sessions_between(150, 150, false).unwrap().is_empty(),
+            "an empty range finds nothing"
+        );
+        assert!(
+            store.sessions_between(200, 100, false).unwrap().is_empty(),
+            "a reversed range finds nothing"
+        );
+        assert_eq!(
+            ids(&store.sessions_between(150, 151, false).unwrap()),
+            ["c"]
+        );
+        assert_eq!(
+            ids(&store.sessions_between(i64::MIN, 100, false).unwrap()),
+            ["a"]
+        );
+        assert_eq!(
+            ids(&store.sessions_between(200, i64::MAX, false).unwrap()),
+            ["e"]
+        );
+        assert_eq!(
+            store.all_sessions(false).unwrap().len(),
+            5,
+            "all_sessions covers everything"
+        );
     }
 
     fn tombstones_only_when_asked<S: Store>(mut store: S) {
@@ -363,10 +469,20 @@ pub mod contract_tests {
         store.upsert_session(&live).unwrap();
         store.upsert_session(&dead).unwrap();
 
-        assert_eq!(ids(&store.all_sessions(false).unwrap()), ["live"], "tombstones are hidden by default");
+        assert_eq!(
+            ids(&store.all_sessions(false).unwrap()),
+            ["live"],
+            "tombstones are hidden by default"
+        );
         assert_eq!(ids(&store.all_sessions(true).unwrap()), ["live", "dead"]);
-        assert_eq!(ids(&store.sessions_between(0, 1_000, false).unwrap()), ["live"]);
-        assert_eq!(ids(&store.sessions_between(150, 1_000, true).unwrap()), ["dead"]);
+        assert_eq!(
+            ids(&store.sessions_between(0, 1_000, false).unwrap()),
+            ["live"]
+        );
+        assert_eq!(
+            ids(&store.sessions_between(150, 1_000, true).unwrap()),
+            ["dead"]
+        );
         assert_eq!(
             store.get_session("dead").unwrap(),
             Some(dead),
@@ -376,15 +492,25 @@ pub mod contract_tests {
         let mut buried = live.clone();
         buried.deleted = true;
         store.upsert_session(&buried).unwrap();
-        assert!(store.all_sessions(false).unwrap().is_empty(), "a tombstoned session disappears from lists");
-        assert_eq!(store.all_sessions(true).unwrap().len(), 2, "but it is still stored");
+        assert!(
+            store.all_sessions(false).unwrap().is_empty(),
+            "a tombstoned session disappears from lists"
+        );
+        assert_eq!(
+            store.all_sessions(true).unwrap().len(),
+            2,
+            "but it is still stored"
+        );
     }
 
     fn goals_upsert_and_order<S: Store>(mut store: S) {
         store.upsert_goal(&goal("2026-12-09", Some(8), 10)).unwrap();
         store.upsert_goal(&goal("2025-01-31", Some(4), 20)).unwrap();
         store.upsert_goal(&goal("2026-02-01", None, 30)).unwrap();
-        assert_eq!(store.get_goal("2026-12-09").unwrap(), Some(goal("2026-12-09", Some(8), 10)));
+        assert_eq!(
+            store.get_goal("2026-12-09").unwrap(),
+            Some(goal("2026-12-09", Some(8), 10))
+        );
         assert_eq!(
             store.get_goal("2026-02-01").unwrap(),
             Some(goal("2026-02-01", None, 30)),
@@ -395,7 +521,11 @@ pub mod contract_tests {
         store.upsert_goal(&goal("2026-12-09", Some(6), 40)).unwrap();
         assert_eq!(
             store.all_goals().unwrap(),
-            vec![goal("2025-01-31", Some(4), 20), goal("2026-02-01", None, 30), goal("2026-12-09", Some(6), 40)],
+            vec![
+                goal("2025-01-31", Some(4), 20),
+                goal("2026-02-01", None, 30),
+                goal("2026-12-09", Some(6), 40)
+            ],
             "goals: replaced by date, listed in date order"
         );
     }
@@ -407,7 +537,11 @@ pub mod contract_tests {
         store.kv_set("k", "v").unwrap();
 
         store.apply_batch(&[], &[]).unwrap();
-        assert_eq!(store.all_sessions(true).unwrap().len(), 2, "an empty batch changes nothing");
+        assert_eq!(
+            store.all_sessions(true).unwrap().len(),
+            2,
+            "an empty batch changes nothing"
+        );
 
         let mut changed = session("change", 20);
         changed.deleted = true;
@@ -419,21 +553,40 @@ pub mod contract_tests {
         twice_last.task = "dopo".to_string();
         store
             .apply_batch(
-                &[session("new", 30), changed.clone(), twice_first, twice_last.clone()],
+                &[
+                    session("new", 30),
+                    changed.clone(),
+                    twice_first,
+                    twice_last.clone(),
+                ],
                 &[goal("2026-01-01", Some(5), 2), goal("2026-01-02", None, 3)],
             )
             .unwrap();
 
-        assert_eq!(ids(&store.all_sessions(true).unwrap()), ["keep", "change", "new", "twice"]);
-        assert_eq!(ids(&store.all_sessions(false).unwrap()), ["keep", "new", "twice"]);
-        assert_eq!(store.get_session("change").unwrap(), Some(changed), "batch replaces by id");
+        assert_eq!(
+            ids(&store.all_sessions(true).unwrap()),
+            ["keep", "change", "new", "twice"]
+        );
+        assert_eq!(
+            ids(&store.all_sessions(false).unwrap()),
+            ["keep", "new", "twice"]
+        );
+        assert_eq!(
+            store.get_session("change").unwrap(),
+            Some(changed),
+            "batch replaces by id"
+        );
         assert_eq!(store.get_session("twice").unwrap(), Some(twice_last));
         assert_eq!(
             store.all_goals().unwrap(),
             vec![goal("2026-01-01", Some(5), 2), goal("2026-01-02", None, 3)],
             "batch upserts goals by date"
         );
-        assert_eq!(store.kv_get("k").unwrap().as_deref(), Some("v"), "batch leaves kv alone");
+        assert_eq!(
+            store.kv_get("k").unwrap().as_deref(),
+            Some("v"),
+            "batch leaves kv alone"
+        );
     }
 
     fn clear_history_keeps_kv<S: Store>(mut store: S) {
@@ -445,15 +598,26 @@ pub mod contract_tests {
         store.kv_set("settings", "{}").unwrap();
 
         store.clear_history().unwrap();
-        assert!(store.all_sessions(true).unwrap().is_empty(), "clear removes tombstones too");
+        assert!(
+            store.all_sessions(true).unwrap().is_empty(),
+            "clear removes tombstones too"
+        );
         assert_eq!(store.get_session("a").unwrap(), None);
         assert!(store.all_goals().unwrap().is_empty(), "clear removes goals");
         assert_eq!(store.get_goal("2026-12-09").unwrap(), None);
-        assert_eq!(store.kv_get("settings").unwrap().as_deref(), Some("{}"), "clear keeps kv");
+        assert_eq!(
+            store.kv_get("settings").unwrap().as_deref(),
+            Some("{}"),
+            "clear keeps kv"
+        );
 
         store.clear_history().unwrap();
         store.upsert_session(&session("again", 5)).unwrap();
-        assert_eq!(store.all_sessions(false).unwrap().len(), 1, "the store is usable after a clear");
+        assert_eq!(
+            store.all_sessions(false).unwrap().len(),
+            1,
+            "the store is usable after a clear"
+        );
     }
 }
 
@@ -490,7 +654,13 @@ mod tests {
         store.kv_set("settings", "{\"focus_min\":25}").unwrap();
         store.upsert_session(&session("b", 2)).unwrap();
         store.upsert_session(&session("a", 1)).unwrap();
-        store.upsert_goal(&Goal { date: "2026-12-09".into(), target: None, updated_at_ms: 3 }).unwrap();
+        store
+            .upsert_goal(&Goal {
+                date: "2026-12-09".into(),
+                target: None,
+                updated_at_ms: 3,
+            })
+            .unwrap();
 
         let json = serde_json::to_string(&store).unwrap();
         let back: MemoryStore = serde_json::from_str(&json).unwrap();
@@ -513,7 +683,10 @@ mod tests {
         one.kv_set("y", "2").unwrap();
         two.kv_set("y", "2").unwrap();
         two.kv_set("x", "1").unwrap();
-        assert_eq!(serde_json::to_string(&one).unwrap(), serde_json::to_string(&two).unwrap());
+        assert_eq!(
+            serde_json::to_string(&one).unwrap(),
+            serde_json::to_string(&two).unwrap()
+        );
     }
 
     #[test]
@@ -521,14 +694,28 @@ mod tests {
         let mut store = MemoryStore::new();
         for (id, start) in [("last", i64::MAX), ("first", i64::MIN), ("mid", 5)] {
             store.upsert_session(&session(id, 0)).unwrap();
-            store.upsert_session(&Session { started_at_ms: start, ..session(id, 0) }).unwrap();
+            store
+                .upsert_session(&Session {
+                    started_at_ms: start,
+                    ..session(id, 0)
+                })
+                .unwrap();
         }
-        let mut dead = Session { started_at_ms: i64::MAX, ..session("dead", 0) };
+        let mut dead = Session {
+            started_at_ms: i64::MAX,
+            ..session("dead", 0)
+        };
         dead.deleted = true;
         store.upsert_session(&dead).unwrap();
         let ids = |sessions: Vec<Session>| sessions.into_iter().map(|s| s.id).collect::<Vec<_>>();
-        assert_eq!(ids(store.all_sessions(false).unwrap()), ["first", "mid", "last"]);
-        assert_eq!(ids(store.all_sessions(true).unwrap()), ["first", "mid", "dead", "last"]);
+        assert_eq!(
+            ids(store.all_sessions(false).unwrap()),
+            ["first", "mid", "last"]
+        );
+        assert_eq!(
+            ids(store.all_sessions(true).unwrap()),
+            ["first", "mid", "dead", "last"]
+        );
     }
 
     #[test]
@@ -536,18 +723,40 @@ mod tests {
         let mut store = MemoryStore::new();
         store.kv_set("settings", "{}").unwrap();
         store.upsert_session(&session("a", 1)).unwrap();
-        store.upsert_goal(&Goal { date: "2026-12-09".into(), target: Some(4), updated_at_ms: 3 }).unwrap();
+        store
+            .upsert_goal(&Goal {
+                date: "2026-12-09".into(),
+                target: Some(4),
+                updated_at_ms: 3,
+            })
+            .unwrap();
         let json = serde_json::to_string(&store).unwrap();
         assert_eq!(MemoryStore::from_json(&json), Ok(store));
         assert_eq!(MemoryStore::from_json("{}"), Ok(MemoryStore::new()));
-        assert_eq!(MemoryStore::from_json("  {\"kv\":{}}\n"), Ok(MemoryStore::new()));
+        assert_eq!(
+            MemoryStore::from_json("  {\"kv\":{}}\n"),
+            Ok(MemoryStore::new())
+        );
 
         let truncated = &json[..json.len() - 7];
         let bad_phase = json.replace("\"focus\"", "\"nap\"");
         let missing_field = json.replace("\"device_id\":\"d\"", "\"device\":\"d\"");
         assert_ne!(bad_phase, json);
         assert_ne!(missing_field, json);
-        for bad in ["", "   ", "null", "42", "\"x\"", "not json at all", "[]", "[1,2]", "{\"sessions\":42}", truncated, &bad_phase, &missing_field] {
+        for bad in [
+            "",
+            "   ",
+            "null",
+            "42",
+            "\"x\"",
+            "not json at all",
+            "[]",
+            "[1,2]",
+            "{\"sessions\":42}",
+            truncated,
+            &bad_phase,
+            &missing_field,
+        ] {
             let error = MemoryStore::from_json(bad).expect_err(bad);
             assert!(!error.0.is_empty(), "{bad}: the log gets a reason");
         }
@@ -561,30 +770,79 @@ mod tests {
         for (id, start) in [("a", 1), ("b", 2), ("c", 3)] {
             store.upsert_session(&session(id, start)).unwrap();
         }
-        store.upsert_goal(&Goal { date: "2026-12-08".into(), target: Some(4), updated_at_ms: 3 }).unwrap();
-        store.upsert_goal(&Goal { date: "2026-12-09".into(), target: None, updated_at_ms: 4 }).unwrap();
+        store
+            .upsert_goal(&Goal {
+                date: "2026-12-08".into(),
+                target: Some(4),
+                updated_at_ms: 3,
+            })
+            .unwrap();
+        store
+            .upsert_goal(&Goal {
+                date: "2026-12-09".into(),
+                target: None,
+                updated_at_ms: 4,
+            })
+            .unwrap();
         let json = serde_json::to_string(&store).unwrap();
 
         // A healthy state comes back whole.
-        assert_eq!(MemoryStore::salvage(&json), Ok(Salvaged { store: store.clone(), skipped: 0 }));
-        assert_eq!(MemoryStore::salvage("{}"), Ok(Salvaged { store: MemoryStore::new(), skipped: 0 }));
+        assert_eq!(
+            MemoryStore::salvage(&json),
+            Ok(Salvaged {
+                store: store.clone(),
+                skipped: 0
+            })
+        );
+        assert_eq!(
+            MemoryStore::salvage("{}"),
+            Ok(Salvaged {
+                store: MemoryStore::new(),
+                skipped: 0
+            })
+        );
 
         // One session with a phase this build does not know, one goal without its date, one
         // kv value that is not text: each is lost alone.
         let mut damaged: Value = serde_json::from_str(&json).unwrap();
         damaged["sessions"]["b"]["phase"] = "nap".into();
-        damaged["goals"]["2026-12-08"].as_object_mut().unwrap().remove("date");
+        damaged["goals"]["2026-12-08"]
+            .as_object_mut()
+            .unwrap()
+            .remove("date");
         damaged["kv"]["settings"] = serde_json::json!({ "focus_min": 50 });
         damaged["something_newer"] = serde_json::json!([1, 2, 3]);
         let text = damaged.to_string();
-        assert!(MemoryStore::from_json(&text).is_err(), "the strict reader refuses it");
+        assert!(
+            MemoryStore::from_json(&text).is_err(),
+            "the strict reader refuses it"
+        );
         let salvaged = MemoryStore::salvage(&text).unwrap();
         assert_eq!(salvaged.skipped, 3);
-        let ids: Vec<String> = salvaged.store.all_sessions(true).unwrap().into_iter().map(|s| s.id).collect();
+        let ids: Vec<String> = salvaged
+            .store
+            .all_sessions(true)
+            .unwrap()
+            .into_iter()
+            .map(|s| s.id)
+            .collect();
         assert_eq!(ids, ["a", "c"]);
-        assert_eq!(salvaged.store.get_session("a").unwrap(), Some(session("a", 1)));
-        assert_eq!(salvaged.store.all_goals().unwrap(), vec![Goal { date: "2026-12-09".into(), target: None, updated_at_ms: 4 }]);
-        assert_eq!(salvaged.store.kv_get("device_id").unwrap().as_deref(), Some("dev"));
+        assert_eq!(
+            salvaged.store.get_session("a").unwrap(),
+            Some(session("a", 1))
+        );
+        assert_eq!(
+            salvaged.store.all_goals().unwrap(),
+            vec![Goal {
+                date: "2026-12-09".into(),
+                target: None,
+                updated_at_ms: 4
+            }]
+        );
+        assert_eq!(
+            salvaged.store.kv_get("device_id").unwrap().as_deref(),
+            Some("dev")
+        );
         assert_eq!(salvaged.store.kv_get("settings").unwrap(), None);
         // What was salvaged is a healthy state again.
         let again = serde_json::to_string(&salvaged.store).unwrap();
@@ -597,7 +855,10 @@ mod tests {
         assert_eq!(salvaged.skipped, 1);
         assert!(salvaged.store.all_sessions(true).unwrap().is_empty());
         assert_eq!(salvaged.store.all_goals().unwrap().len(), 2);
-        assert_eq!(salvaged.store.kv_get("device_id").unwrap().as_deref(), Some("dev"));
+        assert_eq!(
+            salvaged.store.kv_get("device_id").unwrap().as_deref(),
+            Some("dev")
+        );
 
         // Text that is not a JSON object has nothing to salvage.
         let truncated = &json[..json.len() - 7];

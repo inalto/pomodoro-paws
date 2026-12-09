@@ -10,7 +10,7 @@ pub const MIN_CYCLES: u32 = 1;
 pub const MAX_CYCLES: u32 = 12;
 pub const MAX_GOAL: u32 = 48;
 
-pub const EXPORT_FORMAT: &str = "pomodoro-kitty";
+pub const EXPORT_FORMAT: &str = "pomodoro-paws";
 pub const EXPORT_VERSION: u32 = 1;
 
 /// kv keys used by the engine.

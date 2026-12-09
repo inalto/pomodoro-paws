@@ -1,4 +1,4 @@
-//! Pomodoro Kitty core: every rule of the app, with no I/O.
+//! Pomodoro Paws core: every rule of the app, with no I/O.
 //!
 //! Hosts (Tauri, WebAssembly) own a [`Store`] and the clock, and drive an [`Engine`]
 //! through [`Engine::handle`]. See `api.rs` for the protocol.

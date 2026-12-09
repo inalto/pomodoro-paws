@@ -38,33 +38,64 @@ pub enum TimerCommand {
     Skip,
     /// Host heartbeat. Completes the phase if `now >= ends_at_ms`; otherwise no-op.
     Tick,
-    SetTask { task: String },
+    SetTask {
+        task: String,
+    },
     /// Jump to a phase. Only allowed while idle.
-    SelectPhase { phase: Phase },
+    SelectPhase {
+        phase: Phase,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Request {
     GetSnapshot,
-    Timer { command: TimerCommand },
-    SetSettings { settings: Settings },
-    SetPrefs { prefs: serde_json::Value },
+    Timer {
+        command: TimerCommand,
+    },
+    SetSettings {
+        settings: Settings,
+    },
+    SetPrefs {
+        prefs: serde_json::Value,
+    },
     /// `date` = local `YYYY-MM-DD`.
-    SetGoal { date: String, target: Option<u32> },
+    SetGoal {
+        date: String,
+        target: Option<u32>,
+    },
     /// Non-deleted sessions with `from_ms <= started_at_ms < to_ms`, oldest first.
-    ListSessions { from_ms: i64, to_ms: i64 },
-    UpdateSessionTask { id: String, task: String },
+    ListSessions {
+        from_ms: i64,
+        to_ms: i64,
+    },
+    UpdateSessionTask {
+        id: String,
+        task: String,
+    },
     /// Tombstones the session.
-    DeleteSession { id: String },
+    DeleteSession {
+        id: String,
+    },
     GetStats,
-    GetDay { date: String },
+    GetDay {
+        date: String,
+    },
     /// Distinct non-empty tasks, most recently used first.
-    RecentTasks { limit: u32 },
-    Export { include_settings: bool },
+    RecentTasks {
+        limit: u32,
+    },
+    Export {
+        include_settings: bool,
+    },
     /// `data` = the text of an export file.
-    PreviewImport { data: String },
-    Import { data: String },
+    PreviewImport {
+        data: String,
+    },
+    Import {
+        data: String,
+    },
     /// Physically removes all sessions and goals. Settings and prefs are kept.
     ClearHistory,
 }
@@ -92,7 +123,9 @@ pub enum Response {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
     /// The timer state changed (any command that changed it, including completion).
-    TimerChanged { timer: TimerState },
+    TimerChanged {
+        timer: TimerState,
+    },
     /// A countdown reached zero. `timer` is already on `next_phase`.
     PhaseCompleted {
         phase: Phase,
@@ -103,8 +136,12 @@ pub enum Event {
     },
     /// Sessions or goals changed: refresh today, history, stats.
     DataChanged,
-    SettingsChanged { settings: Settings },
-    PrefsChanged { prefs: serde_json::Value },
+    SettingsChanged {
+        settings: Settings,
+    },
+    PrefsChanged {
+        prefs: serde_json::Value,
+    },
 }
 
 /// Result of one call. Hosts return `response` to the caller and broadcast `events` to every window.

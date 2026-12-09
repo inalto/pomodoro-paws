@@ -21,7 +21,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use pk_core::time::MAX_TZ_OFFSET_MIN;
 use pk_core::timer::Timer;
-use pk_core::{keys, Ctx, Engine, Envelope, Event, Outcome, Request, Response, Store, StoreResult, TimerCommand};
+use pk_core::{
+    keys, Ctx, Engine, Envelope, Event, Outcome, Request, Response, Store, StoreResult,
+    TimerCommand,
+};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 #[cfg(desktop)]
 use tauri_plugin_notification::NotificationExt;
@@ -68,7 +71,12 @@ impl PhaseEndAlert {
         // Whole seconds, folded into the positive `i32` range the mobile systems accept.
         let id = (at_ms.div_euclid(1_000) & i64::from(i32::MAX)) as i32;
         let tz_offset_min = tz_offset_min.clamp(-MAX_TZ_OFFSET_MIN, MAX_TZ_OFFSET_MIN);
-        Self { id, at_ms, body, tz_offset_min }
+        Self {
+            id,
+            at_ms,
+            body,
+            tz_offset_min,
+        }
     }
 }
 
@@ -119,7 +127,11 @@ impl Host {
         let engine = Engine::new(store, &new_id())?;
         let (outbox, events) = mpsc::channel();
         let host = Self {
-            core: Mutex::new(Core { engine, tz_offset_min: 0, alert: None }),
+            core: Mutex::new(Core {
+                engine,
+                tz_offset_min: 0,
+                alert: None,
+            }),
             wake: Wake::default(),
             outbox,
         };
@@ -145,15 +157,30 @@ impl Host {
 
     /// The host's own heartbeat: completes the running phase if its time is up.
     pub fn tick(&self) -> Outcome {
-        self.call(Request::Timer { command: TimerCommand::Tick }, None)
+        self.call(
+            Request::Timer {
+                command: TimerCommand::Tick,
+            },
+            None,
+        )
     }
 
-    fn call_at(&self, request: Request, tz_offset_min: Option<i32>, now_ms: i64, new_id: &str) -> Outcome {
+    fn call_at(
+        &self,
+        request: Request,
+        tz_offset_min: Option<i32>,
+        now_ms: i64,
+        new_id: &str,
+    ) -> Outcome {
         let mut core = self.lock();
         if let Some(offset) = tz_offset_min {
             core.tz_offset_min = offset;
         }
-        let ctx = Ctx { now_ms, tz_offset_min: core.tz_offset_min, new_id: new_id.to_string() };
+        let ctx = Ctx {
+            now_ms,
+            tz_offset_min: core.tz_offset_min,
+            new_id: new_id.to_string(),
+        };
         let kind = request_kind(&request);
         let outcome = core.engine.handle(request, &ctx);
         // The response carries a sentence for the user; why it really failed is for the log.
@@ -166,13 +193,21 @@ impl Host {
         let notifications = core.engine.settings().notifications;
         for event in &outcome.events {
             let notification = match event {
-                Event::PhaseCompleted { phase, next_phase, auto_started, .. } if notifications => {
+                Event::PhaseCompleted {
+                    phase,
+                    next_phase,
+                    auto_started,
+                    ..
+                } if notifications => {
                     Some(msg::phase_completed(*phase, *next_phase, *auto_started))
                 }
                 _ => None,
             };
             // Fails only when the receiving thread is gone, i.e. the app is closing.
-            let _ = self.outbox.send(Outgoing::Event(Broadcast { event: event.clone(), notification }));
+            let _ = self.outbox.send(Outgoing::Event(Broadcast {
+                event: event.clone(),
+                notification,
+            }));
         }
 
         let alert = planned_alert(&core.engine, now_ms, core.tz_offset_min);
@@ -220,7 +255,11 @@ impl Host {
 /// The alert for the end of the phase that is running at `now_ms`; `None` when nothing is
 /// running, notifications are off, or the phase is already overdue (the system refuses a
 /// time in the past, and the completion itself is what is late then).
-fn planned_alert<S: Store>(engine: &Engine<S>, now_ms: i64, tz_offset_min: i32) -> Option<PhaseEndAlert> {
+fn planned_alert<S: Store>(
+    engine: &Engine<S>,
+    now_ms: i64,
+    tz_offset_min: i32,
+) -> Option<PhaseEndAlert> {
     let settings = engine.settings();
     if !settings.notifications {
         return None;
@@ -259,7 +298,10 @@ fn alert_change(
         Some(Some(old)) if old.at_ms > now_ms => CancelAlerts::One(old.id),
         Some(_) => CancelAlerts::Nothing,
     };
-    Some(AlertChange { cancel, schedule: wanted.clone() })
+    Some(AlertChange {
+        cancel,
+        schedule: wanted.clone(),
+    })
 }
 
 /// When the host must wake up next. One slot: setting it replaces (cancels) the previous one.
@@ -283,7 +325,10 @@ impl Wake {
         let mut at_ms = self.at_ms.lock().unwrap_or_else(PoisonError::into_inner);
         loop {
             at_ms = match *at_ms {
-                None => self.changed.wait(at_ms).unwrap_or_else(PoisonError::into_inner),
+                None => self
+                    .changed
+                    .wait(at_ms)
+                    .unwrap_or_else(PoisonError::into_inner),
                 Some(due) => {
                     let left = due.saturating_sub(clock());
                     if left <= 0 {
@@ -291,7 +336,10 @@ impl Wake {
                         return;
                     }
                     let nap = Duration::from_millis(left.min(MAX_SLEEP_MS) as u64);
-                    self.changed.wait_timeout(at_ms, nap).unwrap_or_else(PoisonError::into_inner).0
+                    self.changed
+                        .wait_timeout(at_ms, nap)
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0
                 }
             };
         }
@@ -302,7 +350,9 @@ pub fn now_ms() -> i64 {
     match SystemTime::now().duration_since(UNIX_EPOCH) {
         Ok(since) => i64::try_from(since.as_millis()).unwrap_or(i64::MAX),
         // A clock set before 1970.
-        Err(before) => i64::try_from(before.duration().as_millis()).map(|ms| -ms).unwrap_or(i64::MIN),
+        Err(before) => i64::try_from(before.duration().as_millis())
+            .map(|ms| -ms)
+            .unwrap_or(i64::MIN),
     }
 }
 
@@ -311,7 +361,12 @@ fn new_id() -> String {
 }
 
 fn error_outcome(message: &str) -> Outcome {
-    Outcome { response: Response::Error { message: message.to_string() }, events: Vec::new() }
+    Outcome {
+        response: Response::Error {
+            message: message.to_string(),
+        },
+        events: Vec::new(),
+    }
 }
 
 /// The host's log (standard error): the technical side of a failure, in the words of the
@@ -344,7 +399,6 @@ fn request_kind(request: &Request) -> &'static str {
     }
 }
 
-
 /// Thread body: sends `Tick` whenever the running phase is due. Never returns.
 pub fn tick_on_time(app: AppHandle) {
     let host = app.state::<Host>();
@@ -365,7 +419,10 @@ pub fn tick_on_time(app: AppHandle) {
 pub fn broadcast_events(app: AppHandle, outbox: Receiver<Outgoing>) {
     for outgoing in outbox {
         match outgoing {
-            Outgoing::Event(Broadcast { event, notification }) => {
+            Outgoing::Event(Broadcast {
+                event,
+                notification,
+            }) => {
                 if let Err(error) = app.emit(EVENT_NAME, &event) {
                     eprintln!("[pk] could not emit an event: {error}");
                 }
@@ -396,7 +453,13 @@ fn notification_title<R: Runtime>(app: &AppHandle<R>) -> String {
 
 #[cfg(desktop)]
 fn notify(app: &AppHandle, body: &str) {
-    if let Err(error) = app.notification().builder().title(notification_title(app)).body(body).show() {
+    if let Err(error) = app
+        .notification()
+        .builder()
+        .title(notification_title(app))
+        .body(body)
+        .show()
+    {
         eprintln!("[pk] could not show the notification: {error}");
     }
 }
@@ -436,7 +499,10 @@ mod mobile_alerts {
     /// zone, iOS is given the local wall-clock time of the moment instead. When the
     /// plugin is updated, check that file again: if it reads UTC, remove this function.
     #[cfg(any(target_os = "ios", test))]
-    pub fn as_the_ios_plugin_reads_it(moment: OffsetDateTime, tz_offset_min: i32) -> Option<OffsetDateTime> {
+    pub fn as_the_ios_plugin_reads_it(
+        moment: OffsetDateTime,
+        tz_offset_min: i32,
+    ) -> Option<OffsetDateTime> {
         moment.checked_add(time::Duration::minutes(i64::from(tz_offset_min)))
     }
 
@@ -446,10 +512,17 @@ mod mobile_alerts {
         let date = as_the_ios_plugin_reads_it(date, alert.tz_offset_min)?;
         // `allow_while_idle`: Android must deliver it in Doze too, which is exactly when
         // the app cannot do it itself.
-        Some(Schedule::At { date, repeating: false, allow_while_idle: true })
+        Some(Schedule::At {
+            date,
+            repeating: false,
+            allow_while_idle: true,
+        })
     }
 
-    pub fn scheduled<R: Runtime>(app: &AppHandle<R>, alert: &PhaseEndAlert) -> Option<NotificationBuilder<R>> {
+    pub fn scheduled<R: Runtime>(
+        app: &AppHandle<R>,
+        alert: &PhaseEndAlert,
+    ) -> Option<NotificationBuilder<R>> {
         let builder = app
             .notification()
             .builder()
@@ -472,13 +545,18 @@ mod mobile_alerts {
         if let Err(error) = cancelled {
             eprintln!("[pk] could not cancel the scheduled notification: {error}");
         }
-        let Some(alert) = &change.schedule else { return };
+        let Some(alert) = &change.schedule else {
+            return;
+        };
         // A refusal (permission not granted, a time that has just passed) is not fatal:
         // the phase is still completed and shown in the app.
         match scheduled(app, alert).map(NotificationBuilder::show) {
             Some(Ok(())) => {}
             Some(Err(error)) => eprintln!("[pk] could not schedule the notification: {error}"),
-            None => eprintln!("[pk] could not schedule the notification: no such time ({} ms)", alert.at_ms),
+            None => eprintln!(
+                "[pk] could not schedule the notification: no such time ({} ms)",
+                alert.at_ms
+            ),
         }
     }
 }
@@ -557,7 +635,10 @@ mod tests {
     /// A host with notifications on (plus `more`), past its first call.
     fn open_notifying(dir: &TempDir, more: Settings) -> (Host, Receiver<Outgoing>) {
         let (host, outbox) = open(dir);
-        let settings = Settings { notifications: true, ..more };
+        let settings = Settings {
+            notifications: true,
+            ..more
+        };
         host.call_at(Request::SetSettings { settings }, Some(0), T0, "id-0");
         outbox.try_iter().for_each(drop);
         (host, outbox)
@@ -593,8 +674,17 @@ mod tests {
         host.call_at(timer(TimerCommand::Pause), Some(60), T0 + MINUTE, "id-2");
         assert_eq!(wake_of(&host), None, "nothing to wake up for while paused");
 
-        host.call_at(timer(TimerCommand::Resume), Some(60), T0 + 10 * MINUTE, "id-3");
-        assert_eq!(wake_of(&host), Some(T0 + 34 * MINUTE), "the pause pushed the end back");
+        host.call_at(
+            timer(TimerCommand::Resume),
+            Some(60),
+            T0 + 10 * MINUTE,
+            "id-3",
+        );
+        assert_eq!(
+            wake_of(&host),
+            Some(T0 + 34 * MINUTE),
+            "the pause pushed the end back"
+        );
     }
 
     #[test]
@@ -609,21 +699,44 @@ mod tests {
         let outcome = host.call_at(timer(TimerCommand::Tick), None, late, "id-2");
         let sent: Vec<Broadcast> = sent(&events);
 
-        assert_eq!(kinds(&sent), ["phase_completed", "timer_changed", "data_changed"]);
-        assert_eq!(outcome.events, sent.iter().map(|b| b.event.clone()).collect::<Vec<_>>());
-        let Event::PhaseCompleted { session, next_phase, .. } = &sent[0].event else { unreachable!() };
+        assert_eq!(
+            kinds(&sent),
+            ["phase_completed", "timer_changed", "data_changed"]
+        );
+        assert_eq!(
+            outcome.events,
+            sent.iter().map(|b| b.event.clone()).collect::<Vec<_>>()
+        );
+        let Event::PhaseCompleted {
+            session,
+            next_phase,
+            ..
+        } = &sent[0].event
+        else {
+            unreachable!()
+        };
         assert_eq!(session.ended_at_ms, T0 + 25 * MINUTE);
-        assert_eq!(session.tz_offset_min, -300, "the offset the window sent at Start");
+        assert_eq!(
+            session.tz_offset_min, -300,
+            "the offset the window sent at Start"
+        );
         assert_eq!(*next_phase, Phase::ShortBreak);
         assert_eq!(wake_of(&host), None, "the break waits for the user");
-        assert!(sent.iter().all(|b| b.notification.is_none()), "notifications are off by default");
+        assert!(
+            sent.iter().all(|b| b.notification.is_none()),
+            "notifications are off by default"
+        );
     }
 
     #[test]
     fn a_notification_goes_with_phase_completed_only_when_enabled() {
         let dir = TempDir::new().unwrap();
         let (host, events) = open(&dir);
-        let settings = Settings { notifications: true, auto_start_breaks: true, ..Settings::default() };
+        let settings = Settings {
+            notifications: true,
+            auto_start_breaks: true,
+            ..Settings::default()
+        };
         host.call_at(Request::SetSettings { settings }, Some(0), T0, "id-0");
         host.call_at(timer(TimerCommand::Start), Some(0), T0, "id-1");
         events.try_iter().for_each(drop);
@@ -631,9 +744,19 @@ mod tests {
         host.call_at(timer(TimerCommand::Tick), None, T0 + 25 * MINUTE, "id-2");
         let sent: Vec<Broadcast> = sent(&events);
 
-        assert_eq!(sent[0].notification, Some("Focus completato. La pausa è iniziata."));
-        assert!(sent[1..].iter().all(|b| b.notification.is_none()), "one notification per completion");
-        assert_eq!(wake_of(&host), Some(T0 + 30 * MINUTE), "the auto-started break gets its own wake-up");
+        assert_eq!(
+            sent[0].notification,
+            Some("Focus completato. La pausa è iniziata.")
+        );
+        assert!(
+            sent[1..].iter().all(|b| b.notification.is_none()),
+            "one notification per completion"
+        );
+        assert_eq!(
+            wake_of(&host),
+            Some(T0 + 30 * MINUTE),
+            "the auto-started break gets its own wake-up"
+        );
     }
 
     const FOCUS_THEN_BREAK: &str = "Focus completato. Tempo di pausa!";
@@ -646,16 +769,29 @@ mod tests {
         host.call_at(timer(TimerCommand::Start), Some(60), T0, "id-1");
         let end = T0 + 25 * MINUTE;
         let planned = PhaseEndAlert::new(end, FOCUS_THEN_BREAK, 60);
-        assert_eq!((planned.at_ms, planned.body, planned.tz_offset_min), (end, FOCUS_THEN_BREAK, 60));
+        assert_eq!(
+            (planned.at_ms, planned.body, planned.tz_offset_min),
+            (end, FOCUS_THEN_BREAK, 60)
+        );
         assert_eq!(
             alert_changes(&outbox),
-            [AlertChange { cancel: CancelAlerts::Nothing, schedule: Some(planned) }],
+            [AlertChange {
+                cancel: CancelAlerts::Nothing,
+                schedule: Some(planned)
+            }],
             "a suspended phone must still be told at the planned end, so the system is asked now",
         );
 
         // Nothing about the plan changes: the system is not asked again.
         host.call_at(Request::GetSnapshot, Some(60), T0 + MINUTE, "id-2");
-        host.call_at(timer(TimerCommand::SetTask { task: "capitolo 3".to_string() }), Some(60), T0 + MINUTE, "id-3");
+        host.call_at(
+            timer(TimerCommand::SetTask {
+                task: "capitolo 3".to_string(),
+            }),
+            Some(60),
+            T0 + MINUTE,
+            "id-3",
+        );
         host.call_at(timer(TimerCommand::Tick), None, T0 + 2 * MINUTE, "id-4");
         assert_eq!(alert_changes(&outbox), []);
     }
@@ -672,37 +808,74 @@ mod tests {
         host.call_at(timer(TimerCommand::Pause), Some(0), T0 + MINUTE, "id-2");
         assert_eq!(
             alert_changes(&outbox),
-            [AlertChange { cancel: CancelAlerts::One(planned.id), schedule: None }],
+            [AlertChange {
+                cancel: CancelAlerts::One(planned.id),
+                schedule: None
+            }],
             "paused: it must not fire at the old time",
         );
 
-        host.call_at(timer(TimerCommand::Resume), Some(0), T0 + 10 * MINUTE, "id-3");
+        host.call_at(
+            timer(TimerCommand::Resume),
+            Some(0),
+            T0 + 10 * MINUTE,
+            "id-3",
+        );
         let pushed_back = alert(T0 + 34 * MINUTE, FOCUS_THEN_BREAK);
         assert_ne!(pushed_back.id, planned.id);
         assert_eq!(
             alert_changes(&outbox),
-            [AlertChange { cancel: CancelAlerts::Nothing, schedule: Some(pushed_back.clone()) }],
+            [AlertChange {
+                cancel: CancelAlerts::Nothing,
+                schedule: Some(pushed_back.clone())
+            }],
         );
 
-        host.call_at(timer(TimerCommand::Reset), Some(0), T0 + 11 * MINUTE, "id-4");
-        assert_eq!(alert_changes(&outbox), [AlertChange { cancel: CancelAlerts::One(pushed_back.id), schedule: None }]);
+        host.call_at(
+            timer(TimerCommand::Reset),
+            Some(0),
+            T0 + 11 * MINUTE,
+            "id-4",
+        );
+        assert_eq!(
+            alert_changes(&outbox),
+            [AlertChange {
+                cancel: CancelAlerts::One(pushed_back.id),
+                schedule: None
+            }]
+        );
 
         start(T0 + 12 * MINUTE, "id-5");
         let again = alert(T0 + 37 * MINUTE, FOCUS_THEN_BREAK);
         outbox.try_iter().for_each(drop);
         host.call_at(timer(TimerCommand::Skip), Some(0), T0 + 13 * MINUTE, "id-6");
-        assert_eq!(alert_changes(&outbox), [AlertChange { cancel: CancelAlerts::One(again.id), schedule: None }]);
+        assert_eq!(
+            alert_changes(&outbox),
+            [AlertChange {
+                cancel: CancelAlerts::One(again.id),
+                schedule: None
+            }]
+        );
     }
 
     #[test]
     fn a_phase_that_ends_on_time_keeps_its_alert_and_plans_the_next_one() {
         let dir = TempDir::new().unwrap();
-        let (host, outbox) = open_notifying(&dir, Settings { auto_start_breaks: true, ..Settings::default() });
+        let (host, outbox) = open_notifying(
+            &dir,
+            Settings {
+                auto_start_breaks: true,
+                ..Settings::default()
+            },
+        );
         host.call_at(timer(TimerCommand::Start), Some(0), T0, "id-1");
         let end = T0 + 25 * MINUTE;
         assert_eq!(
             alert_changes(&outbox),
-            [AlertChange { cancel: CancelAlerts::Nothing, schedule: Some(alert(end, FOCUS_THEN_BREAK)) }],
+            [AlertChange {
+                cancel: CancelAlerts::Nothing,
+                schedule: Some(alert(end, FOCUS_THEN_BREAK))
+            }],
         );
 
         // The host's own tick, at the very moment the system is showing the alert.
@@ -717,42 +890,85 @@ mod tests {
         );
 
         // The break ends too, and focus waits for the user: nothing left to plan.
-        host.call_at(timer(TimerCommand::Tick), None, end + 5 * MINUTE + 3, "id-3");
-        assert_eq!(alert_changes(&outbox), [AlertChange { cancel: CancelAlerts::Nothing, schedule: None }]);
+        host.call_at(
+            timer(TimerCommand::Tick),
+            None,
+            end + 5 * MINUTE + 3,
+            "id-3",
+        );
+        assert_eq!(
+            alert_changes(&outbox),
+            [AlertChange {
+                cancel: CancelAlerts::Nothing,
+                schedule: None
+            }]
+        );
     }
 
     #[test]
     fn the_alert_names_the_phase_the_core_will_propose_next() {
         let dir = TempDir::new().unwrap();
-        let settings = Settings { cycles_before_long: 2, ..Settings::default() };
+        let settings = Settings {
+            cycles_before_long: 2,
+            ..Settings::default()
+        };
         let (host, outbox) = open_notifying(&dir, settings.clone());
         host.call_at(timer(TimerCommand::Start), Some(0), T0, "id-1");
         let end = T0 + 25 * MINUTE;
         let short_break = alert(end, FOCUS_THEN_BREAK);
-        assert_eq!(alert_changes(&outbox), [AlertChange { cancel: CancelAlerts::Nothing, schedule: Some(short_break.clone()) }]);
+        assert_eq!(
+            alert_changes(&outbox),
+            [AlertChange {
+                cancel: CancelAlerts::Nothing,
+                schedule: Some(short_break.clone())
+            }]
+        );
 
         // The answer changes while the phase runs: same time, new text, the old one withdrawn.
-        let one_cycle = Settings { notifications: true, cycles_before_long: 1, ..settings };
-        host.call_at(Request::SetSettings { settings: one_cycle }, Some(0), T0 + MINUTE, "id-2");
+        let one_cycle = Settings {
+            notifications: true,
+            cycles_before_long: 1,
+            ..settings
+        };
+        host.call_at(
+            Request::SetSettings {
+                settings: one_cycle,
+            },
+            Some(0),
+            T0 + MINUTE,
+            "id-2",
+        );
         let long_break = alert(end, "Focus completato. Tempo di una pausa lunga!");
         assert_eq!(long_break.id, short_break.id, "same moment, same alert");
         assert_eq!(
             alert_changes(&outbox),
-            [AlertChange { cancel: CancelAlerts::One(short_break.id), schedule: Some(long_break) }],
+            [AlertChange {
+                cancel: CancelAlerts::One(short_break.id),
+                schedule: Some(long_break)
+            }],
         );
 
         // What was announced is what happens.
         host.call_at(timer(TimerCommand::Tick), None, end, "id-3");
         let completed = sent(&outbox);
-        let Event::PhaseCompleted { next_phase, .. } = &completed[0].event else { unreachable!() };
+        let Event::PhaseCompleted { next_phase, .. } = &completed[0].event else {
+            unreachable!()
+        };
         assert_eq!(*next_phase, Phase::LongBreak);
-        assert_eq!(completed[0].notification, Some("Focus completato. Tempo di una pausa lunga!"));
+        assert_eq!(
+            completed[0].notification,
+            Some("Focus completato. Tempo di una pausa lunga!")
+        );
     }
 
     #[test]
     fn the_alert_never_promises_that_the_next_phase_has_started() {
         let dir = TempDir::new().unwrap();
-        let auto = Settings { auto_start_breaks: true, auto_start_focus: true, ..Settings::default() };
+        let auto = Settings {
+            auto_start_breaks: true,
+            auto_start_focus: true,
+            ..Settings::default()
+        };
         let (host, outbox) = open_notifying(&dir, auto);
         host.call_at(timer(TimerCommand::Start), Some(0), T0, "id-1");
         let end = T0 + 25 * MINUTE;
@@ -760,7 +976,10 @@ mod tests {
         // and after the core's grace time nothing starts at all.
         assert_eq!(
             alert_changes(&outbox),
-            [AlertChange { cancel: CancelAlerts::Nothing, schedule: Some(alert(end, FOCUS_THEN_BREAK)) }],
+            [AlertChange {
+                cancel: CancelAlerts::Nothing,
+                schedule: Some(alert(end, FOCUS_THEN_BREAK))
+            }],
         );
 
         // Noticed on time (the app is awake): the break does start, and the notification
@@ -788,17 +1007,47 @@ mod tests {
         host.call_at(timer(TimerCommand::Start), Some(0), T0, "id-1");
         assert_eq!(
             alert_changes(&outbox),
-            [AlertChange { cancel: CancelAlerts::All, schedule: None }],
+            [AlertChange {
+                cancel: CancelAlerts::All,
+                schedule: None
+            }],
             "notifications are off by default: nothing is planned",
         );
 
-        let on = Settings { notifications: true, ..Settings::default() };
-        host.call_at(Request::SetSettings { settings: on }, Some(0), T0 + MINUTE, "id-2");
+        let on = Settings {
+            notifications: true,
+            ..Settings::default()
+        };
+        host.call_at(
+            Request::SetSettings { settings: on },
+            Some(0),
+            T0 + MINUTE,
+            "id-2",
+        );
         let planned = alert(T0 + 25 * MINUTE, FOCUS_THEN_BREAK);
-        assert_eq!(alert_changes(&outbox), [AlertChange { cancel: CancelAlerts::Nothing, schedule: Some(planned.clone()) }]);
+        assert_eq!(
+            alert_changes(&outbox),
+            [AlertChange {
+                cancel: CancelAlerts::Nothing,
+                schedule: Some(planned.clone())
+            }]
+        );
 
-        host.call_at(Request::SetSettings { settings: Settings::default() }, Some(0), T0 + 2 * MINUTE, "id-3");
-        assert_eq!(alert_changes(&outbox), [AlertChange { cancel: CancelAlerts::One(planned.id), schedule: None }]);
+        host.call_at(
+            Request::SetSettings {
+                settings: Settings::default(),
+            },
+            Some(0),
+            T0 + 2 * MINUTE,
+            "id-3",
+        );
+        assert_eq!(
+            alert_changes(&outbox),
+            [AlertChange {
+                cancel: CancelAlerts::One(planned.id),
+                schedule: None
+            }]
+        );
     }
 
     #[test]
@@ -816,16 +1065,29 @@ mod tests {
             host.call_at(Request::GetSnapshot, Some(0), T0 + 10 * MINUTE, "id-2");
             assert_eq!(
                 alert_changes(&outbox),
-                [AlertChange { cancel: CancelAlerts::All, schedule: Some(alert(end, FOCUS_THEN_BREAK)) }],
+                [AlertChange {
+                    cancel: CancelAlerts::All,
+                    schedule: Some(alert(end, FOCUS_THEN_BREAK))
+                }],
             );
         }
 
         // Reopened after the end: the phase is completed by that call, nothing to plan.
         let (host, outbox) = open(&dir);
         host.call_at(Request::GetSnapshot, Some(0), end + 60 * MINUTE, "id-3");
-        assert_eq!(alert_changes(&outbox), [AlertChange { cancel: CancelAlerts::All, schedule: None }]);
+        assert_eq!(
+            alert_changes(&outbox),
+            [AlertChange {
+                cancel: CancelAlerts::All,
+                schedule: None
+            }]
+        );
         host.call_at(Request::GetSnapshot, Some(0), end + 61 * MINUTE, "id-4");
-        assert_eq!(alert_changes(&outbox), [], "only the first call wipes the slate");
+        assert_eq!(
+            alert_changes(&outbox),
+            [],
+            "only the first call wipes the slate"
+        );
     }
 
     #[test]
@@ -836,7 +1098,12 @@ mod tests {
         outbox.try_iter().for_each(drop);
         host.lock().engine.store().refuse_session_writes();
 
-        host.call_at(timer(TimerCommand::Tick), None, T0 + 25 * MINUTE + 1, "id-2");
+        host.call_at(
+            timer(TimerCommand::Tick),
+            None,
+            T0 + 25 * MINUTE + 1,
+            "id-2",
+        );
         assert_eq!(
             alert_changes(&outbox),
             [AlertChange { cancel: CancelAlerts::Nothing, schedule: None }],
@@ -850,7 +1117,11 @@ mod tests {
         let next = alert(T0 + MINUTE, FOCUS_THEN_BREAK);
         assert!(first.id > 0 && next.id > 0);
         assert_ne!(first.id, next.id);
-        assert_eq!(alert(T0 + 999, FOCUS_THEN_BREAK).id, first.id, "one id per second");
+        assert_eq!(
+            alert(T0 + 999, FOCUS_THEN_BREAK).id,
+            first.id,
+            "one id per second"
+        );
         for at_ms in [i64::MIN, -1, 0, i64::MAX] {
             assert!(alert(at_ms, FOCUS_THEN_BREAK).id >= 0, "{at_ms}");
         }
@@ -870,13 +1141,20 @@ mod tests {
                 "at": { "date": "2026-12-09T10:25:01.000000000Z", "repeating": false, "allowWhileIdle": true }
             }),
         );
-        assert!(mobile_alerts::schedule_of(&alert(i64::MAX, FOCUS_THEN_BREAK)).is_none(), "no panic on an absurd time");
+        assert!(
+            mobile_alerts::schedule_of(&alert(i64::MAX, FOCUS_THEN_BREAK)).is_none(),
+            "no panic on an absurd time"
+        );
         assert!(mobile_alerts::schedule_of(&alert(i64::MIN, FOCUS_THEN_BREAK)).is_none());
     }
 
     #[test]
     fn the_alert_never_fires_before_the_phase_ends_and_at_most_a_second_after() {
-        let second = |at_ms: i64| mobile_alerts::fire_time(&alert(at_ms, FOCUS_THEN_BREAK)).unwrap().unix_timestamp();
+        let second = |at_ms: i64| {
+            mobile_alerts::fire_time(&alert(at_ms, FOCUS_THEN_BREAK))
+                .unwrap()
+                .unix_timestamp()
+        };
         assert_eq!(second(T0), T0 / 1_000, "a whole second stays where it is");
         assert_eq!(second(T0 + 1), T0 / 1_000 + 1);
         assert_eq!(second(T0 + 999), T0 / 1_000 + 1);
@@ -884,7 +1162,10 @@ mod tests {
         assert_eq!(second(-1), 0, "before 1970 too");
         for at_ms in [T0, T0 + 1, T0 + 500, T0 + 999] {
             let fires_at_ms = second(at_ms) * 1_000;
-            assert!((at_ms..at_ms + 1_000).contains(&fires_at_ms), "{at_ms} -> {fires_at_ms}");
+            assert!(
+                (at_ms..at_ms + 1_000).contains(&fires_at_ms),
+                "{at_ms} -> {fires_at_ms}"
+            );
         }
     }
 
@@ -897,13 +1178,26 @@ mod tests {
             let shown = mobile_alerts::as_the_ios_plugin_reads_it(moment, tz_offset_min).unwrap();
             (shown.hour(), shown.minute(), shown.second())
         };
-        assert_eq!(read_as(60), (11, 25, 0), "10:25 UTC is 11:25 on the phone's clock in Italy");
+        assert_eq!(
+            read_as(60),
+            (11, 25, 0),
+            "10:25 UTC is 11:25 on the phone's clock in Italy"
+        );
         assert_eq!(read_as(-300), (5, 25, 0));
         assert_eq!(read_as(0), (10, 25, 0));
         // The offset travels with the alert, limited to what a real time zone can be.
-        assert_eq!(PhaseEndAlert::new(at_ms, FOCUS_THEN_BREAK, 60).tz_offset_min, 60);
-        assert_eq!(PhaseEndAlert::new(at_ms, FOCUS_THEN_BREAK, i32::MAX).tz_offset_min, MAX_TZ_OFFSET_MIN);
-        assert_eq!(PhaseEndAlert::new(at_ms, FOCUS_THEN_BREAK, i32::MIN).tz_offset_min, -MAX_TZ_OFFSET_MIN);
+        assert_eq!(
+            PhaseEndAlert::new(at_ms, FOCUS_THEN_BREAK, 60).tz_offset_min,
+            60
+        );
+        assert_eq!(
+            PhaseEndAlert::new(at_ms, FOCUS_THEN_BREAK, i32::MAX).tz_offset_min,
+            MAX_TZ_OFFSET_MIN
+        );
+        assert_eq!(
+            PhaseEndAlert::new(at_ms, FOCUS_THEN_BREAK, i32::MIN).tz_offset_min,
+            -MAX_TZ_OFFSET_MIN
+        );
     }
 
     #[test]
@@ -918,7 +1212,13 @@ mod tests {
         host.call_at(Request::GetSnapshot, Some(120), T0 + MINUTE, "id-2");
         let before = PhaseEndAlert::new(end, FOCUS_THEN_BREAK, 60);
         let after = PhaseEndAlert::new(end, FOCUS_THEN_BREAK, 120);
-        assert_eq!(alert_changes(&outbox), [AlertChange { cancel: CancelAlerts::One(before.id), schedule: Some(after) }]);
+        assert_eq!(
+            alert_changes(&outbox),
+            [AlertChange {
+                cancel: CancelAlerts::One(before.id),
+                schedule: Some(after)
+            }]
+        );
     }
 
     /// What the host wrote to its log on this thread since the last look.
@@ -932,11 +1232,14 @@ mod tests {
         let (host, outbox) = open(&dir);
         logged();
 
-        let unreadable = serde_json::json!({ "request": { "type": "launch_rockets" }, "tz_offset_min": 60 });
+        let unreadable =
+            serde_json::json!({ "request": { "type": "launch_rockets" }, "tz_offset_min": 60 });
         let refused = host.call_json(unreadable);
         assert_eq!(
             refused.response,
-            Response::Error { message: pk_core::messages::INVALID_REQUEST.to_string() },
+            Response::Error {
+                message: pk_core::messages::INVALID_REQUEST.to_string()
+            },
             "the parser's words (English, technical) are not for the user",
         );
         assert!(refused.events.is_empty());
@@ -944,12 +1247,24 @@ mod tests {
         let lines = logged();
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(lines[0].starts_with("invalid request: "), "{lines:?}");
-        assert!(lines[0].contains("launch_rockets"), "the log says what was wrong: {lines:?}");
+        assert!(
+            lines[0].contains("launch_rockets"),
+            "the log says what was wrong: {lines:?}"
+        );
 
-        let readable = serde_json::json!({ "request": { "type": "get_snapshot" }, "tz_offset_min": 60 });
+        let readable =
+            serde_json::json!({ "request": { "type": "get_snapshot" }, "tz_offset_min": 60 });
         let answered = host.call_json(readable);
-        assert!(matches!(answered.response, Response::Snapshot { .. }), "{:?}", answered.response);
-        assert_eq!(host.lock().tz_offset_min, 60, "the offset of the window came with it");
+        assert!(
+            matches!(answered.response, Response::Snapshot { .. }),
+            "{:?}",
+            answered.response
+        );
+        assert_eq!(
+            host.lock().tz_offset_min,
+            60,
+            "the offset of the window came with it"
+        );
         assert_eq!(logged(), [] as [String; 0]);
     }
 
@@ -958,29 +1273,50 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let (host, _events) = open(&dir);
         host.call_at(timer(TimerCommand::Start), Some(0), T0, "id-1");
-        assert_eq!(logged(), [] as [String; 0], "nothing to say about a call that worked");
+        assert_eq!(
+            logged(),
+            [] as [String; 0],
+            "nothing to say about a call that worked"
+        );
         // Make the store refuse the completed session, as a full disk would.
         host.lock().engine.store().refuse_session_writes();
 
         let outcome = host.call_at(Request::GetStats, Some(0), T0 + 25 * MINUTE, "id-2");
         assert_eq!(
             outcome.response,
-            Response::Error { message: pk_core::messages::STORAGE_FAILED.to_string() },
+            Response::Error {
+                message: pk_core::messages::STORAGE_FAILED.to_string()
+            },
         );
         let lines = logged();
         assert_eq!(lines.len(), 1, "{lines:?}");
-        assert!(lines[0].starts_with("get_stats: "), "which call it was: {lines:?}");
-        assert!(lines[0].contains("session refused"), "and the store's own words: {lines:?}");
+        assert!(
+            lines[0].starts_with("get_stats: "),
+            "which call it was: {lines:?}"
+        );
+        assert!(
+            lines[0].contains("session refused"),
+            "and the store's own words: {lines:?}"
+        );
     }
 
     #[test]
     fn the_log_names_a_request_without_repeating_what_the_user_wrote() {
         let secret = "piano segreto";
         let requests = [
-            timer(TimerCommand::SetTask { task: secret.to_string() }),
-            Request::UpdateSessionTask { id: "id-1".to_string(), task: secret.to_string() },
-            Request::Import { data: secret.to_string() },
-            Request::PreviewImport { data: secret.to_string() },
+            timer(TimerCommand::SetTask {
+                task: secret.to_string(),
+            }),
+            Request::UpdateSessionTask {
+                id: "id-1".to_string(),
+                task: secret.to_string(),
+            },
+            Request::Import {
+                data: secret.to_string(),
+            },
+            Request::PreviewImport {
+                data: secret.to_string(),
+            },
         ];
         for request in requests {
             let kind = request_kind(&request);
@@ -994,7 +1330,10 @@ mod tests {
     fn host_ticks_reuse_the_last_offset_a_window_sent() {
         let dir = TempDir::new().unwrap();
         let (host, events) = open(&dir);
-        let settings = Settings { auto_start_breaks: true, ..Settings::default() };
+        let settings = Settings {
+            auto_start_breaks: true,
+            ..Settings::default()
+        };
         host.call_at(Request::SetSettings { settings }, Some(120), T0, "id-0");
         host.call_at(timer(TimerCommand::Start), Some(120), T0, "id-1");
         host.call_at(timer(TimerCommand::Tick), None, T0 + 25 * MINUTE, "id-2");
@@ -1003,7 +1342,9 @@ mod tests {
         // The break started by the host's own tick must carry the same local offset.
         host.call_at(timer(TimerCommand::Tick), None, T0 + 30 * MINUTE, "id-3");
         let sent: Vec<Broadcast> = sent(&events);
-        let Event::PhaseCompleted { session, .. } = &sent[0].event else { unreachable!() };
+        let Event::PhaseCompleted { session, .. } = &sent[0].event else {
+            unreachable!()
+        };
         assert_eq!(session.phase, Phase::ShortBreak);
         assert_eq!(session.tz_offset_min, 120);
     }
@@ -1018,10 +1359,15 @@ mod tests {
 
         let (host, events) = open(&dir);
         let outcome = host.call_at(Request::GetSnapshot, Some(60), T0 + 2 * 60 * MINUTE, "id-2");
-        let Response::Snapshot { snapshot } = outcome.response else { panic!("expected a snapshot") };
+        let Response::Snapshot { snapshot } = outcome.response else {
+            panic!("expected a snapshot")
+        };
         assert_eq!(snapshot.timer.status, TimerStatus::Idle);
         assert_eq!(snapshot.timer.phase, Phase::ShortBreak);
-        assert_eq!(snapshot.today.pomodoros, 1, "the overdue session was recorded before the snapshot was taken");
+        assert_eq!(
+            snapshot.today.pomodoros, 1,
+            "the overdue session was recorded before the snapshot was taken"
+        );
         assert_eq!(kinds(&sent(&events))[0], "phase_completed");
     }
 
@@ -1034,7 +1380,10 @@ mod tests {
             host.kv_put("mini_pos", "{\"x\":1,\"y\":2}").unwrap();
         }
         let (host, _events) = open(&dir);
-        assert_eq!(host.kv_get("mini_pos").as_deref(), Some("{\"x\":1,\"y\":2}"));
+        assert_eq!(
+            host.kv_get("mini_pos").as_deref(),
+            Some("{\"x\":1,\"y\":2}")
+        );
     }
 
     #[test]
@@ -1087,7 +1436,11 @@ mod tests {
 
         let due = T0 + 25 * MINUTE;
         let outcome = host.call_at(timer(TimerCommand::Tick), None, due + 1, "id-2");
-        assert!(matches!(outcome.response, Response::Error { .. }), "{:?}", outcome.response);
+        assert!(
+            matches!(outcome.response, Response::Error { .. }),
+            "{:?}",
+            outcome.response
+        );
         assert_eq!(wake_of(&host), Some(due + 1 + RETRY_MS));
     }
 }

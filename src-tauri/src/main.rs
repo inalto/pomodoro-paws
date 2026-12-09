@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    pomodoro_kitty_lib::run();
+    pomodoro_paws_lib::run();
 }

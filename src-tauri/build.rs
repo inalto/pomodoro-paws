@@ -8,6 +8,7 @@ fn main() {
         "mini_hide",
         "export_to_file",
         "import_read_file",
+        "export_character_to_file",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))
         .expect("failed to run the Tauri build script");

@@ -1,6 +1,6 @@
 [package]
 name = "pk-core"
-description = "Pomodoro Kitty domain logic: timer, history, stats, import/export. Pure Rust, no I/O."
+description = "Pomodoro Paws domain logic: timer, history, stats, import/export. Pure Rust, no I/O."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
