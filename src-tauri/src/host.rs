@@ -233,14 +233,12 @@ impl Host {
         self.wake.wait_due(now_ms);
     }
 
-    /// A value the host keeps next to the engine's own (the mini window position: phones
-    /// have none to remember).
-    #[cfg(any(desktop, test))]
+    /// A value the host keeps next to the engine's own: the mini window position on
+    /// desktop, the last scheduled alert on phones.
     pub fn kv_get(&self, key: &str) -> Option<String> {
         self.lock().engine.store().kv_get(key).ok().flatten()
     }
 
-    #[cfg(any(desktop, test))]
     pub fn kv_put(&self, key: &str, value: &str) -> StoreResult<()> {
         self.lock().engine.store().kv_put(key, value)
     }
@@ -466,8 +464,8 @@ fn notify(app: &AppHandle, body: &str) {
 
 /// The [`PhaseEndAlert`] as a notification scheduled in the system (Android, iOS).
 ///
-/// Compiled for the tests too: the phone builds cannot be made on the development
-/// machine, so at least the types and the wire format are checked on every `cargo test`.
+/// Compiled for the tests too, so the types and the wire format are checked on every
+/// `cargo test`, not only in the (slow) phone builds.
 #[cfg(any(mobile, test))]
 #[cfg_attr(not(mobile), allow(dead_code))]
 mod mobile_alerts {
@@ -519,6 +517,11 @@ mod mobile_alerts {
         })
     }
 
+    /// `src-tauri/gen/android/app/src/main/res/drawable/ic_stat_paws.xml`.
+    const ANDROID_STATUS_ICON: &str = "ic_stat_paws";
+    /// The tomato red of the app icon (`src-tauri/app-icon.svg`).
+    const ANDROID_ICON_COLOR: &str = "#D9553F";
+
     pub fn scheduled<R: Runtime>(
         app: &AppHandle<R>,
         alert: &PhaseEndAlert,
@@ -529,18 +532,59 @@ mod mobile_alerts {
             .id(alert.id)
             .title(notification_title(app))
             .body(alert.body)
+            // Android only (iOS ignores it): without it the plugin (2.8.1) picks an inbox
+            // style with no lines, and the expanded notification shows the title alone.
+            .large_body(alert.body)
+            // Android only: the status-bar icon (the cat face, a drawable of the Android
+            // project) and its tint; without them the plugin shows the system "info" icon.
+            // Per notification because the plugin's Rust side (2.8.1) accepts no
+            // `plugins.notification` configuration: the app would not even start.
+            .icon(ANDROID_STATUS_ICON)
+            .icon_color(ANDROID_ICON_COLOR)
             .schedule(schedule_of(alert)?);
         Some(builder)
     }
 
+    /// kv key of the last alert handed to the system, as `"<id> <at_ms>"` (phones only).
+    ///
+    /// Needed because the plugin (2.8.1) cannot cancel "everything" on iOS: `cancel_all()`
+    /// sends no arguments and the Swift side refuses them ("DecodingError.valueNotFound …
+    /// found null value instead", seen in the iOS 27.2 simulator), and `pending()` cannot
+    /// be used instead because its iOS answer has no `schedule` and does not decode either.
+    /// Remembering the last alert is enough: every alert is cancelled by id when the next
+    /// one replaces it (unless its time has come), so only the last one can be left over.
+    pub const LAST_ALERT_KEY: &str = "phone_alert";
+
+    pub fn remembered(alert: &PhaseEndAlert) -> String {
+        format!("{} {}", alert.id, alert.at_ms)
+    }
+
+    /// The alert an earlier run left in the system that must not fire any more: the last
+    /// one scheduled, unless its time has come (it belongs to the system then, and on
+    /// Android cancelling it would also take it off the screen).
+    pub fn left_over(saved: Option<&str>, now_ms: i64) -> Option<i32> {
+        let (id, at_ms) = saved?.split_once(' ')?;
+        let (id, at_ms) = (id.parse::<i32>().ok()?, at_ms.parse::<i64>().ok()?);
+        (at_ms > now_ms).then_some(id)
+    }
+
     #[cfg(mobile)]
     pub fn apply(app: &AppHandle, change: &super::AlertChange) {
-        use super::CancelAlerts;
+        use tauri::Manager;
 
+        use super::{CancelAlerts, Host};
+
+        let host = app.try_state::<Host>();
         let cancelled = match change.cancel {
             CancelAlerts::Nothing => Ok(()),
             CancelAlerts::One(id) => app.notification().cancel(vec![id]),
-            CancelAlerts::All => app.notification().cancel_all(),
+            CancelAlerts::All => {
+                let saved = host.as_ref().and_then(|host| host.kv_get(LAST_ALERT_KEY));
+                match left_over(saved.as_deref(), super::now_ms()) {
+                    Some(id) => app.notification().cancel(vec![id]),
+                    None => Ok(()),
+                }
+            }
         };
         if let Err(error) = cancelled {
             eprintln!("[pk] could not cancel the scheduled notification: {error}");
@@ -551,7 +595,12 @@ mod mobile_alerts {
         // A refusal (permission not granted, a time that has just passed) is not fatal:
         // the phase is still completed and shown in the app.
         match scheduled(app, alert).map(NotificationBuilder::show) {
-            Some(Ok(())) => {}
+            Some(Ok(())) => {
+                let saved = host.map(|host| host.kv_put(LAST_ALERT_KEY, &remembered(alert)));
+                if let Some(Err(error)) = saved {
+                    eprintln!("[pk] could not remember the scheduled notification: {error}");
+                }
+            }
             Some(Err(error)) => eprintln!("[pk] could not schedule the notification: {error}"),
             None => eprintln!(
                 "[pk] could not schedule the notification: no such time ({} ms)",
@@ -1198,6 +1247,45 @@ mod tests {
             PhaseEndAlert::new(at_ms, FOCUS_THEN_BREAK, i32::MIN).tz_offset_min,
             -MAX_TZ_OFFSET_MIN
         );
+    }
+
+    #[test]
+    fn after_a_restart_only_the_last_alert_still_to_come_is_cancelled() {
+        use mobile_alerts::{left_over, remembered};
+
+        let planned = alert(T0 + 25 * 60_000, FOCUS_THEN_BREAK);
+        let saved = remembered(&planned);
+        assert_eq!(
+            left_over(Some(&saved), T0),
+            Some(planned.id),
+            "still to come: cancelled"
+        );
+        assert_eq!(
+            left_over(Some(&saved), planned.at_ms),
+            None,
+            "its time has come: the system's now"
+        );
+        assert_eq!(left_over(None, T0), None, "nothing was ever scheduled");
+        for damaged in ["", "12", "x 1", "1 y", "99999999999 1"] {
+            assert_eq!(left_over(Some(damaged), T0), None, "{damaged:?}");
+        }
+    }
+
+    #[test]
+    fn the_last_alert_is_remembered_next_to_the_engines_values() {
+        use mobile_alerts::{left_over, remembered, LAST_ALERT_KEY};
+
+        let dir = TempDir::new().unwrap();
+        let (host, _outbox) = open(&dir);
+        let planned = alert(T0, FOCUS_THEN_BREAK);
+        host.kv_put(LAST_ALERT_KEY, &remembered(&planned)).unwrap();
+        assert_eq!(
+            left_over(host.kv_get(LAST_ALERT_KEY).as_deref(), T0 - 1),
+            Some(planned.id)
+        );
+        for core_key in [keys::SETTINGS, keys::PREFS, keys::TIMER, keys::DEVICE_ID] {
+            assert_ne!(LAST_ALERT_KEY, core_key, "not one of the core's keys");
+        }
     }
 
     #[test]

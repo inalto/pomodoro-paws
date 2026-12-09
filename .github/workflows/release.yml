@@ -174,13 +174,12 @@ jobs:
           uploadUpdaterSignatures: false
           args: ${{ matrix.args }} ${{ steps.wincert.outputs.args }}
 
-  # EXPERIMENTAL: written from the Tauri docs but never run on a real runner. It must not block
-  # the release, hence continue-on-error. Expect a first-run fix (SDK/NDK versions, Gradle).
-  # `src-tauri/gen/android` is not committed, so the project is generated here with
-  # `tauri android init`; Tauri's own advice is to commit the generated folder, which is the
-  # better long-term option once the first build works (then delete the init and patch steps).
+  # The Android project is committed (src-tauri/gen/android), so there is no `tauri android init`
+  # here. The same build (debug APK, versions below) was made and run in an Android 16 emulator
+  # on Windows (docs/mobile.md); this job itself has not run on GitHub yet, hence
+  # continue-on-error: it must not block the desktop release.
   android:
-    name: Android (APK + AAB, experimental)
+    name: Android (APK + AAB)
     needs: [verify, desktop]
     # Run even if a desktop job failed, but not if verification failed or the run was cancelled.
     if: ${{ !cancelled() && needs.verify.result == 'success' }}
@@ -190,7 +189,11 @@ jobs:
       contents: write # attach the files to the draft release
     env:
       HAS_ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' }}
-      NDK_VERSION: 27.2.12479018
+      # The versions of the verified build. compileSdk/targetSdk 37 come from the generated
+      # app/build.gradle.kts; AGP 9.5 also wants build-tools 36.0.0 (it downloads both itself
+      # when they are missing, as it did on the first local build).
+      NDK_VERSION: 28.2.13676358
+      PLATFORM_VERSION: android-37.0
       BUILD_TOOLS_VERSION: 36.0.0
     steps:
       - uses: actions/checkout@v7
@@ -204,7 +207,7 @@ jobs:
         with:
           packages: >-
             platform-tools
-            platforms;android-36
+            platforms;${{ env.PLATFORM_VERSION }}
             build-tools;${{ env.BUILD_TOOLS_VERSION }}
             ndk;${{ env.NDK_VERSION }}
 
@@ -223,17 +226,11 @@ jobs:
 
       - run: npm ci
 
-      - name: Generate the Android project and prepare it
+      - name: Point the build at the NDK
         run: |
           echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
-          export NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
-          npx tauri android init --ci
-          # Launcher icons: the same copy `tauri icon` would make into the new project.
-          cp -r src-tauri/icons/android/. src-tauri/gen/android/app/src/main/res/
-          # Exact alarms for on-time phase-end notifications (see docs/mobile.md, "puntualità").
-          sed -i '0,/<application/s//<uses-permission android:name="android.permission.USE_EXACT_ALARM" \/>\n    <application/' \
-            src-tauri/gen/android/app/src/main/AndroidManifest.xml
-          grep -n USE_EXACT_ALARM src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          # The wrapper is committed from Windows, where git may not record the executable bit.
+          chmod +x src-tauri/gen/android/gradlew
 
       - name: Build (release when a keystore is configured, debug otherwise)
         run: |
@@ -241,7 +238,8 @@ jobs:
             npx tauri android build --apk --aab
           else
             echo "::warning title=Unsigned Android build::No keystore in secrets: building a DEBUG APK (debug-signed, not for stores)."
-            npx tauri android build --apk --debug
+            # No debug info in the Rust library: with it the universal debug APK is ~600 MB.
+            CARGO_PROFILE_DEV_DEBUG=0 npx tauri android build --apk --debug
           fi
 
       - name: Sign (only with a keystore) and collect
@@ -272,6 +270,8 @@ jobs:
               -signedjar "$OUT/PomodoroPaws_${VERSION}_android.aab" "$AAB" "$ANDROID_KEY_ALIAS"
           else
             APK=$(find "$GEN/apk" -name '*debug*.apk' | head -n 1)
+            # The name is the one docs/releasing.md describes; the APK is in fact signed with the
+            # runner's throwaway debug key (installable for testing, never a store build).
             cp "$APK" "$OUT/PomodoroPaws_${VERSION}_android-DEBUG-unsigned-for-testing-only.apk"
           fi
           ls -l "$OUT"

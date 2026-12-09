@@ -1,6 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Pomodoro Paws",
+  "version": "0.1.0",
   "identifier": "com.inalto.pomodoropaws",
   "build": {
     "beforeDevCommand": "npm run dev",

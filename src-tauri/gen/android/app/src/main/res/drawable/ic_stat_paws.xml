@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon of the phase-end notification: the cat face of src-tauri/app-icon.svg
+     (ears, head, eyes) as a single-colour silhouette, as Android requires. Named in
+     src-tauri/src/host.rs (ANDROID_STATUS_ICON). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+  <path
+      android:fillColor="#FFFFFFFF"
+      android:pathData="M150 400 196 96q6-34 36-16l226 150z" />
+  <path
+      android:fillColor="#FFFFFFFF"
+      android:pathData="M874 400 828 96q-6-34-36-16L566 230z" />
+  <path
+      android:fillColor="#FFFFFFFF"
+      android:fillType="evenOdd"
+      android:pathData="M102 570a410 410 0 1 0 820 0a410 410 0 1 0 -820 0z M310 548a52 62 0 1 0 104 0a52 62 0 1 0 -104 0z M610 548a52 62 0 1 0 104 0a52 62 0 1 0 -104 0z" />
+</vector>
