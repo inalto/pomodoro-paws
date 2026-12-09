@@ -47,7 +47,31 @@ npm install
 npm run build          # compila anche il core in WebAssembly (serve ai test)
 npm test               # unit test (Vitest)
 npx playwright install chromium && npm run test:e2e   # end-to-end e accessibilità
+# altra porta / altra cartella di build: PK_E2E_PORT=4312 PK_E2E_DIST=<cartella> npx playwright test
 cargo test --workspace # core, binding wasm, store SQLite
+```
+
+### Lighthouse
+
+Misurato il 9 dicembre 2026 con Lighthouse 13.7.0 sulla build in `dist/` servita da
+`vite preview`, con il Chromium headless di Playwright. Valori: prestazioni / accessibilità.
+
+| Pagina | Mobile (rete e CPU rallentate) | Desktop |
+| --- | --- | --- |
+| Timer | 93–95 / 100 (tre misure) | 100 / 100 (tre misure) |
+| Storico | 94 / 100 | 100 / 100 |
+| Statistiche | 95 / 100 | 100 / 100 |
+| Personalizza | 87–93 / 100 (tre misure: 87, 93, 92) | 100 / 100 |
+| Impostazioni | 94 / 96 | 100 / 100 |
+| Info | 95 / 100 | 100 / 100 |
+
+Personalizza è la pagina più pesante (disegna tutti i personaggi) e su mobile non resta sopra
+90 a ogni misura. Il 96 di Impostazioni viene da un interruttore che, nel punto in cui
+Lighthouse misura, è in parte sotto la barra di navigazione.
+
+```bash
+npm run build && npx vite preview --port 4173 --strictPort &
+npx lighthouse http://localhost:4173/ --only-categories=performance,accessibility   # --preset=desktop per il desktop
 ```
 
 ## Architettura
@@ -69,6 +93,8 @@ L'interfaccia parla solo con `Backend` (`src/backend`), che ha queste due implem
 Il timer non conta i secondi: salva l'istante di fine e calcola sempre `fine − adesso`. Per
 questo non perde tempo quando cambi scheda, quando la finestra è nascosta o quando il
 computer va in sospensione; nell'app nativa è il processo Rust a chiudere la fase in orario.
+Se l'orologio di sistema viene portato indietro mentre una sessione è in corso, il conto alla
+rovescia non resta fermo ad aspettarlo: riparte da quanto mancava all'ultimo avvio o ripresa.
 
 Documenti: [design](docs/superpowers/specs/2026-12-09-pomodoro-kitty-design.md) ·
 [formato dei personaggi](docs/character-format.md) · [host Tauri](src-tauri/README.md) ·
@@ -81,15 +107,19 @@ Documenti: [design](docs/superpowers/specs/2026-12-09-pomodoro-kitty-design.md) 
 - **Il colore dice la fase**: verde per il focus, blu/lilla per le pause. Mai solo il colore:
   ogni stato ha anche un'etichetta.
 - **Propone, non impone.** A fine sessione suggerisce la fase successiva; puoi saltare la
-  pausa o avviare tutto in automatico dalle impostazioni.
+  pausa o avviare tutto in automatico dalle impostazioni. L'avvio automatico vale solo se
+  ci sei: se la fine viene notata con più di due minuti di ritardo (computer in sospensione,
+  app chiusa) la fase successiva resta proposta e aspetta te.
 - **Le impostazioni si applicano subito**, senza pulsante Salva. Una sessione in corso
   mantiene la sua durata.
 - **Niente gamification invadente**: nessun punto, livello o classifica. Solo l'obiettivo che
   ti sei dato e una streak discreta.
-- **Reset chiede conferma** solo se c'è una sessione attiva.
-- **Accessibilità**: tutto da tastiera (`Spazio` avvia/pausa, `R` reset, `S` salta, `M`
-  mini-finestra, `?` aiuto), focus visibile, contrasto AA, etichette per screen reader,
-  rispetto di *riduci animazioni*.
+- **Reset chiede conferma** solo se c'è una sessione attiva; **Salta** la chiede solo per un
+  focus in corso da almeno un minuto (saltare una pausa resta un clic).
+- **Accessibilità**: tutto da tastiera (nella pagina Timer `Spazio` avvia/pausa, `R` reset,
+  `S` salta, `M` mini-finestra; `?` mostra l'elenco ovunque; le scorciatoie si disattivano da
+  Impostazioni → Aspetto), focus visibile, contrasto AA, temi a contrasto elevato di Windows,
+  etichette per screen reader, rispetto di *riduci animazioni*.
 
 ## Componenti
 
@@ -99,13 +129,14 @@ Documenti: [design](docs/superpowers/specs/2026-12-09-pomodoro-kitty-design.md) 
 | Timer | `TimerPage`, `PhaseTabs`, `TimerDial`, `TimerControls`, `CycleDots`, `TaskInput`, `GoalPrompt`, `GoalProgress`, `SessionDoneBanner` |
 | Storico | `HistoryPage`, `Heatmap`, `DayDetail`, `TaskBreakdown`, `SessionRow` |
 | Statistiche | `StatsPage`, `StatTile`, `BarChart` |
-| Personalizza | `CustomizePage`, `CharacterView`, `CharacterPicker`, `ColorSwatches`, `VariantPicker`, `BackgroundPicker` |
+| Personalizza | `CustomizePage`, `CharacterView`, `CharacterPicker`, `ColorSwatches`, `VariantPicker`, `BackgroundPicker`, `PacedSlot` |
 | Impostazioni | `SettingsPage`, `SettingRow`, `PresetPicker`, `NumberStepper`, `VolumeSlider`, `ImportDialog` |
 | Altro | `MiniPage`, `AboutPage` |
 
 Moduli: `src/stores/app.ts` (stato condiviso), `src/backend` (Tauri / WebAssembly),
 `src/audio` (sintesi Web Audio), `src/characters` (motore e validatore PKC),
-`src/composables` (titolo della scheda, tema, notifiche, conto alla rovescia).
+`src/composables` (titolo della scheda, tema, notifiche, conto alla rovescia), `src/lib`
+(nomi dei colori, disegno a turni delle miniature).
 
 ## Personaggi: il formato PKC
 
@@ -122,8 +153,13 @@ Specifica completa in [docs/character-format.md](docs/character-format.md).
 - I dati stanno in un file SQLite nella cartella dati dell'app (versione nativa) o nel
   `localStorage` del browser (versione web).
 - **Cancella tutto lo storico** in Impostazioni elimina fisicamente sessioni e obiettivi.
+- Eliminare una singola sessione ne cancella il testo (il task); resta un segnaposto anonimo
+  (identificativo, fase, orari) perché un import successivo non la faccia ricomparire.
 - L'export è un file JSON leggibile che resta dove lo salvi tu.
-- Font, suoni e illustrazioni sono inclusi o generati sul dispositivo: niente CDN.
+- Se i dati salvati nel browser risultano illeggibili, l'app recupera ciò che può, lo dice, e
+  ne conserva una copia in `localStorage` (`pk.state.v1.corrupt`) invece di sovrascriverli.
+- I caratteri sono quelli di sistema; suoni e illustrazioni sono inclusi o generati sul
+  dispositivo: niente CDN.
 
 ## Export, import e collisioni
 
@@ -134,7 +170,10 @@ Ogni sessione ha un identificativo stabile e una data di ultima modifica. All'im
 - sessione diversa ma con stessa fase e stesso istante d'inizio → duplicato, ignorata.
 
 Prima di scrivere qualsiasi cosa l'app mostra un'anteprima con i numeri. Un file non valido
-viene rifiutato per intero.
+viene rifiutato per intero: non è JSON, non è un export di Pomodoro Kitty, viene da una
+versione più recente, oppure contiene date fuori dal calendario o durate oltre i 180 minuti.
+Le preferenze d'aspetto contenute nel file vengono applicate solo se sono leggibili; se sono
+danneggiate, le sessioni arrivano lo stesso e l'aspetto dell'app resta com'era.
 
 ## Estendere: sincronizzazione, account, analytics
 
@@ -156,8 +195,14 @@ Il progetto è predisposto ma non include nulla di tutto questo.
 
 - Le build Android e iOS sono predisposte e documentate, ma non sono state verificate
   (servono Android SDK e, per iOS, un Mac).
-- Su mobile non esiste la mini-finestra flottante: il sistema non la consente. C'è la
-  notifica di fine sessione.
+- Su mobile non esiste la mini-finestra flottante: il sistema non la consente. Al suo posto
+  l'app programma una notifica per la fine della fase; il codice c'è, ma la consegna su un
+  telefono vero non è stata provata (dettagli in [docs/mobile.md](docs/mobile.md)).
+- Il carattere arrotondato esiste solo sui dispositivi Apple (`ui-rounded`). Su Windows,
+  Linux e Android l'interfaccia usa il carattere di sistema (Segoe UI, Roboto…): per averlo
+  ovunque va incluso un font libero come Nunito, che oggi non è nel progetto.
+- Su schermi molto bassi (320×568) Start, tempo e personaggio sono in vista, ma per Reset e
+  Salta serve un piccolo scorrimento.
 - La versione web conserva lo storico in `localStorage` (circa 5 MB): per anni di storico
   conviene l'app nativa, o un export periodico.
 - I suoni sono sintetizzati: il timbro si regola dalle costanti in `src/audio`.
