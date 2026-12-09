@@ -1,0 +1,15 @@
+[package]
+name = "pk-wasm"
+description = "WebAssembly binding of pk-core for the browser build."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pk-core = { path = "../pk-core" }
+serde_json.workspace = true
+wasm-bindgen = "0.2"

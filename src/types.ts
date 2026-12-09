@@ -1,0 +1,266 @@
+// CONTRACT FILE — mirrors crates/pk-core/src/model.rs and api.rs.
+// Changing a type here requires the same change there.
+
+export type Phase = 'focus' | 'short_break' | 'long_break';
+export type TimerStatus = 'idle' | 'running' | 'paused';
+
+export interface Settings {
+  focus_min: number;
+  short_break_min: number;
+  long_break_min: number;
+  cycles_before_long: number;
+  auto_start_breaks: boolean;
+  auto_start_focus: boolean;
+  notifications: boolean;
+}
+
+export interface TimerState {
+  phase: Phase;
+  status: TimerStatus;
+  ends_at_ms: number | null;
+  remaining_ms: number;
+  duration_ms: number;
+  cycle_index: number;
+  task: string;
+  session_id: string | null;
+  started_at_ms: number | null;
+}
+
+export interface Session {
+  id: string;
+  phase: Phase;
+  task: string;
+  planned_ms: number;
+  actual_ms: number;
+  started_at_ms: number;
+  ended_at_ms: number;
+  completed: boolean;
+  tz_offset_min: number;
+  updated_at_ms: number;
+  deleted: boolean;
+  device_id: string;
+}
+
+export interface Goal {
+  date: string;
+  target: number | null;
+  updated_at_ms: number;
+}
+
+export interface TodaySummary {
+  date: string;
+  goal: number | null;
+  pomodoros: number;
+  focus_ms: number;
+}
+
+export interface Snapshot {
+  timer: TimerState;
+  settings: Settings;
+  /** Raw stored prefs; `null` if never saved. Normalize with `normalizePrefs`. */
+  prefs: unknown;
+  today: TodaySummary;
+  now_ms: number;
+  device_id: string;
+}
+
+export interface PeriodStats {
+  pomodoros: number;
+  focus_ms: number;
+}
+
+export interface DayCell {
+  date: string;
+  pomodoros: number;
+  focus_ms: number;
+  level: 0 | 1 | 2 | 3 | 4;
+  future: boolean;
+}
+
+export interface TaskTotal {
+  task: string;
+  pomodoros: number;
+  focus_ms: number;
+}
+
+export interface Stats {
+  today: PeriodStats;
+  week: PeriodStats;
+  all_time: PeriodStats;
+  current_streak: number;
+  best_streak: number;
+  /** 53 weeks × 7 days, oldest first, weeks Monday→Sunday. */
+  heatmap: DayCell[];
+  by_hour: number[];
+  by_weekday: number[];
+  top_tasks: TaskTotal[];
+  last_30_days: DayCell[];
+  daily_avg: number;
+  best_day: { date: string; pomodoros: number } | null;
+  completion_rate: number;
+  active_days: number;
+}
+
+export interface DayDetail {
+  date: string;
+  goal: number | null;
+  pomodoros: number;
+  focus_ms: number;
+  sessions: Session[];
+  by_task: TaskTotal[];
+}
+
+export interface ExportFile {
+  format: string;
+  version: number;
+  exported_at_ms: number;
+  device_id: string;
+  sessions: Session[];
+  goals: Goal[];
+  settings?: Settings;
+  prefs?: unknown;
+}
+
+export interface ImportReport {
+  dry_run: boolean;
+  sessions_total: number;
+  sessions_added: number;
+  sessions_updated: number;
+  sessions_unchanged: number;
+  sessions_duplicate: number;
+  sessions_deleted: number;
+  goals_added: number;
+  goals_updated: number;
+  goals_unchanged: number;
+  settings_applied: boolean;
+  errors: string[];
+}
+
+export type TimerCommand =
+  | { type: 'start' }
+  | { type: 'pause' }
+  | { type: 'resume' }
+  | { type: 'reset' }
+  | { type: 'skip' }
+  | { type: 'tick' }
+  | { type: 'set_task'; task: string }
+  | { type: 'select_phase'; phase: Phase };
+
+export type Request =
+  | { type: 'get_snapshot' }
+  | { type: 'timer'; command: TimerCommand }
+  | { type: 'set_settings'; settings: Settings }
+  | { type: 'set_prefs'; prefs: Prefs }
+  | { type: 'set_goal'; date: string; target: number | null }
+  | { type: 'list_sessions'; from_ms: number; to_ms: number }
+  | { type: 'update_session_task'; id: string; task: string }
+  | { type: 'delete_session'; id: string }
+  | { type: 'get_stats' }
+  | { type: 'get_day'; date: string }
+  | { type: 'recent_tasks'; limit: number }
+  | { type: 'export'; include_settings: boolean }
+  | { type: 'preview_import'; data: string }
+  | { type: 'import'; data: string }
+  | { type: 'clear_history' };
+
+export type Response =
+  | { type: 'snapshot'; snapshot: Snapshot }
+  | { type: 'timer'; timer: TimerState }
+  | { type: 'settings'; settings: Settings }
+  | { type: 'prefs'; prefs: unknown }
+  | { type: 'goal'; goal: Goal }
+  | { type: 'sessions'; sessions: Session[] }
+  | { type: 'session'; session: Session }
+  | { type: 'stats'; stats: Stats }
+  | { type: 'day'; day: DayDetail }
+  | { type: 'tasks'; tasks: string[] }
+  | { type: 'export'; file: ExportFile }
+  | { type: 'import_report'; report: ImportReport }
+  | { type: 'ok' }
+  | { type: 'error'; message: string };
+
+export type PkEvent =
+  | { type: 'timer_changed'; timer: TimerState }
+  | { type: 'phase_completed'; phase: Phase; session: Session; next_phase: Phase; auto_started: boolean }
+  | { type: 'data_changed' }
+  | { type: 'settings_changed'; settings: Settings }
+  | { type: 'prefs_changed'; prefs: unknown };
+
+export interface Envelope {
+  request: Request;
+  /** Minutes east of UTC: `-new Date().getTimezoneOffset()`. */
+  tz_offset_min: number;
+}
+
+export interface Outcome {
+  response: Response;
+  events: PkEvent[];
+}
+
+// ---------------------------------------------------------------------------
+// UI preferences. Stored by the core as an opaque JSON blob (kv "prefs").
+// ---------------------------------------------------------------------------
+
+export type ThemeChoice = 'system' | 'light' | 'dark';
+export type MotionChoice = 'system' | 'reduced' | 'full';
+export type AmbientId = 'rain' | 'cafe' | 'lofi';
+export type CharacterState = 'idle' | 'focus' | 'break' | 'done';
+
+export interface SoundPrefs {
+  enabled: boolean;
+  /** 0..1 */
+  master: number;
+  /** Bell when a focus session starts. */
+  bell: boolean;
+  /** Soft meow when a phase completes. */
+  meow: boolean;
+  tick: boolean;
+  /** 0..1 each; 0 = off. Ambient plays only while a focus session is running. */
+  ambient: Record<AmbientId, number>;
+}
+
+/** How one character is customized. Slot and group names come from its manifest. */
+export interface CharacterConfig {
+  /** Character id, e.g. "cat". */
+  id: string;
+  /** Color slot → hex color (#rrggbb). Missing slots use the manifest default. */
+  colors: Record<string, string>;
+  /** Variant group → variant id. Missing groups use the manifest default. */
+  variants: Record<string, string>;
+}
+
+export interface BackgroundPrefs {
+  /** Background id from `src/backgrounds.ts`. */
+  id: string;
+  /** Optional tint override (#rrggbb). */
+  color: string | null;
+}
+
+export interface Prefs {
+  theme: ThemeChoice;
+  motion: MotionChoice;
+  sound: SoundPrefs;
+  /** The active character. */
+  character: CharacterConfig;
+  /** Remembered customizations of characters that are not active, by id. */
+  characterMemory: Record<string, CharacterConfig>;
+  background: BackgroundPrefs;
+  /** Ask "quanti pomodori oggi?" on the first visit of each day. */
+  askDailyGoal: boolean;
+  /** Pre-filled value in the goal prompt. */
+  defaultGoal: number;
+}
+
+/** The PKC manifest that accompanies each character SVG (docs/character-format.md). */
+export interface CharacterManifest {
+  pkc: 1;
+  id: string;
+  name: string;
+  kind: 'animal' | 'plant';
+  author: string;
+  license: string;
+  /** Color slots the user may change. */
+  colors: { slot: string; label: string; default: string; presets?: string[] }[];
+  /** Shape variants the user may choose. */
+  variants: { group: string; label: string; default: string; options: { id: string; label: string }[] }[];
+}
