@@ -3,7 +3,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { CharacterConfig, CharacterState } from '@/types';
 import { CharacterEngine } from '@/characters/engine';
-import { getCharacter, type CharacterAsset } from '@/characters/registry';
+import { ensureCharacter, peekCharacter, type CharacterAsset } from '@/characters/registry';
+import { usePaced } from '@/lib/paced';
 
 const props = withDefaults(defineProps<{
   /** Which character and how it is customized. */
@@ -24,15 +25,42 @@ const props = withDefaults(defineProps<{
    * engine sanitizes it again before it touches the page.
    */
   asset?: CharacterAsset;
-}>(), { state: 'idle', size: 200, interactive: true, label: undefined, still: false, asset: undefined });
+  /**
+   * A still picture is drawn when it is near the screen and its turn comes (a few per frame, see
+   * lib/paced.ts); this one skips both and is drawn at once (the thumbnail of the chosen character).
+   * Read when the component is created.
+   */
+  eager?: boolean;
+}>(), { state: 'idle', size: 200, interactive: true, label: undefined, still: false, asset: undefined, eager: false });
 
 const host = ref<HTMLElement | null>(null);
 let engine: CharacterEngine | null = null;
 let observer: MutationObserver | null = null;
 /** Id of the character on screen (the registry's fallback when the stored id is unknown). */
 const mountedId = ref('');
-/** What to draw. The registry is reactive: an added character replaced by a new file is drawn again. */
-const current = computed<CharacterAsset>(() => props.asset ?? getCharacter(props.config.id));
+// A thumbnail costs as much as the main character and a page has dozens of them, most off screen:
+// a still picture waits until it is near the viewport, then for its turn.
+const deferred = props.still && !props.eager;
+const turn = usePaced(!deferred);
+const near = ref(!deferred || typeof IntersectionObserver !== 'function');
+let watcher: IntersectionObserver | null = null;
+const drawable = computed(() => turn.value && near.value);
+
+/**
+ * What to draw. The registry is reactive: an added character replaced by a new file is drawn again,
+ * and a bundled one whose artwork is still being fetched is drawn when it arrives (until then the
+ * box stays empty, at its final size).
+ */
+const current = computed<CharacterAsset | undefined>(() =>
+  drawable.value ? props.asset ?? peekCharacter(props.config.id) : undefined);
+
+watch(
+  () => (props.asset || !drawable.value ? '' : props.config.id),
+  (id) => {
+    if (id && !peekCharacter(id)) void ensureCharacter(id);
+  },
+  { immediate: true },
+);
 
 /** `<html data-motion>` is resolved by the app shell; fall back to the OS setting when it is absent. */
 function prefersReducedMotion(): boolean {
@@ -48,7 +76,12 @@ function mount(): void {
   const el = host.value;
   if (!el) return;
   engine?.destroy();
+  engine = null;
   const asset = current.value;
+  if (!asset) {
+    mountedId.value = '';
+    return;
+  }
   mountedId.value = asset.manifest.id;
   engine = new CharacterEngine(el, asset, {
     interactive: props.interactive,
@@ -72,9 +105,20 @@ function watchMotion(on: boolean): void {
 onMounted(() => {
   mount();
   watchMotion(!props.still);
+  if (!near.value && host.value) {
+    watcher = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      near.value = true;
+      watcher?.disconnect();
+      watcher = null;
+    }, { rootMargin: '120px 0px' });
+    watcher.observe(host.value);
+  }
 });
 
 onBeforeUnmount(() => {
+  watcher?.disconnect();
+  watcher = null;
   observer?.disconnect();
   observer = null;
   engine?.destroy();
@@ -86,7 +130,7 @@ watch(current, () => mount());
 watch(
   () => props.config,
   (config) => {
-    if (current.value.manifest.id === mountedId.value) engine?.setConfig(config);
+    if (current.value && current.value.manifest.id === mountedId.value) engine?.setConfig(config);
   },
   { deep: true },
 );

@@ -61,23 +61,18 @@ Chromium headless di Playwright. Valori: prestazioni / accessibilità. Obiettivo
 
 | Pagina | Mobile (rete e CPU rallentate) | Desktop |
 | --- | --- | --- |
-| Timer | 93–94 / 100 (tre misure: 94, 93, 94) | 100 / 100 (tre misure) ¹ |
+| Timer | **95** / 100 (cinque misure: 91, 96, 95, 96, 94) | 100 / 100 (tre misure) ¹ |
 | Storico | 94 / 100 ¹ | 100 / 100 ¹ |
 | Statistiche | 95 / 100 ¹ | 100 / 100 ¹ |
-| Personalizza | **87–92** / 100 (otto misure: 92, 87, 91, 89, 88, 87, 91, 89) | 100 / 100 ¹ |
+| Personalizza | **91–93** / 100 (mediana 91 e 93 in due serie da cinque: 90, 92, 89, 91, 93 e 90, 93, 91, 93, 93) | 100 / 100 ¹ |
 | Impostazioni | 91–92 / 100 (tre misure: 92, 92, 91) ² | 100 / 100 ¹ |
 | Info | 95 / 100 ¹ | 100 / 100 ¹ |
 
-Le misure mobile di Timer e Personalizza sono della build attuale (carattere Nunito incluso,
-personaggi da file), con il profilo *mobile* predefinito di Lighthouse. ¹ Misura di una build
-precedente, non ripetuta. ² Build di poco precedente, senza differenze per quella pagina.
+Timer e Personalizza: mediana di cinque misure della build attuale, con il profilo *mobile*
+predefinito di Lighthouse, su un computer poco carico. ¹ Misura di una build precedente, non
+ripetuta. ² Build di poco precedente, senza differenze per quella pagina.
 
-**Personalizza non sta sempre sopra 90.** L'elemento più grande è il paragrafo d'apertura, che
-compare solo quando il core WebAssembly è pronto e dopo il pezzo di codice della pagina,
-caricato a parte; il tempo di blocco viene dalla valutazione del codice principale (che contiene
-il testo di tutti i personaggi inclusi) e dalla preparazione dei disegni. Rimedi possibili:
-mostrare l'intestazione della pagina prima che il core sia pronto, caricare i disegni dei
-personaggi solo quando servono.
+**Personalizza è vicina a 90 e dipende dal carico del computer.** Stesso computer, stesse condizioni, build precedente (codice principale 365 kB): Timer 94, 94, 95, 95, 95; Personalizza 92, 84, 87, 91, 90 (mediana 90). Build attuale: Personalizza due serie da cinque (90, 92, 89, 91, 93 e 90, 93, 91, 93, 93; mediane 91 e 93, sull'insieme delle dieci misure 91,5, con tre misure a 89–90) e Timer 91, 96, 95, 96, 94 (mediana 95). L'obiettivo «mediana ≥ 92 e nessuna misura sotto 90» è raggiunto solo a metà. Cosa è cambiato: il codice principale è passato da 365 a 251 kB (dentro c'è il disegno del gatto; gli altri nove sono pezzi da 2–3 kB compressi, scaricati alla prima visualizzazione) e le miniature si disegnano solo quando sono vicine allo schermo, una o due per fotogramma. Il tempo di caricamento (LCP, 3,1 s contro 2,7 s del Timer) è fermo: l'elemento più grande è il paragrafo d'apertura, che compare solo quando il core WebAssembly è pronto. Per scendere ancora bisognerebbe mostrare l'intestazione della pagina prima che il core sia pronto, cosa che spetta a `App.vue`.
 
 ```bash
 npm run build && npx vite preview --port 4173 --strictPort &
@@ -224,11 +219,14 @@ Il progetto è predisposto ma non include nulla di tutto questo.
 
 ## Limiti noti
 
-- Le build Android e iOS sono predisposte e documentate, ma non sono state verificate
-  (servono Android SDK e, per iOS, un Mac).
+- Android: un APK di debug è stato costruito su Windows e provato in un emulatore Android 16
+  (avvio, pagine, notifica di fine fase con l'app in background, a schermo spento e in Doze,
+  dati dopo un arresto forzato). Non provati: telefoni veri, build di release firmata, Play
+  Store. iOS e macOS non sono ancora stati verificati: il Mac non era raggiungibile
+  (dettagli in [docs/mobile.md](docs/mobile.md)).
 - Su mobile non esiste la mini-finestra flottante: il sistema non la consente. Al suo posto
-  l'app programma una notifica per la fine della fase; il codice c'è, ma la consegna su un
-  telefono vero non è stata provata (dettagli in [docs/mobile.md](docs/mobile.md)).
+  l'app programma una notifica per la fine della fase (vista arrivare puntuale nell'emulatore
+  Android; su iOS non provata).
 - La versione web conserva lo storico in `localStorage` (circa 5 MB): per anni di storico
   conviene l'app nativa, o un export periodico.
 - I suoni sono sintetizzati: il timbro si regola dalle costanti in `src/audio`.

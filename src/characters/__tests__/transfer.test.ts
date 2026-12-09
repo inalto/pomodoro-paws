@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import templateManifest from '../_template/manifest.json';
 import templateSvg from '../_template/character.svg?raw';
-import { BUNDLED } from '../bundled';
+import { loadAllBundled } from '../bundled';
 import { validateCharacter } from '../validate';
 import {
   MAX_IMPORTED_CHARACTERS,
@@ -25,6 +25,9 @@ import {
 } from '../transfer';
 import { t } from '@/i18n';
 import type { CharacterConfig, CharacterManifest, ImportedCharacter } from '@/types';
+
+// Every bundled character's artwork, fetched once (only the cat ships in the entry chunk).
+const BUNDLED = await loadAllBundled();
 
 const errors = t.customize.transfer.errors;
 

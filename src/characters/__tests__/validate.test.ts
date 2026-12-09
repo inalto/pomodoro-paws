@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { CharacterManifest } from '@/types';
 import { PKC_MAX_BYTES, PKC_MAX_DRAWN_ELEMENTS, parseSvg } from '../engine';
 import { getCharacter, listCharacters } from '../registry';
+import { loadAllBundled } from '../bundled';
 import { drawnElementCount, validateCharacter } from '../validate';
 import templateSvg from '../_template/character.svg?raw';
 import templateManifest from '../_template/manifest.json';
+
+// The artwork of every bundled character is fetched on demand; the checks below need all of it.
+await loadAllBundled();
 
 const folders = import.meta.glob('../*/manifest.json', { import: 'default', eager: true }) as Record<string, CharacterManifest>;
 

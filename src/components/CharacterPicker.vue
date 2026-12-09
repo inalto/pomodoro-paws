@@ -4,7 +4,6 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
 import CharacterView from '@/components/CharacterView.vue';
-import PacedSlot from '@/components/PacedSlot.vue';
 import { t } from '@/i18n';
 import type { CharacterConfig, CharacterManifest } from '@/types';
 
@@ -51,10 +50,16 @@ const groups = computed(() =>
             />
             <span class="face">
               <span class="thumb" aria-hidden="true">
-                <!-- The names and the choice are there at once; the pictures come a few per frame. -->
-                <PacedSlot :first="character.id === modelValue">
-                  <CharacterView :config="configFor(character.id)" state="idle" :size="64" :interactive="false" still />
-                </PacedSlot>
+                <!-- The names and the choice are there at once; a picture comes when it is near the
+                     screen, a few per frame (the chosen one first, at once). -->
+                <CharacterView
+                  :config="configFor(character.id)"
+                  state="idle"
+                  :size="64"
+                  :interactive="false"
+                  still
+                  :eager="character.id === modelValue"
+                />
               </span>
               <span class="name">{{ character.name }}</span>
             </span>

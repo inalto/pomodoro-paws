@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { nextTick, reactive } from 'vue';
 import CharacterView from '@/components/CharacterView.vue';
@@ -105,6 +105,9 @@ describe('CharacterView', () => {
     document.documentElement.setAttribute('data-motion', 'full');
     const before = activeEngineCount();
     const wrapper = render({ still: true, interactive: false });
+    // A thumbnail is drawn when its turn comes (a frame later), not while the page is built.
+    expect(wrapper.find('svg').exists()).toBe(false);
+    await vi.waitFor(() => expect(wrapper.find('svg').exists()).toBe(true));
     expect(svgOf(wrapper).getAttribute('data-pk-motion')).toBe('reduced');
     expect(activeEngineCount()).toBe(before);
 

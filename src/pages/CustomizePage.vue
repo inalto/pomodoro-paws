@@ -8,7 +8,9 @@ import { pickCharacterFiles, saveCharacterFile } from '@/characters/files';
 import {
   FALLBACK_CHARACTER_ID,
   defaultConfig,
+  ensureCharacter,
   getCharacter,
+  getManifest,
   listBundledCharacters,
   listImportedCharacters,
   resolveConfig,
@@ -53,7 +55,7 @@ const characters = listBundledCharacters();
 const added = computed(() => listImportedCharacters());
 /** The active character with every slot and group filled in. */
 const config = computed(() => resolveConfig(copy(app.prefs.character)));
-const manifest = computed(() => getCharacter(config.value.id).manifest);
+const manifest = computed(() => getManifest(config.value.id));
 
 // --- Preview ---------------------------------------------------------------
 
@@ -83,7 +85,10 @@ function configFor(id: string): CharacterConfig {
   return remembered ? resolveConfig(copy(remembered)) : defaultConfig(id);
 }
 
-function selectCharacter(id: string) {
+async function selectCharacter(id: string) {
+  // The artwork first (a few KB, usually already there from the thumbnail): the preview then
+  // changes in one step, with no empty frame between two characters.
+  await ensureCharacter(id);
   const current = config.value;
   if (id === current.id) return;
   const next = configFor(id);
@@ -164,13 +169,13 @@ async function storeCharacter(character: CleanCharacter) {
 
 /** The id waiting for "Rimuovere?", or null. */
 const removing = ref<string | null>(null);
-const removingName = computed(() => (removing.value ? getCharacter(removing.value).manifest.name : ''));
+const removingName = computed(() => (removing.value ? getManifest(removing.value).name : ''));
 
 async function removeCharacter() {
   const id = removing.value;
   removing.value = null;
   if (!id || !Object.hasOwn(app.prefs.importedCharacters, id)) return;
-  const name = getCharacter(id).manifest.name;
+  const name = getManifest(id).name;
   const memory: Record<string, CharacterConfig> = {};
   for (const [key, value] of Object.entries(app.prefs.characterMemory)) if (key !== id) memory[key] = copy(value);
   const patch: Partial<Prefs> = { importedCharacters: withoutImported(app.prefs.importedCharacters, id), characterMemory: memory };
@@ -189,6 +194,11 @@ async function removeCharacter() {
 
 const exportOpen = ref(false);
 const exportAsset = computed(() => getCharacter(config.value.id));
+
+async function openExport() {
+  await ensureCharacter(config.value.id);
+  exportOpen.value = true;
+}
 
 function exported(fileName: string) {
   toast(tr.exportDialog.done(fileName), 'success');
@@ -316,7 +326,7 @@ function saveBackground(background: BackgroundPrefs) {
           </div>
           <div class="transfer">
             <div class="actions">
-              <button type="button" class="btn" data-testid="character-export" @click="exportOpen = true">
+              <button type="button" class="btn" data-testid="character-export" @click="openExport">
                 <svg class="plus" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
                 {{ tr.export }}
               </button>

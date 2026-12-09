@@ -57,6 +57,9 @@ vi.mock('@/characters/registry', async () => {
     listBundledCharacters: () => manifests,
     listImportedCharacters: imported,
     getCharacter: (id: string) => ({ manifest: find(id), svg: '<svg/>' }),
+    getManifest: (id: string) => find(id),
+    ensureCharacter: async (id: string) => ({ manifest: find(id), svg: '<svg/>' }),
+    peekCharacter: (id: string) => ({ manifest: find(id), svg: '<svg/>' }),
     defaultConfig,
     resolveConfig: (config: CharacterConfig): CharacterConfig => {
       const base = defaultConfig(config.id);
@@ -240,8 +243,7 @@ describe('CustomizePage — character', () => {
     expect(animals.text()).toContain('Volpe');
     expect(plants.text()).toContain('Cactus');
     expect(picker.find<HTMLInputElement>('input[value="cat"]').element.checked).toBe(true);
-    // The chosen one is drawn at once; the other pictures arrive within a few frames.
-    expect(picker.findAll('.cv').map((cv) => cv.attributes('data-id'))).toEqual(['cat']);
+    // A thumbnail is drawn by CharacterView, once it is near the screen and its turn has come.
     await vi.waitFor(() => expect(picker.findAll('.cv')).toHaveLength(3));
   });
 
