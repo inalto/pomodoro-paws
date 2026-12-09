@@ -188,6 +188,19 @@ describe('countdown', () => {
     expect(progress.value).toBeCloseTo(1000 / (25 * MIN), 10);
   });
 
+  it('moves the progress once a second, with the clock, not at every refresh', async () => {
+    // The ring animates each change of progress (a 240 ms transition): changed four times a second it
+    // would never stop animating, and the page would be redrawn at frame rate for the whole phase.
+    await start();
+    const seen = new Set<number>();
+    for (let ms = 250; ms <= 3000; ms += 250) {
+      await vi.advanceTimersByTimeAsync(250);
+      seen.add(progress.value);
+      expect(progress.value, `${ms} ms in`).toBeCloseTo(Math.floor(ms / 1000) * 1000 / (25 * MIN), 10);
+    }
+    expect(seen.size).toBe(4); // 0, 1, 2 and 3 seconds
+  });
+
   it('shows no drift after a 10-minute gap in which no timer ran', async () => {
     await start();
     await vi.advanceTimersByTimeAsync(1000);

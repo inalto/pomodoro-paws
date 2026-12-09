@@ -61,10 +61,18 @@ const state = reactive<AppState>(initialState());
 /** Read-only reactive view for components. */
 export const app = readonly(state) as AppState;
 
-/** 0..1 progress of the current phase. */
-export const progress = computed(() =>
-  state.timer.duration_ms > 0 ? 1 - state.remainingMs / state.timer.duration_ms : 0,
-);
+/**
+ * 0..1 progress of the current phase, in the whole seconds the clock shows: it changes once a
+ * second, together with the digits. The rings animate every change (a 240 ms transition); moved at
+ * every refresh, four times a second, they would never stop animating and the page would be
+ * repainted at frame rate for the whole phase, for a movement of less than a pixel a second.
+ */
+export const progress = computed(() => {
+  const duration = state.timer.duration_ms;
+  if (duration <= 0) return 0;
+  const shown = Math.min(duration, Math.ceil(state.remainingMs / 1000) * 1000);
+  return 1 - shown / duration;
+});
 
 // ---------------------------------------------------------------------------
 // Countdown: the display is always `ends_at_ms - now`, never an accumulated count.

@@ -24,9 +24,14 @@ test('the mini view (Picture-in-Picture in the browser) shows only the character
   await expect(hook(page, 'timer-primary')).toContainText('Riprendi');
   await expect(mini.locator('[data-test="mini-phase"]')).toContainText('In pausa');
 
-  // The expand button closes the mini view; the timer page is still there.
+  // The expand button closes the mini view; the timer page is still there. The click closes the very
+  // window it lands in, so the window can be gone before Playwright has finished the click, which
+  // then rejects with "Target page, context or browser has been closed". That is accepted only when
+  // the mini view did close; any other failure of the click still fails the test.
   const closed = mini.waitForEvent('close');
-  await mini.locator('[data-test="mini-expand"]').click();
+  await mini.locator('[data-test="mini-expand"]').click().catch((error: unknown) => {
+    if (!mini.isClosed()) throw error;
+  });
   await closed;
   await expect(hook(page, 'timer-primary')).toContainText('Riprendi');
 });
