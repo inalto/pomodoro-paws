@@ -1,5 +1,7 @@
 # PKC v1 — il formato dei personaggi
 
+**Italiano** · [English](character-format.en.md)
+
 PKC, il formato dei personaggi di Pomodoro Paws, è lo standard con cui l'app carica i suoi personaggi.
 Un personaggio è una cartella con due file:
 
@@ -129,7 +131,7 @@ Scegli tu colori che funzionino su sfondo chiaro e scuro.
 ## Occhi
 
 ```xml
-<g data-pk-eye="1" data-pk-eye-range="4 5">
+<g data-pk-eye="1" data-pk-eye-range="3 5">
   <g data-pk-blink="1">
     <ellipse cx="76" cy="106" rx="13" ry="15" fill="#fffdf8" stroke="#3c3420" stroke-width="3"/>
     <g data-pk-pupil="1">
@@ -144,8 +146,13 @@ Scegli tu colori che funzionino su sfondo chiaro e scuro.
   elemento `data-pk-pupil`: è la parte che si muove (pupilla, iride e riflessi insieme).
 - `data-pk-eye-range` è la corsa massima della pupilla dal centro, in unità del viewBox:
   un numero (`"4"`, cerchio) oppure due (`"4 5"`, orizzontale e verticale). Se manca vale 4;
-  il massimo è 20. Regola pratica: *raggio dell'occhio − raggio della pupilla*, così la
-  pupilla non esce mai dall'orbita.
+  il massimo è 20 e almeno un numero deve essere maggiore di zero. Per tenere la pupilla dentro
+  l'occhio: **corsa = raggio dell'occhio − metà dello spessore del contorno − raggio della
+  pupilla**, una volta in orizzontale e una in verticale se l'occhio è ovale. Nell'esempio sotto
+  l'occhio ha `rx` 13, `ry` 15, contorno 3 e pupilla di raggio 8,5: 13 − 1,5 − 8,5 = 3 in
+  orizzontale e 15 − 1,5 − 8,5 = 5 in verticale, quindi `"3 5"`. La corsa si misura dalla
+  posizione disegnata della pupilla; sulle diagonali di un occhio ovale la pupilla può sfiorare
+  il contorno.
 - Il motore converte la posizione del puntatore in coordinate SVG (`getScreenCTM`), sposta
   ogni pupilla verso il puntatore con un movimento morbido e la tiene dentro la corsa. Più il
   puntatore è lontano, più la pupilla si avvicina al bordo (lo raggiunge a 90 unità).
@@ -292,7 +299,7 @@ come sempre: la posa cambia, ma senza muoversi.
 | `pkc` | `1` | versione del formato |
 | `id` | testo | minuscole, cifre e trattini; uguale al nome della cartella |
 | `name` | testo | nome mostrato all'utente, in italiano |
-| `kind` | `"animal"` \| `"plant"` | decide in quale gruppo compare (prima gli animali) |
+| `kind` | `"animal"` \| `"plant"` | `"plant"` per piante e funghi (un cactus, un pomodoro, un fungo); `"animal"` per tutto il resto, anche un fantasmino o una teiera con la faccia. L'app lo usa per dividere i personaggi inclusi in *Animali* e *Piante* e lo mostra come *Tipo* quando si aggiunge un personaggio; quelli aggiunti stanno sempre nel gruppo *Aggiunti*, qualunque sia il tipo. Le regole di disegno sono le stesse |
 | `author`, `license` | testo | crediti del disegno, mostrati nell'app |
 | `colors[]` | elenco, anche vuoto | gli slot che l'utente può cambiare |
 | `colors[].slot` | testo | parole minuscole separate da trattini (`fur`, `ear-inner`); non può finire in `-dark`, `-light`, `-ink` |
@@ -375,7 +382,7 @@ il formato, la suite fallisce.
 
     <!-- Occhi aperti: visibili in tutti gli stati tranne "break". -->
     <g data-pk-state="idle focus done">
-      <g data-pk-eye="1" data-pk-eye-range="4 5">
+      <g data-pk-eye="1" data-pk-eye-range="3 5">
         <g data-pk-blink="1">
           <ellipse cx="76" cy="106" rx="13" ry="15" fill="#fffdf8" stroke-width="3" stroke="#3c3420" data-pk-stroke="body-ink"/>
           <g data-pk-pupil="1">
@@ -384,7 +391,7 @@ il formato, la suite fallisce.
           </g>
         </g>
       </g>
-      <g data-pk-eye="1" data-pk-eye-range="4 5">
+      <g data-pk-eye="1" data-pk-eye-range="3 5">
         <g data-pk-blink="1">
           <ellipse cx="124" cy="106" rx="13" ry="15" fill="#fffdf8" stroke-width="3" stroke="#3c3420" data-pk-stroke="body-ink"/>
           <g data-pk-pupil="1">
@@ -635,7 +642,10 @@ usato dalla raccolta della comunità,
 
 ## Aggiungere ed esportare nell'app
 
-In *Personalizza*, sotto l'elenco dei personaggi.
+Tutto sta in *Personalizza*. Il pulsante **Aggiungi personaggio** è nella scheda *Personaggio*,
+sotto l'elenco (accanto, «Aggiunti: n di 24» quando ce n'è almeno uno, e i link ai *Personaggi
+della comunità* e alla *Guida per creare un personaggio*); **Esporta personaggio** è più in basso,
+nella scheda col nome del personaggio scelto, sotto *Sorprendimi* e *Ripristina predefiniti*.
 
 **Aggiungi personaggio** accetta un file `.pkc.json`, oppure `character.svg` e `manifest.json`
 scelti insieme (i file si riconoscono dal contenuto, non dal nome). Prima di salvare qualsiasi
@@ -654,16 +664,18 @@ cosa l'app:
    soli campi noti e valida di nuovo il risultato. Viene salvato **il disegno ripulito**, mai il
    file così come è arrivato.
 
-Se un controllo non passa, l'app mostra i motivi (quelli del validatore sono in inglese, come
-nei test) e non salva nulla. Se passa, mostra un'anteprima con il personaggio disegnato, nome,
-tipo, autore e licenza, e chiede conferma.
+Se un controllo non passa, l'app mostra *Questo personaggio non può essere aggiunto* con i motivi
+(quelli del validatore sono in inglese, come nei test) e non salva nulla. Se passa, mostra
+un'anteprima con il personaggio disegnato, nome, tipo, autore, licenza e identificativo, e chiede
+conferma con **Aggiungi** (o **Sostituisci**, vedi sotto) e **Annulla**.
 
 - Un `id` uguale a quello di un personaggio incluso nell'app è rifiutato: per aggiungerne una
   variante basta cambiare `id` nel manifest.
 - Un `id` uguale a quello di un personaggio già aggiunto chiede **Sostituire?**: il nuovo prende
   il posto del vecchio, nella stessa posizione; colori e forme scelti restano, se valgono ancora.
 - Si possono aggiungere al massimo **24** personaggi: ognuno viaggia nelle preferenze, che l'app
-  salva a ogni modifica.
+  salva a ogni modifica. Con 24 già aggiunti, l'app chiede di rimuoverne uno prima di aggiungerne
+  un altro; sostituirne uno è sempre possibile.
 
 I personaggi aggiunti stanno nelle preferenze (`prefs.importedCharacters`, per `id`: manifest,
 disegno ripulito, data di aggiunta). A ogni caricamento delle preferenze, comprese quelle che
@@ -673,7 +685,8 @@ né portare contenuto attivo nella pagina. Applicare le impostazioni di uno stor
 toglie i personaggi aggiunti su questo dispositivo: quelli del file si aggiungono (a parità di
 `id` vince il file), sempre entro i 24. Compaiono nel gruppo **Aggiunti**, dopo animali e
 piante, si personalizzano come gli altri, sono nei crediti della pagina *Info* con autore e
-licenza e si tolgono con la **×** sulla loro scheda (se era quello scelto, torna il gatto).
+licenza e si tolgono con la **×** sulla loro scheda, dopo la conferma *Rimuovere…?* (se era
+quello scelto, torna il gatto).
 
 **Esporta personaggio** salva il personaggio scelto, incluso o aggiunto, come `<id>.pkc.json`:
 
@@ -691,7 +704,9 @@ Nella versione web il file si scarica; nell'app nativa si sceglie dove salvarlo,
 in un file `.json`.
 
 Per disegnarne uno: la guida
-[Creare personaggi](https://github.com/inalto/pomodoro-paws/blob/main/docs/guide/creare-personaggi.it.md).
+[Creare personaggi](guide/creare-personaggi.it.md) (in inglese:
+[Creating characters](guide/creating-characters.en.md)). I personaggi della comunità sono
+raccolti in [github.com/inalto/pomodoro-paws-characters](https://github.com/inalto/pomodoro-paws-characters).
 
 ## Per chi sviluppa
 

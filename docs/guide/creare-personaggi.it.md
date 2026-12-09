@@ -8,7 +8,8 @@ Figma e non programma: non c'è codice da scrivere, solo un disegno da etichetta
 
 Questa guida vuole bastare da sola: qui c'è tutto ciò che serve per disegnare, provare e
 pubblicare un personaggio. La specifica completa e asciutta del formato è
-[character-format.md](../character-format.md): i rimandi che puntano lì servono per il
+[character-format.md](../character-format.md) (in inglese:
+[character-format.en.md](../character-format.en.md)): i rimandi che puntano lì servono per il
 dettaglio.
 
 **Indice**
@@ -158,7 +159,8 @@ di solito fra 8 e 20 KB. La chiocciola completa pesa 7,5 KB scritta a mano, e ci
 dopo un salvataggio da Inkscape, che aggiunge un `id` a ogni elemento.
 
 I commenti (`<!-- … -->`) sono benvenuti ovunque nel file: la chiocciola e il modello ne sono
-pieni. L'app li butta via quando carica il personaggio.
+pieni. L'app li butta via quando carica il personaggio (come le istruzioni di elaborazione e le
+sezioni CDATA, che qui sono un errore).
 
 ### 3.2 Disegnare: forme piene, tratti robusti
 
@@ -188,8 +190,15 @@ Da qui le regole di disegno:
 viene rifiutato: testi (`<text>`: convertili in tracciati), immagini (`<image>`), filtri come
 sfocature e ombre (`<filter>`), fogli di stile (`<style>`), script, animazioni scritte nel file,
 motivi (`<pattern>`), punte di freccia (`<marker>`). Niente collegamenti verso l'esterno: un
-`href` può puntare solo dentro il file (`#nome`). Niente `<!DOCTYPE>`; la riga `<?xml …?>`
-iniziale invece va bene.
+`href` può puntare solo dentro il file (`#nome`). Niente `<!DOCTYPE>` né sezioni CDATA; la
+riga `<?xml …?>` iniziale invece va bene.
+
+C'è anche un tetto a ciò che il browser deve disegnare: **al massimo 2000 elementi**, contando
+ogni copia fatta da un `<use>` (anche le copie di copie) e un `clipPath` o una `mask` di nuovo
+per ogni elemento che li usa. Pochi KB di `<use>` annidati chiederebbero altrimenti milioni di
+forme e bloccherebbero la pagina; per questo un riferimento che riporta a se stesso, o più di
+256 livelli di elementi uno dentro l'altro, sono rifiutati. Un personaggio normale ne disegna
+molto meno di 200, quindi non ci si arriva per caso.
 
 **L'ordine conta.** In un SVG ciò che è scritto prima sta dietro. La chiocciola si costruisce
 dal fondo verso il davanti: il guscio, poi le antenne, poi il corpo che copre la base di
@@ -620,7 +629,7 @@ Ecco il `manifest.json` della chiocciola:
 | `pkc` | Sempre il numero `1` (senza virgolette): la versione del formato. |
 | `id` | Il nome tecnico: minuscole, cifre e trattini, con una lettera all'inizio. Nel repository dei personaggi deve essere uguale al nome della cartella, lungo da 2 a 32 caratteri e diverso dai dieci personaggi inclusi nell'app (`cat`, `dog`, `bunny`, `fox`, `bear`, `penguin`, `cactus`, `sprout`, `sunflower`, `tomato`). |
 | `name` | Il nome che l'utente legge. |
-| `kind` | `"animal"` oppure `"plant"`, nient'altro. Ciò che non è un animale va sotto `"plant"` (vedi sotto). |
+| `kind` | `"animal"` oppure `"plant"`, nient'altro. Le piante e i funghi sono `"plant"`, tutto il resto è `"animal"` (vedi sotto). |
 | `author` | Il nome con cui vuoi essere citato; va bene anche uno pseudonimo. Compare nei crediti dell'app. |
 | `license` | La licenza del disegno. Per i personaggi della comunità è `"CC-BY-4.0"`, scritto così. |
 | `colors` | L'elenco degli slot. Può essere vuoto (`[]`) per il formato; il repository dei personaggi ne chiede almeno uno. |
@@ -634,13 +643,14 @@ Ecco il `manifest.json` della chiocciola:
 | `variants[].default` | L'opzione mostrata se l'utente non sceglie: deve essere uno degli `id` qui sotto. |
 | `variants[].options` | Almeno due opzioni, ognuna con un `id` (quello di `data-pk-variant`) e una `label`. |
 
-**Animale o pianta?** `kind` ha solo questi due valori, e ogni personaggio deve averne uno. Un
-animale è un `"animal"`; tutto il resto è una `"plant"`: le piante, certo, ma anche un fungo
-(quello del repository dei personaggi è una `"plant"`), un frutto, una nuvola, una teiera con
-la faccia, un fantasmino. Nel disegno non cambia nulla: le regole sono le stesse, occhi
-compresi. L'app mostra il tipo quando qualcuno aggiunge il personaggio, e lo usa per dividere
-i suoi dieci personaggi inclusi in *Animali* e *Piante*; quelli aggiunti dalle persone hanno
-un gruppo a parte, *Aggiunti*, qualunque sia il loro tipo.
+**Animale o pianta?** `kind` ha solo questi due valori, e ogni personaggio deve averne uno. Le
+piante e i funghi sono `"plant"`: un cactus, un pomodoro, un fungo (quello del repository dei
+personaggi è una `"plant"`). Tutto il resto è `"animal"`: gli animali, le creature
+immaginarie, e anche gli oggetti con una faccia, come una nuvola, una teiera o un fantasmino.
+Nel disegno non cambia nulla: le regole sono le stesse, occhi compresi. L'app mostra il tipo
+quando qualcuno aggiunge il personaggio, e lo usa per dividere i suoi dieci personaggi
+inclusi in *Animali* e *Piante*; quelli aggiunti dalle persone hanno un gruppo a parte,
+*Aggiunti*, qualunque sia il loro tipo.
 
 **In che lingua scrivo nomi ed etichette?** Il formato prevede **un solo testo** per `name` e
 per ogni `label`: non ci sono campi per le traduzioni, e il repository dei personaggi rifiuta i
@@ -800,7 +810,7 @@ npm run new -- snail --name "Chiocciola" --author "Ada Verdi"
 `npm ci` installa gli strumenti esattamente nelle versioni fissate dal repository (funziona
 anche `npm install`). L'ultimo comando crea `characters/snail/` con i due file del modello,
 già compilati con `id`, nome e autore: al posto di `snail`, `Chiocciola` e `Ada Verdi` metti
-i tuoi. Aggiungi `--kind plant` per un personaggio che non è un animale. Disegna lì dentro,
+i tuoi. Aggiungi `--kind plant` per una pianta o un fungo. Disegna lì dentro,
 poi (sempre con il tuo `id` al posto di `snail`):
 
 | Comando | Che cosa fa |
@@ -836,19 +846,32 @@ un terzo file.
 La pagina scritta da `npm run play` è una sala prove; il palco è l'app, e l'ultimo controllo
 si fa lì. I nomi qui sotto sono quelli che leggi sullo schermo.
 
-1. In Pomodoro Paws apri **Personalizza** e premi **Aggiungi personaggio**.
+1. In Pomodoro Paws apri **Personalizza**: sotto l'elenco dei personaggi c'è il pulsante
+   **Aggiungi personaggio**. Premilo.
 2. Scegli il file `.pkc.json`, oppure seleziona insieme i due file sciolti, `character.svg` e
    `manifest.json`.
-3. L'app controlla il personaggio e te lo mostra con nome, tipo, autore e licenza. Premi
-   **Aggiungi**. Se qualcosa non va compare *Questo personaggio non può essere aggiunto* con
-   l'elenco dei problemi, gli stessi messaggi di `npm run validate`, e non viene salvato
-   nulla.
-4. Il personaggio entra nell'elenco, nel gruppo **Aggiunti**: selezionalo lì.
+3. L'app controlla il personaggio e te lo mostra con nome, tipo, autore, licenza e
+   identificativo. Premi **Aggiungi**. Se qualcosa non va compare *Questo personaggio non può
+   essere aggiunto* con l'elenco dei problemi, gli stessi messaggi di `npm run validate`, e non
+   viene salvato nulla.
+4. Il personaggio entra nell'elenco, nel gruppo **Aggiunti**: selezionalo lì. Sotto
+   l'elenco compare «Aggiunti: n di 24».
 
 Mentre disegni, aggiungi di nuovo il personaggio dopo ogni modifica: quando ce n'è già uno
 con lo stesso `id` il pulsante diventa **Sostituisci**, e il file nuovo prende il posto del
-vecchio. Un `id` che appartiene a uno dei dieci personaggi inclusi viene rifiutato, e l'app
-tiene al massimo 24 personaggi aggiunti.
+vecchio. Un `id` che appartiene a uno dei dieci personaggi inclusi viene rifiutato. L'app tiene
+al massimo **24** personaggi aggiunti: arrivati a 24 bisogna toglierne uno (la piccola **×**
+sulla sua scheda, poi *Rimuovi*) prima di aggiungerne un altro, ma sostituirne uno si può
+sempre.
+
+**Esportare.** La strada inversa è **Esporta personaggio**, più in basso nella stessa pagina,
+nella scheda col nome del personaggio scelto. Salva un file `<id>.pkc.json` di quel
+personaggio, incluso o aggiunto: **Originale**, com'è stato disegnato, oppure **Con le mie
+personalizzazioni**, con i colori e le forme che hai scelto come predefiniti. Per un
+personaggio incluso l'identificativo prende un suffisso modificabile (`cat` diventa
+`cat-mio`), così la copia si può aggiungere accanto all'originale; autore e licenza restano
+quelli di chi l'ha disegnato. Il file si riaggiunge senza errori, ed è comodo per provare un
+personaggio su un altro computer o per passarlo a qualcuno.
 
 Il file `.pkc.json` è semplicemente la scheda e il disegno in un unico file di testo, al
 massimo di 80 KB:
@@ -863,13 +886,6 @@ massimo di 80 KB:
 
 Lo prepara `npm run bundle`; quello della chiocciola è
 [img/snail.pkc.json](img/snail.pkc.json), se vuoi provare subito.
-
-**Non trovi il pulsante *Aggiungi personaggio*?** Aggiungere personaggi da un file è una
-funzione recente: una copia dell'app che non ce l'ha ancora non può caricare il tuo
-personaggio. Non sei bloccato: `npm run play` mostra gli stessi movimenti, lo stesso battito
-di ciglia e lo stesso sguardo, e insieme alla tavola di anteprima copre tutto l'elenco qui
-sotto. Nella pull request scrivi che non hai potuto provare il personaggio nell'app, e
-provalo lì appena hai una versione che lo permette.
 
 ### Che cosa guardare
 
@@ -896,8 +912,8 @@ provalo lì appena hai una versione che lo permette.
 
 - [ ] La prima riga ha `viewBox="0 0 200 200"` e `data-pk="1"`.
 - [ ] Il disegno sta fra 8 e 192 e appoggia a terra intorno a y = 188.
-- [ ] `character.svg` pesa meno di 60 KB e non contiene testi, immagini, filtri, stili o
-      collegamenti esterni.
+- [ ] `character.svg` pesa meno di 60 KB, disegna meno di 2000 elementi (`<use>` compresi) e non
+      contiene testi, immagini, filtri, stili o collegamenti esterni.
 - [ ] I tratti sono larghi almeno 3 unità e il personaggio si riconosce a 48 px.
 - [ ] Ogni elemento con `data-pk-fill` o `data-pk-stroke` ha anche il suo colore normale.
 - [ ] Ogni slot del manifest è usato nel disegno, e viceversa.
@@ -930,6 +946,9 @@ inglese americano: "color", non "colour".
 | `svg: element <text> is not allowed` | C'è un elemento fuori dall'elenco: capita anche con `<image>`, `<filter>`, `<style>`, `<metadata>`, `<pattern>`, `<marker>`, `<sodipodi:namedview>`. | Converti i testi in tracciati, togli filtri e immagini, salva come SVG puro. |
 | `svg: attribute href on <use> is not allowed (event handler or external reference)` | Un collegamento porta fuori dal file, oppure c'è un attributo `on…`. | Tieni solo riferimenti interni (`#nome`). |
 | `svg: file is 68520 bytes, the limit is 61440` | Il file supera i 60 KB. | Semplifica i tracciati, riduci i decimali. |
+| `svg: draws more than 2000 elements once every <use> copy and clip-path/mask reference is counted` | Con tutte le copie fatte dai `<use>`, e con un `clipPath` o una `mask` contati di nuovo per ogni elemento che li usa, il disegno supera i 2000 elementi. | Usa meno copie annidate; un clip condiviso da molte forme, se è grande, va semplificato. |
+| `svg: a <use>, clip-path or mask reference leads back to itself` | Un `<use>`, un `clip-path` o una `mask` puntano a un elemento che a sua volta, direttamente o no, li contiene. | Togli il giro: un riferimento deve puntare a qualcosa che non lo richiama. |
+| `svg: elements are nested more than 256 levels deep` | Troppi gruppi uno dentro l'altro. | Appiattisci i gruppi inutili. |
 | `svg: not a well-formed SVG document with an <svg> root` | Il file non è XML valido (un tag non chiuso, una virgoletta mancante). | Riaprilo nel programma di disegno e salvalo di nuovo, o cerca l'errore nell'editor di testo. |
 
 **Colori**

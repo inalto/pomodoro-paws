@@ -8,8 +8,9 @@ Inkscape or Figma and do not program: there is no code to write, only a drawing 
 
 This guide is meant to be enough on its own: everything you need to draw, test and publish a
 character is here, in English. The complete, dry specification of the format is
-[character-format.md](../character-format.md), which for now exists **in Italian only**: the
-links that point there are for the fine print, and each one says so.
+[character-format.en.md](../character-format.en.md) (in Italian:
+[character-format.md](../character-format.md)): the links that point there are for the fine
+print.
 
 **Contents**
 
@@ -159,7 +160,8 @@ weighs between 8 and 20 KB. The finished snail is 7.5 KB written by hand, and ab
 after a save from Inkscape, which adds an `id` to every element.
 
 Comments (`<!-- … -->`) are welcome anywhere in the file: the snail and the template are full
-of them. The app throws them away when it loads the character.
+of them. The app throws them away when it loads the character (as it does processing
+instructions and CDATA sections, which are an error here).
 
 ### 3.2 Drawing: bold shapes, sturdy lines
 
@@ -189,7 +191,15 @@ Hence the drawing rules:
 else is refused: text (`<text>`: convert it to paths), images (`<image>`), filters such as
 blurs and drop shadows (`<filter>`), style sheets (`<style>`), scripts, animation written in
 the file, patterns (`<pattern>`), arrowheads (`<marker>`). No links to the outside: an `href`
-may only point inside the file (`#name`). No `<!DOCTYPE>` either; the `<?xml …?>` line at the top is fine.
+may only point inside the file (`#name`). No `<!DOCTYPE>` and no CDATA sections either; the
+`<?xml …?>` line at the top is fine.
+
+There is also a ceiling on what the browser has to draw: **at most 2000 elements**, counting
+every copy a `<use>` makes (copies of copies included) and a `clipPath` or `mask` again for
+every element that uses it. A few KB of nested `<use>` would otherwise ask for millions of
+shapes and freeze the page; that is why a reference that leads back to itself, or more than 256
+levels of elements inside one another, are refused. An ordinary character draws well under
+200, so nobody gets there by accident.
 
 **Order matters.** In an SVG, what is written first lies behind. The snail is built from back
 to front: the shell, then the antennae, then the body covering the base of both, and the face
@@ -284,7 +294,7 @@ Rules to remember:
 - on a group `<g>` the colour is inherited, as always in SVG; but the ordinary colour has to
   be written on the same element that carries `data-pk-fill`;
 - for gradients, `data-pk-fill` goes on the individual `<stop>`s, each with its own
-  `stop-color` (details in the [specification](../character-format.md#colori)).
+  `stop-color` (details in the [specification](../character-format.en.md#colours)).
 
 ### 3.4 Eyes, pupils and range
 
@@ -619,7 +629,7 @@ Here is the snail's `manifest.json`:
 | `pkc` | Always the number `1` (no quotes): the version of the format. |
 | `id` | The technical name: lower-case letters, digits and dashes, starting with a letter. In the characters repository it must match the folder name, be 2 to 32 characters long, and differ from the ten characters that ship with the app (`cat`, `dog`, `bunny`, `fox`, `bear`, `penguin`, `cactus`, `sprout`, `sunflower`, `tomato`). |
 | `name` | The name the user reads. |
-| `kind` | `"animal"` or `"plant"`, nothing else. Whatever is not an animal goes under `"plant"` (see below). |
+| `kind` | `"animal"` or `"plant"`, nothing else. Plants and fungi are `"plant"`, everything else is `"animal"` (see below). |
 | `author` | The name you want to be credited with; a nickname is fine. It appears in the app's credits. |
 | `license` | The licence of the drawing. For community characters it is `"CC-BY-4.0"`, written exactly so. |
 | `colors` | The list of slots. It may be empty (`[]`) as far as the format goes; the characters repository asks for at least one. |
@@ -633,13 +643,13 @@ Here is the snail's `manifest.json`:
 | `variants[].default` | The option shown when the user has not chosen: it must be one of the `id`s below. |
 | `variants[].options` | At least two options, each with an `id` (the one in `data-pk-variant`) and a `label`. |
 
-**Animal or plant?** `kind` has only these two values, and every character needs one. An
-animal is an `"animal"`; everything else is a `"plant"`: plants, of course, but also a
-mushroom (the one in the characters repository is a `"plant"`), a fruit, a cloud, a teapot
-with a face, a little ghost. Nothing in the drawing depends on it: the rules are the same,
-eyes included. The app shows the kind when someone adds the character, and uses it to sort
-its ten built-in characters into *Animali* and *Piante*; the characters people add get a
-group of their own, *Aggiunti* (Added), whatever their kind.
+**Animal or plant?** `kind` has only these two values, and every character needs one. Plants
+and fungi are `"plant"`: a cactus, a tomato, a mushroom (the one in the characters repository
+is a `"plant"`). Everything else is `"animal"`: animals, imaginary creatures, and also objects
+with a face, such as a cloud, a teapot or a little ghost. Nothing in the drawing depends on it:
+the rules are the same, eyes included. The app shows the kind when someone adds the character,
+and uses it to sort its ten built-in characters into *Animali* and *Piante* (Animals, Plants);
+the characters people add get a group of their own, *Aggiunti* (Added), whatever their kind.
 
 **Which language do I write names and labels in?** The format has **one text** for `name` and
 for each `label`: there are no fields for translations, and the characters repository refuses
@@ -798,7 +808,7 @@ npm run new -- snail --name "Chiocciola" --author "Ada Verdi"
 `npm ci` installs the tools exactly as the repository pins them (`npm install` works too).
 The last command creates `characters/snail/` with the two files of the template, already
 filled in with `id`, name and author: put your own in place of `snail`, `Chiocciola` and
-`Ada Verdi`. Add `--kind plant` for a character that is not an animal. Draw in there, then
+`Ada Verdi`. Add `--kind plant` for a plant or a fungus. Draw in there, then
 (always with your `id` in place of `snail`):
 
 | Command | What it does |
@@ -833,20 +843,31 @@ The page written by `npm run play` is a rehearsal room; the app is the stage, an
 check belongs there. The app's interface is in Italian, so the names below are the ones you
 will see on screen.
 
-1. In Pomodoro Paws open **Personalizza** (Customize) and press **Aggiungi personaggio** (Add
-   character).
+1. In Pomodoro Paws open **Personalizza** (Customize): under the list of characters there is the
+   **Aggiungi personaggio** (Add character) button. Press it.
 2. Choose the `.pkc.json` file, or select the two loose files together, `character.svg` and
    `manifest.json`.
-3. The app checks the character and shows it with its name, kind, author and licence. Press
-   **Aggiungi** (Add). If something is wrong you get *Questo personaggio non può essere
-   aggiunto* (this character cannot be added) with the list of problems, the same messages
-   as `npm run validate`, and nothing is saved.
-4. The character joins the list under **Aggiunti** (Added): select it there.
+3. The app checks the character and shows it with its name, kind, author, licence and
+   identifier. Press **Aggiungi** (Add). If something is wrong you get *Questo personaggio non
+   può essere aggiunto* (this character cannot be added) with the list of problems, the same
+   messages as `npm run validate`, and nothing is saved.
+4. The character joins the list under **Aggiunti** (Added): select it there. Under the list
+   you now read «Aggiunti: n di 24» (Added: n of 24).
 
 While you draw, add the character again after each change: when one with the same `id` is
 already there, the button reads **Sostituisci** (Replace) and the new file takes the place of
-the old one. An `id` that belongs to one of the ten built-in characters is refused, and the
-app keeps at most 24 added characters.
+the old one. An `id` that belongs to one of the ten built-in characters is refused. The app
+keeps at most **24** added characters: at 24 you have to remove one (the small **×** on its
+card, then *Rimuovi*) before adding another, but replacing one is always possible.
+
+**Exporting.** The way back is **Esporta personaggio** (Export character), further down on the
+same page, in the card named after the chosen character. It saves a `<id>.pkc.json` file of
+that character, built-in or added: **Originale** (Original), as it was drawn, or **Con le mie
+personalizzazioni** (With my customisations), with the colours and shapes you picked as its
+defaults. For a built-in character the identifier gets an editable suffix (`cat` becomes
+`cat-mio`), so the copy can be added next to the original; author and licence stay those of
+whoever drew it. The file can be added again without errors, and it is handy for trying a
+character on another computer or handing it to someone.
 
 The `.pkc.json` file is simply the fact sheet and the drawing in a single text file, 80 KB at
 most:
@@ -861,13 +882,6 @@ most:
 
 `npm run bundle` makes it for you; the snail's is [img/snail.pkc.json](img/snail.pkc.json),
 if you want to try right away.
-
-**No *Aggiungi personaggio* button?** Adding characters from a file is a recent feature: a
-copy of the app that does not have it yet cannot load your character. You are not stuck:
-`npm run play` shows the same movements, the same blink and the same gaze, and together with
-the preview sheet it covers everything in the list below. Say in your pull request that you
-could not try the character in the app, and try it there as soon as you have a version that
-can.
 
 ### What to look at
 
@@ -893,8 +907,8 @@ can.
 
 - [ ] The first line has `viewBox="0 0 200 200"` and `data-pk="1"`.
 - [ ] The drawing stays between 8 and 192 and stands on the ground around y = 188.
-- [ ] `character.svg` is under 60 KB and holds no text, images, filters, styles or external
-      links.
+- [ ] `character.svg` is under 60 KB, draws fewer than 2000 elements (`<use>` copies included)
+      and holds no text, images, filters, styles or external links.
 - [ ] Lines are at least 3 units wide and the character is recognisable at 48 px.
 - [ ] Every element with `data-pk-fill` or `data-pk-stroke` also has its ordinary colour.
 - [ ] Every slot in the manifest is used in the drawing, and the other way round.
@@ -929,6 +943,9 @@ not "colour".
 | `svg: element <text> is not allowed` | There is an element outside the list: it also happens with `<image>`, `<filter>`, `<style>`, `<metadata>`, `<pattern>`, `<marker>`, `<sodipodi:namedview>`. | Convert text to paths, remove filters and images, save as Plain SVG. |
 | `svg: attribute href on <use> is not allowed (event handler or external reference)` | A link leads out of the file, or there is an `on…` attribute. | Keep only internal references (`#name`). |
 | `svg: file is 68520 bytes, the limit is 61440` | The file is over 60 KB. | Simplify the paths, trim the decimals. |
+| `svg: draws more than 2000 elements once every <use> copy and clip-path/mask reference is counted` | Counting every copy a `<use>` makes, and a `clipPath` or `mask` again for every element that uses it, the drawing is over 2000 elements. | Use fewer nested copies; a big clip shared by many shapes needs simplifying. |
+| `svg: a <use>, clip-path or mask reference leads back to itself` | A `<use>`, `clip-path` or `mask` points to an element that, directly or not, contains it in turn. | Break the loop: a reference must point at something that does not refer back. |
+| `svg: elements are nested more than 256 levels deep` | Too many groups inside one another. | Flatten the groups you do not need. |
 | `svg: not a well-formed SVG document with an <svg> root` | The file is not valid XML (an unclosed tag, a missing quote). | Open it again in the drawing program and save it anew, or look for the mistake in a text editor. |
 
 **Colours**
@@ -1039,26 +1056,25 @@ differs from these steps, it is the one to follow.
 ## 7. Quick reference
 
 Every attribute of the format, one line each. For the details:
-[attribute table](../character-format.md#tabella-degli-attributi) and
-[validation rules](../character-format.md#regole-di-validazione) in the specification (in
-Italian).
+[attribute table](../character-format.en.md#attribute-table) and
+[validation rules](../character-format.en.md#validation-rules) in the specification.
 
 | Attribute | Where it goes | Value | What it does | Details |
 | --- | --- | --- | --- | --- |
-| `data-pk` | root `<svg>` | `1` | declares the format; required, together with `viewBox="0 0 200 200"` | [Il file SVG](../character-format.md#il-file-svg) |
-| `data-pk-fill` | shapes, groups, the `<stop>`s of a gradient | `slot`, `slot-dark`, `slot-light`, `slot-ink` | the fill follows the slot (on a `<stop>`: its `stop-color`) | [Colori](../character-format.md#colori) |
-| `data-pk-stroke` | shapes and groups | as above | the outline follows the slot | [Colori](../character-format.md#colori) |
-| `data-pk-eye` | one element per eye | `1` | this is an eye: it must contain a pupil | [Occhi](../character-format.md#occhi) |
-| `data-pk-eye-range` | on the `data-pk-eye` element | one number, or two (horizontal vertical), from 0 to 20; 4 when absent | how far the pupil may travel | [Occhi](../character-format.md#occhi) |
-| `data-pk-pupil` | inside a `data-pk-eye` | `1` | the part that follows the pointer | [Occhi](../character-format.md#occhi) |
-| `data-pk-blink` | the whole eye, or a group that contains it | `1` | squashed at every blink | [Battito di ciglia](../character-format.md#battito-di-ciglia) |
-| `data-pk-state` | any element | one or more of `idle` `focus` `break` `done` | visible only in those states | [Stati](../character-format.md#stati) |
-| `data-pk-variant-group` | any element, with `data-pk-variant` | group name | the group of choices it belongs to | [Varianti di forma](../character-format.md#varianti-di-forma) |
-| `data-pk-variant` | any element, with `data-pk-variant-group` | option name | visible only when it is the chosen option | [Varianti di forma](../character-format.md#varianti-di-forma) |
-| `data-pk-anim` | any element except the root | `breathe` `sway` `bob` `wag` `float` `wiggle` | looping movement | [Movimento](../character-format.md#movimento) |
-| `data-pk-origin` | on the `data-pk-anim` element, not inside groups with a `transform` | `x y` | pivot of the movement | [Movimento](../character-format.md#movimento) |
-| `data-pk-speed` | on the `data-pk-anim` element | `0.25` to `4` | relative speed | [Movimento](../character-format.md#movimento) |
-| `data-pk-phase` | on the `data-pk-anim` element | `0` to `1` | offset of the loop | [Movimento](../character-format.md#movimento) |
+| `data-pk` | root `<svg>` | `1` | declares the format; required, together with `viewBox="0 0 200 200"` | [The SVG file](../character-format.en.md#the-svg-file) |
+| `data-pk-fill` | shapes, groups, the `<stop>`s of a gradient | `slot`, `slot-dark`, `slot-light`, `slot-ink` | the fill follows the slot (on a `<stop>`: its `stop-color`) | [Colours](../character-format.en.md#colours) |
+| `data-pk-stroke` | shapes and groups | as above | the outline follows the slot | [Colours](../character-format.en.md#colours) |
+| `data-pk-eye` | one element per eye | `1` | this is an eye: it must contain a pupil | [Eyes](../character-format.en.md#eyes) |
+| `data-pk-eye-range` | on the `data-pk-eye` element | one number, or two (horizontal vertical), from 0 to 20; 4 when absent | how far the pupil may travel | [Eyes](../character-format.en.md#eyes) |
+| `data-pk-pupil` | inside a `data-pk-eye` | `1` | the part that follows the pointer | [Eyes](../character-format.en.md#eyes) |
+| `data-pk-blink` | the whole eye, or a group that contains it | `1` | squashed at every blink | [Blinking](../character-format.en.md#blinking) |
+| `data-pk-state` | any element | one or more of `idle` `focus` `break` `done` | visible only in those states | [States](../character-format.en.md#states) |
+| `data-pk-variant-group` | any element, with `data-pk-variant` | group name | the group of choices it belongs to | [Shape variants](../character-format.en.md#shape-variants) |
+| `data-pk-variant` | any element, with `data-pk-variant-group` | option name | visible only when it is the chosen option | [Shape variants](../character-format.en.md#shape-variants) |
+| `data-pk-anim` | any element except the root | `breathe` `sway` `bob` `wag` `float` `wiggle` | looping movement | [Motion](../character-format.en.md#motion) |
+| `data-pk-origin` | on the `data-pk-anim` element, not inside groups with a `transform` | `x y` | pivot of the movement | [Motion](../character-format.en.md#motion) |
+| `data-pk-speed` | on the `data-pk-anim` element | `0.25` to `4` | relative speed | [Motion](../character-format.en.md#motion) |
+| `data-pk-phase` | on the `data-pk-anim` element | `0` to `1` | offset of the loop | [Motion](../character-format.en.md#motion) |
 
 Not part of the format, but needed:
 

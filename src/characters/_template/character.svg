@@ -18,8 +18,10 @@
 
     <!-- Open eyes: hidden on a break, when the closed ones below take over. -->
     <g data-pk-state="idle focus done">
-      <!-- An eye: the pupil follows the pointer, at most 4 units sideways and 5 up or down. -->
-      <g data-pk-eye="1" data-pk-eye-range="4 5">
+      <!-- An eye: the pupil follows the pointer, at most 3.5 units sideways and 5.5 up or down.
+           Range = radius of the eye - half the width of its outline - radius of the pupil:
+           14 - 1.5 - 9 = 3.5 across, 16 - 1.5 - 9 = 5.5 up and down. -->
+      <g data-pk-eye="1" data-pk-eye-range="3.5 5.5">
         <!-- data-pk-blink: squashed for an instant every few seconds. -->
         <g data-pk-blink="1">
           <ellipse cx="74" cy="110" rx="14" ry="16" fill="#fffdf8" stroke-width="3" stroke="#203c35" data-pk-stroke="body-ink"/>
@@ -29,7 +31,7 @@
           </g>
         </g>
       </g>
-      <g data-pk-eye="1" data-pk-eye-range="4 5">
+      <g data-pk-eye="1" data-pk-eye-range="3.5 5.5">
         <g data-pk-blink="1">
           <ellipse cx="126" cy="110" rx="14" ry="16" fill="#fffdf8" stroke-width="3" stroke="#203c35" data-pk-stroke="body-ink"/>
           <g data-pk-pupil="1">
