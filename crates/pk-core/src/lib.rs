@@ -5,6 +5,7 @@
 
 pub mod api;
 pub mod engine;
+pub mod messages;
 pub mod model;
 pub mod stats;
 pub mod store;
