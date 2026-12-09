@@ -11,7 +11,8 @@
 //   Cargo.toml                        [workspace.package] version (pk-core, pk-wasm and the app inherit it)
 //   Cargo.lock                        the three workspace packages (cargo would rewrite them anyway)
 //   src-tauri/tauri.conf.json         "version", only if the key is present. When it is absent Tauri
-//                                     uses the Cargo version, which is the intended setup here.
+//                                     uses the Cargo version.
+//   src/config.ts                     APP_VERSION, the version the UI shows (Settings, About)
 // Add --root <dir> to work on another copy of the repository (used to test the script).
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -81,6 +82,11 @@ const targets = [
     // Absent key: nothing to keep in sync (Tauri falls back to Cargo.toml).
     find: (text) => [text.match(/^  "version":\s*"([^"]+)"/m)?.[1] ?? null],
     replace: (text, v) => (/^  "version":/m.test(text) ? text.replace(/^(  "version":\s*")[^"]+(")/m, `$1${v}$2`) : text),
+  },
+  {
+    file: 'src/config.ts',
+    find: (text) => [text.match(/^export const APP_VERSION = '([^']+)';/m)?.[1]],
+    replace: (text, v) => text.replace(/^(export const APP_VERSION = ')[^']+(';)/m, `$1${v}$2`),
   },
 ];
 

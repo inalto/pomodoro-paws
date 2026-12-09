@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Ciao! Grazie per l'idea, puoi scrivere anche in italiano.
-        Thanks for the idea. The app has no accounts, no tracking and no network use at runtime: proposals should respect that.
+        Thanks for the idea. The app has no accounts, no tracking and no network use at runtime except the desktop app's update check (one request to GitHub, no user data, can be turned off): proposals should respect that.
   - type: textarea
     id: problem
     attributes:

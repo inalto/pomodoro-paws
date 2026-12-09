@@ -8,4 +8,4 @@
 - [ ] `npm run build`, `npx vitest run`, `npx playwright test`
 - [ ] New or changed UI text is Italian and lives in `src/i18n`
 - [ ] Keyboard, visible focus, contrast and reduced motion checked for UI changes
-- [ ] No network requests at runtime, no CDN assets
+- [ ] No new network requests at runtime (the desktop update check is the only one), no CDN assets

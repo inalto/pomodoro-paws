@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      notes: ${{ steps.notes.outputs.body }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -39,11 +40,38 @@ jobs:
               exit 1
             fi
           fi
-          # Every file must carry the same version (the tauri.conf.json key is optional).
+          # Every file must carry the same version.
           node scripts/set-version.mjs --check "$VERSION" || {
-            echo "::error title=Version mismatch::package.json, Cargo.toml and src-tauri/tauri.conf.json disagree. Run 'npm run release:version -- $VERSION'."
+            echo "::error title=Version mismatch::package.json, Cargo.toml, src-tauri/tauri.conf.json and src/config.ts disagree. Run 'npm run release:version -- $VERSION'."
             exit 1
           }
+
+      # A tag build publishes update packages: without the signing key it must not even start.
+      # Manual runs (workflow_dispatch) may go without it, and then make no update packages.
+      - name: Check the update signing key
+        env:
+          HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$HAS_UPDATER_KEY" != "true" ]; then
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+              echo "::error title=Missing update signing key::The secret TAURI_SIGNING_PRIVATE_KEY is not set. A release must ship signed update packages (installed apps refuse anything else): add the secret (docs/releasing.en.md, 'Update signing key') and push the tag again."
+              exit 1
+            fi
+            echo "::warning title=No update packages::TAURI_SIGNING_PRIVATE_KEY is not set: this manual run builds installers without update packages and uploads no latest.json."
+          fi
+
+      # The "Novità" of the in-app update notice: release-notes/<version>.md if it exists
+      # (plain text, shown as text), otherwise one generic line.
+      - name: Release notes for the update notice
+        id: notes
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          FILE="release-notes/$VERSION.md"
+          {
+            echo 'body<<PK_NOTES_EOF'
+            if [ -f "$FILE" ]; then cat "$FILE"; else echo "Pomodoro Paws $VERSION. Le novità sono nella pagina della release su GitHub."; fi
+            echo 'PK_NOTES_EOF'
+          } >> "$GITHUB_OUTPUT"
 
   desktop:
     name: Desktop (${{ matrix.label }})
@@ -76,6 +104,7 @@ jobs:
       HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' && secrets.WINDOWS_CERTIFICATE_PASSWORD != '' }}
       HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && secrets.APPLE_SIGNING_IDENTITY != '' }}
       HAS_APPLE_NOTARY: ${{ secrets.APPLE_ID != '' && secrets.APPLE_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+      HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -158,21 +187,110 @@ jobs:
             echo "::warning title=Unsigned macOS build::No Apple certificate in secrets: ad-hoc signature only, Gatekeeper will ask the user to confirm."
           fi
 
+      # --- Update packages (tauri.conf.json: bundle.createUpdaterArtifacts) -------------------
+      # Signed with the private key of plugins.updater.pubkey, which only the tauri-action step
+      # below receives. The verify job already stopped a tag build without it; a manual run
+      # without it builds no update packages at all.
+      - name: Update packages
+        id: updater
+        shell: bash
+        run: |
+          if [ "$HAS_UPDATER_KEY" = "true" ]; then
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          else
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+              echo "::error::TAURI_SIGNING_PRIVATE_KEY is missing on a tag build."
+              exit 1
+            fi
+            CONFIG="$RUNNER_TEMP/no-updater.json"
+            echo '{ "bundle": { "createUpdaterArtifacts": false } }' > "$CONFIG"
+            echo "args=--config $(printf '%s' "$CONFIG" | tr '\\' '/')" >> "$GITHUB_OUTPUT"
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Empty on a manual run without the secret: then createUpdaterArtifacts is off (above).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: v__VERSION__
           releaseName: 'Pomodoro Paws v__VERSION__'
-          releaseBody: 'Download the installer for your system from the assets below. Builds without a code-signing certificate show an operating-system warning on first launch: see docs/releasing.en.md.'
+          # The same text is the "notes" of latest.json (updater-json job), shown as text under "Novità".
+          releaseBody: ${{ needs.verify.outputs.notes }}
           releaseDraft: true
-          prerelease: false
+          # A version with a hyphen (0.2.0-1) is a GitHub pre-release too, so that publishing it
+          # by mistake never makes it the "latest" release every installed app reads.
+          prerelease: ${{ contains(needs.verify.outputs.version, '-') }}
           generateReleaseNotes: true
           releaseCommitish: ${{ github.sha }}
-          # No auto-update channel in this project: skip latest.json and the .sig files.
+          # The in-app update: each job uploads its update packages and their .sig files.
+          # latest.json is NOT written here: four jobs rewriting it in turn can silently drop a
+          # platform. The updater-json job below writes it once, from the final list of assets.
           uploadUpdaterJson: false
-          uploadUpdaterSignatures: false
-          args: ${{ matrix.args }} ${{ steps.wincert.outputs.args }}
+          uploadUpdaterSignatures: ${{ steps.updater.outputs.upload == 'true' }}
+          retryAttempts: 2
+          args: ${{ matrix.args }} ${{ steps.wincert.outputs.args }} ${{ steps.updater.outputs.args }}
+
+  # latest.json, written once after every desktop job has uploaded its packages (only when all
+  # of them succeeded: a release without one platform gets no latest.json at all). Clients read it
+  # only from the newest PUBLISHED release (…/releases/latest/download/latest.json): nothing
+  # reaches them while this is a draft. scripts/updater-json.mjs fails, and so this job, when
+  # windows-x86_64, darwin-aarch64, darwin-x86_64 or linux-x86_64 is missing, when a package has no
+  # signature, or when a signature is not bound to this version.
+  updater-json:
+    name: Update manifest (latest.json)
+    needs: [verify, desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # read the draft's assets and attach latest.json
+    env:
+      HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v7
+        if: env.HAS_UPDATER_KEY == 'true'
+      - uses: actions/setup-node@v7
+        if: env.HAS_UPDATER_KEY == 'true'
+        with:
+          node-version: lts/*
+      - name: Build and attach latest.json
+        if: env.HAS_UPDATER_KEY == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          NOTES: ${{ needs.verify.outputs.notes }}
+        run: |
+          TAG="v$VERSION"
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n 1)
+          if [ -z "$ID" ]; then
+            echo "::error::No release for $TAG found."
+            exit 1
+          fi
+          WORK="$RUNNER_TEMP/updater-json"
+          mkdir -p "$WORK/sigs"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets" --paginate \
+            --jq '[.[] | {id, name}]' | jq -s 'add' > "$WORK/assets.json"
+          jq -r '.[] | select(.name | endswith(".sig")) | "\(.id) \(.name)"' "$WORK/assets.json" |
+            while read -r AID NAME; do
+              gh api -H "Accept: application/octet-stream" \
+                "repos/$GITHUB_REPOSITORY/releases/assets/$AID" > "$WORK/sigs/$NAME"
+            done
+          printf '%s' "$NOTES" > "$WORK/notes.txt"
+          node scripts/updater-json.mjs --version "$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --assets "$WORK/assets.json" --sigs "$WORK/sigs" --notes-file "$WORK/notes.txt" \
+            --out "$WORK/latest.json"
+          # A re-run replaces the previous file.
+          OLD=$(jq -r '.[] | select(.name == "latest.json") | .id' "$WORK/assets.json")
+          if [ -n "$OLD" ]; then gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$OLD"; fi
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
+            --data-binary @"$WORK/latest.json" \
+            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$ID/assets?name=latest.json"
+      - name: No signing key, no latest.json
+        if: env.HAS_UPDATER_KEY != 'true'
+        run: echo "::warning title=No latest.json::TAURI_SIGNING_PRIVATE_KEY is not set (manual run): no update packages, no latest.json."
 
   # The Android project is committed (src-tauri/gen/android), so there is no `tauri android init`
   # here. The same build (debug APK, versions below) was made and run in an Android 16 emulator
