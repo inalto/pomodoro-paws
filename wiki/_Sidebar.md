@@ -1,0 +1,31 @@
+**[Home](Home)** · **English**
+
+- [Getting started](Getting-Started)
+- [The timer](The-Timer)
+- [Goals and tasks](Goals-and-Tasks)
+- [History and statistics](History-and-Statistics)
+- [Characters and backgrounds](Characters-and-Backgrounds)
+- [Creating characters](Creating-Characters)
+- [Mini window](Mini-Window)
+- [Sounds](Sounds)
+- [Backup, import and export](Backup-Import-Export)
+- [Privacy](Privacy)
+- [Install and build](Install-and-Build)
+- [Troubleshooting and FAQ](Troubleshooting-and-FAQ)
+- [Contributing](Contributing)
+
+**[Home](Home-it)** · **Italiano**
+
+- [Primi passi](Primi-passi)
+- [Il timer](Il-timer)
+- [Obiettivi e task](Obiettivi-e-task)
+- [Storico e statistiche](Storico-e-statistiche)
+- [Personaggi e sfondi](Personaggi-e-sfondi)
+- [Creare personaggi](Creare-personaggi)
+- [Mini-finestra](Mini-finestra)
+- [Suoni](Suoni)
+- [Backup, import ed export](Backup-importa-esporta)
+- [Privacy](Privacy-it)
+- [Installazione e build](Installazione-e-build)
+- [Problemi e FAQ](Problemi-e-FAQ)
+- [Contribuire](Contribuire)

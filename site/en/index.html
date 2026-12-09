@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pomodoro Paws: the Pomodoro timer with a cat</title>
+  <meta name="description" content="A cat-themed Pomodoro timer: focus and breaks, a daily goal, a GitHub-style history and statistics. No account, no tracking. Free and open source.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fbf3e6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#241f1b" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://inalto.github.io/pomodoro-paws/en/">
+  <link rel="alternate" hreflang="it" href="https://inalto.github.io/pomodoro-paws/">
+  <link rel="alternate" hreflang="en" href="https://inalto.github.io/pomodoro-paws/en/">
+  <link rel="alternate" hreflang="x-default" href="https://inalto.github.io/pomodoro-paws/">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="preload" href="../fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../style.css">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Pomodoro Paws">
+  <meta property="og:title" content="Pomodoro Paws: the Pomodoro timer with a cat">
+  <meta property="og:description" content="A cat-themed Pomodoro timer: focus and breaks, a daily goal, a GitHub-style history and statistics. No account, no tracking. Free and open source.">
+  <meta property="og:url" content="https://inalto.github.io/pomodoro-paws/en/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="it_IT">
+  <meta property="og:image" content="https://inalto.github.io/pomodoro-paws/img/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Pomodoro Paws timer with the cat at work and the countdown of a focus session.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Pomodoro Paws: the Pomodoro timer with a cat">
+  <meta name="twitter:description" content="A cat-themed Pomodoro timer: focus and breaks, a daily goal, a GitHub-style history and statistics. No account, no tracking. Free and open source.">
+  <meta name="twitter:image" content="https://inalto.github.io/pomodoro-paws/img/og.jpg">
+  <meta name="twitter:image:alt" content="The Pomodoro Paws timer with the cat at work and the countdown of a focus session.">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="./" aria-label="Pomodoro Paws, top of page"><img src="../favicon.svg" width="32" height="32" alt="">Pomodoro Paws</a>
+      <nav class="mainnav" aria-label="Page sections">
+        <ul class="nav">
+          <li><a href="#features">What it does</a></li>
+          <li><a href="#characters">Characters</a></li>
+          <li><a href="#privacy">Privacy</a></li>
+          <li><a href="#platforms">Platforms</a></li>
+          <li><a href="#open-source">Open source</a></li>
+        </ul>
+      </nav>
+      <div class="lang" role="group" aria-label="Language">
+        <a href="./" hreflang="en" lang="en" aria-current="page" title="English">EN</a>
+        <a href="../" hreflang="it" lang="it" title="Italiano">IT</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="wrap hero">
+      <div>
+        <h1>Pomodoro Paws</h1>
+        <p class="lead">A Pomodoro timer with a cat that works when you work and rests when you stop.</p>
+        <p class="sub">Focus sessions with breaks in between, a goal for the day, and a record of what you got done. No account, no tracking: your data stays on your device.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="../app/">Open in the browser</a>
+          <a class="btn btn-secondary" href="https://github.com/inalto/pomodoro-paws/releases/latest" rel="noopener">Download</a>
+        </div>
+        <p class="fine">The web version starts right away, nothing to install. Installers are downloaded from GitHub Releases; the first release has not been published yet. The app itself is in Italian.</p>
+      </div>
+      <div>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="../img/hero-dark.webp">
+          <img class="shot" src="../img/hero.webp" width="1400" height="1008" alt="Pomodoro Paws during a focus session: the cat at its laptop, the countdown at 18:39, three of eight pomodoros done and the task &quot;Tesi: capitolo 3&quot;." fetchpriority="high" decoding="async">
+        </picture>
+      </div>
+    </div>
+
+    <section class="section alt" id="features" aria-labelledby="h-feat">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="h-feat">What it does</h2>
+          <p>A few things, done calmly. The timer sits in the middle; everything else is a tap away.</p>
+        </div>
+
+        <article class="feature">
+          <div>
+            <h3>Focus, break, again</h3>
+            <p>Twenty-five minutes of focus, five of short break, a long break after every four pomodoros. Those are the three presets (Pomodoro classico, Deep Work, Studio leggero), or set your own lengths.</p>
+            <p>When a session ends, the app suggests the next phase instead of forcing it. It can start by itself if you ask, but only while you are there: if the end is noticed more than two minutes late (laptop asleep, app closed), it waits for you.</p>
+            <ul class="tags" aria-label="Preset lengths in minutes: focus, short break, long break"><li>25 / 5 / 15</li><li>50 / 10 / 30</li><li>15 / 3 / 10</li></ul>
+          </div>
+          <figure><img class="shot" src="../img/break.webp" width="640" height="817" alt="After a focus session the app proposes a 5-minute break: the cat cheers, the timer turns blue and there is a field for the next focus task." sizes="(min-width: 52rem) 480px, 100vw" loading="lazy" decoding="async"></figure>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>A goal for today, a task for every pomodoro</h3>
+            <p>The first time you open it each day it asks how many pomodoros you want to finish. Change it whenever you like, or answer &quot;Non oggi&quot; (not today).</p>
+            <p>Before you start, write what you will work on in that session; at the end of the day you see how much time each thing got. No points, no levels, no leaderboards.</p>
+          </div>
+          <figure><img class="shot" src="../img/goal.webp" width="760" height="665" alt="The question &quot;Quanti pomodori vuoi chiudere oggi?&quot; (how many pomodoros do you want to finish today) with a stepper set to 8, a &quot;Non chiedermelo più&quot; checkbox, and the buttons &quot;Non oggi&quot; and &quot;Imposta&quot;." sizes="(min-width: 52rem) 480px, 100vw" loading="lazy" decoding="async"></figure>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>A history you can read at a glance</h3>
+            <p>One square for each day of the last 53 weeks, like on GitHub: the greener it is, the more pomodoros you finished. Pick a day to see its sessions, the time per task and whether you met your goal.</p>
+            <p>You can fix the task of a session, or delete it.</p>
+          </div>
+          <figure><img class="shot" src="../img/history.webp" width="1000" height="1159" alt="The Storico (history) page: the weekly grid with one day selected, the comparison with the goal and the time spent on each task." sizes="(min-width: 52rem) 480px, 100vw" loading="lazy" decoding="async"></figure>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>Statistics, without the rush</h3>
+            <p>Today, this week, all time; streak of days in a row, daily average, best day; charts for the last 30 days, for the hours and the weekdays when you do best; the tasks that take most of your time.</p>
+            <p>They are there to show how you work, not to grade you.</p>
+          </div>
+          <figure><img class="shot" src="../img/stats.webp" width="1000" height="1223" alt="The Statistiche (statistics) page: summary tiles, streak of days, a chart of the last 30 days, hours of the day and days of the week." sizes="(min-width: 52rem) 480px, 100vw" loading="lazy" decoding="async"></figure>
+        </article>
+        <div class="pair">
+          <div class="card">
+            <h3>Mini window</h3>
+            <img class="mini" src="../img/mini.webp" width="360" height="360" alt="The mini window: the cat at work, the time 17:47 and the word Focus." loading="lazy" decoding="async">
+            <p>A small square that stays on top, with the character and the time left, which you can drag anywhere, so you can keep an eye on it while working in another app.</p>
+            <p>In the desktop app, and in browsers that have Picture-in-Picture (Chrome and similar). It does not exist on phones: the system does not allow it.</p>
+          </div>
+          <div class="card">
+            <h3>Synthesized sounds</h3>
+            <p>There are no audio files: sounds are generated on your device, so the app stays light and downloads nothing.</p>
+            <ul class="plain">
+              <li>a bell when a focus starts</li>
+              <li>a meow when a session ends</li>
+              <li>a ticking clock, if you want one</li>
+              <li>rain, café and lofi ambience, each with its own slider</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="characters" aria-labelledby="h-chars">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="h-chars">Ten companions, all yours</h2>
+          <p>Six animals and four plants, all original: they breathe, blink and follow the pointer with their eyes. They get to work when a focus starts and celebrate when it ends.</p>
+        </div>
+        <ul class="gallery" aria-label="The ten bundled characters">
+          <li><img src="../img/characters/cat.webp" width="240" height="241" alt="Cat, a Pomodoro Paws character" loading="lazy" decoding="async"><span>Cat</span></li>
+          <li><img src="../img/characters/dog.webp" width="240" height="241" alt="Dog, a Pomodoro Paws character" loading="lazy" decoding="async"><span>Dog</span></li>
+          <li><img src="../img/characters/bunny.webp" width="240" height="241" alt="Bunny, a Pomodoro Paws character" loading="lazy" decoding="async"><span>Bunny</span></li>
+          <li><img src="../img/characters/fox.webp" width="240" height="241" alt="Fox, a Pomodoro Paws character" loading="lazy" decoding="async"><span>Fox</span></li>
+          <li><img src="../img/characters/bear.webp" width="240" height="241" alt="Bear, a Pomodoro Paws character" loading="lazy" decoding="async"><span>Bear</span></li>
+          <li><img src="../img/characters/penguin.webp" width="240" height="241" alt="Penguin, a Pomodoro Paws character" loading="lazy" decoding="async"><span>Penguin</span></li>
+          <li><img src="../img/characters/cactus.webp" width="240" height="241" alt="Cactus, a Pomodoro Paws character" loading="lazy" decoding="async"><span>Cactus</span></li>
+          <li><img src="../img/characters/sprout.webp" width="240" height="241" alt="Sprout, a Pomodoro Paws character" loading="lazy" decoding="async"><span>Sprout</span></li>
+          <li><img src="../img/characters/sunflower.webp" width="240" height="241" alt="Sunflower, a Pomodoro Paws character" loading="lazy" decoding="async"><span>Sunflower</span></li>
+          <li><img src="../img/characters/tomato.webp" width="240" height="241" alt="Tomato, a Pomodoro Paws character" loading="lazy" decoding="async"><span>Tomato</span></li>
+        </ul>
+        <article class="feature wide">
+          <div>
+            <h3>Change colours and shapes</h3>
+            <p>Fur, eyes, accessories; ears, tail, scarf or bow. Every change saves itself, and &quot;Sorprendimi&quot; (surprise me) picks a random combination. There are eight backgrounds, from paper to a rainy window, and a light or dark theme.</p>
+          </div>
+          <figure><img class="shot" src="../img/customize.webp" width="1100" height="833" alt="The Personalizza (customise) panel: a grey fox with a purple bow, green eyes, huge ears and a bushy tail on the &quot;Mensola con piante&quot; (shelf with plants) background, next to the list of the ten characters." sizes="(min-width: 52rem) 540px, 100vw" loading="lazy" decoding="async"></figure>
+        </article>
+        <article class="feature wide">
+          <div>
+            <h3>Add other people’s, or draw your own</h3>
+            <p>A character is a file: an SVG drawing with labelled parts, plus a manifest. You add one from Personalizza → &quot;Aggiungi personaggio&quot; after a preview, and you can export any character with your own colours and shapes.</p>
+            <p>The file is treated as untrusted: no scripts and no network requests, and only the cleaned-up drawing is stored.</p>
+            <ul class="links">
+              <li><a href="https://github.com/inalto/pomodoro-paws-characters" rel="noopener">Community collection</a></li>
+              <li><a href="https://github.com/inalto/pomodoro-paws/blob/main/docs/guide/creating-characters.en.md" rel="noopener">Guide to creating a character</a></li>
+              <li><a href="https://github.com/inalto/pomodoro-paws/blob/main/docs/character-format.md" rel="noopener">PKC format (specification, in Italian)</a></li>
+            </ul>
+            <p class="note">Characters in the community collection are licensed CC BY 4.0, with the author named in their file. The ones bundled in the app are original and follow the project’s MIT licence.</p>
+          </div>
+          <figure><img class="shot" src="../img/character-import.webp" width="760" height="556" alt="The &quot;Aggiungi personaggio&quot; dialog showing a preview of the hedgehog from the community collection, its author and the CC-BY-4.0 licence." sizes="(min-width: 52rem) 540px, 100vw" loading="lazy" decoding="async"></figure>
+        </article>
+      </div>
+    </section>
+
+    <section class="section alt" id="privacy" aria-labelledby="h-priv">
+      <div class="wrap two">
+        <div>
+          <h2 id="h-priv">Privacy</h2>
+          <p class="muted">A timer does not need to know who you are.</p>
+          <ul class="checks">
+            <li><span>No account to create.</span></li>
+            <li><span>No telemetry, no ads, no tracking: the app makes no network requests while you use it.</span></li>
+            <li><span>History and settings live on your device: in a SQLite file in the desktop app, in the browser’s localStorage in the web version.</span></li>
+            <li><span>The typeface, sounds and illustrations are bundled or generated on the device: no CDN.</span></li>
+            <li><span>Export your history as a readable JSON file that stays wherever you save it, import it again whenever you like, and wipe everything with one click.</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Backup and moving between devices</h3>
+          <p>An export carries sessions, goals and, if you want, settings and added characters. When you import you get a preview with the numbers before anything is written; if a session is already there the most recent edit wins, and duplicates are ignored.</p>
+          <p>The web version keeps your history in about 5 MB of localStorage: for years of history, use the desktop app, or export once in a while.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="platforms" aria-labelledby="h-plat">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="h-plat">Platforms</h2>
+          <p>One codebase for all of them, but they have not all been tried the same way. This is where things stand today.</p>
+        </div>
+        <div class="platform-grid">
+          <div>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Platform status">
+              <table>
+                <caption class="sr-only">Platform status</caption>
+                <thead><tr><th scope="col">Platform</th><th scope="col">Status</th><th scope="col">How to get it</th></tr></thead>
+                <tbody>
+              <tr><th scope="row">Web</th><td><span class="pill ok">Available</span></td><td>Opens in the browser, nothing to install. History is stored in the browser’s localStorage (about 5 MB).</td></tr>
+              <tr><th scope="row">Windows</th><td><span class="pill ok">Tried by the author</span></td><td>.exe and .msi installers with the first release, or build from source. They are unsigned for now, so Windows will show a warning (SmartScreen).</td></tr>
+              <tr><th scope="row">macOS</th><td><span class="pill soon">Not tried yet</span></td><td>.dmg with the first release, or build from source. It is not notarised: on first launch you need &quot;Open Anyway&quot; in system settings.</td></tr>
+              <tr><th scope="row">Linux</th><td><span class="pill soon">Not tried yet</span></td><td>AppImage, .deb and .rpm with the first release, or build from source. On Wayland the system may ignore &quot;always on top&quot; for the mini window.</td></tr>
+              <tr><th scope="row">Android</th><td><span class="pill soon">Prepared, not verified</span></td><td>An experimental APK with the release, or build from source (needs the Android SDK). Never run on a real phone.</td></tr>
+              <tr><th scope="row">iOS</th><td><span class="pill soon">Prepared, not verified</span></td><td>Build from source only, on a Mac with Xcode and an Apple developer account. No package in the release.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="note">No app is in a store: not the Microsoft Store, not the Mac App Store, not Google Play, not the App Store. Installers will appear on GitHub Releases with the first release; the workflows that build them have never been run, so expect some fixes. Until then you build from source: the steps are in the README and in the wiki.</p>
+          </div>
+          <img class="phone" src="../img/phone.webp" width="780" height="1688" alt="The timer on a screen 390 pixels wide: the navigation bar sits at the bottom and the controls stay large." sizes="240px" loading="lazy" decoding="async">
+        </div>
+      </div>
+    </section>
+
+    <section class="section alt" id="open-source" aria-labelledby="h-os">
+      <div class="wrap two">
+        <div>
+          <h2 id="h-os">Open source</h2>
+          <p class="muted">The code is public, written in Rust and Vue.</p>
+          <ul class="links">
+            <li><a href="https://github.com/inalto/pomodoro-paws" rel="noopener">Source code</a></li>
+            <li><a href="https://github.com/inalto/pomodoro-paws/blob/main/LICENSE" rel="noopener">MIT licence</a></li>
+            <li><a href="https://github.com/inalto/pomodoro-paws/issues" rel="noopener">Report a problem</a></li>
+            <li><a href="../fonts/OFL.txt">Nunito: OFL licence</a></li>
+          </ul>
+        </div>
+        <ul class="checks">
+          <li><span>Code, bundled characters, illustrations and sounds: original work by Alain Martini, MIT licence.</span></li>
+          <li><span>Community characters: CC BY 4.0.</span></li>
+          <li><span>Nunito typeface: SIL Open Font License 1.1, with its licence included on this site.</span></li>
+          <li><span>Built with Rust, Tauri 2, Vue 3, SQLite and WebAssembly. The core (timer, history, statistics, import and export) is the same Rust code in the desktop app and in the browser.</span></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap cols">
+      <div>
+        <strong>Pomodoro Paws</strong>
+        <p>Designed and built by Alain Martini. This site uses no cookies, no external scripts and no analytics.</p>
+      </div>
+      <nav aria-label="Links">
+        <ul>
+          <li><a href="https://github.com/inalto/pomodoro-paws/wiki" rel="noopener">Wiki</a></li>
+          <li><a href="https://github.com/inalto/pomodoro-paws" rel="noopener">Repository</a></li>
+          <li><a href="https://github.com/inalto/pomodoro-paws/blob/main/LICENSE" rel="noopener">MIT licence</a></li>
+          <li><a href="https://github.com/inalto/pomodoro-paws-characters" rel="noopener">Community characters</a></li>
+        </ul>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

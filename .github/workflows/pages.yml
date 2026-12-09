@@ -1,7 +1,8 @@
 name: Pages
 
-# Publishes the landing page (site/, when it exists) at the root and the browser build of the
-# app under /app/. Needs Settings > Pages > Source = "GitHub Actions" (once).
+# Publishes the landing page (site/: Italian at the root, English under /en/) at the root and the
+# browser build of the app under /app/. The landing page links to ./app/ (and ../app/ from /en/),
+# so the two must stay together. Needs Settings > Pages > Source = "GitHub Actions" (once).
 on:
   push:
     branches: [main]
@@ -48,6 +49,9 @@ jobs:
           fi
           cp -r dist/. _site/app/
           touch _site/.nojekyll
+          # The landing page's primary button and the language switch must lead somewhere.
+          for f in index.html app/index.html; do test -f "_site/$f" || { echo "missing _site/$f"; exit 1; }; done
+          if [ -d site ]; then test -f _site/en/index.html || { echo "missing _site/en/index.html"; exit 1; }; fi
 
       - uses: actions/configure-pages@v6
 

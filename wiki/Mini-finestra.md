@@ -1,0 +1,53 @@
+[English](Mini-Window) · **Italiano**
+
+# Mini-finestra
+
+La mini-finestra è un quadratino che resta davanti alle altre finestre e mostra solo il personaggio
+e il tempo che manca. Serve a tenere d'occhio il timer mentre lavori in un'altra app.
+
+![La mini-finestra: il gatto, 17:47 e la scritta Focus](images/mini.webp)
+
+## Aprirla
+
+- Nella pagina Timer premi il pulsante **Apri la mini finestra**, l'icona in fondo alla riga con
+  **Reset** e **Salta**, oppure premi **M**.
+- Il pulsante e la scorciatoia compaiono solo dove una mini-finestra si può aprire (vedi sotto).
+
+## Cosa mostra e cosa fa
+
+- Il personaggio, il conto alla rovescia con una linea di avanzamento lungo il bordo del quadrato e il nome della fase.
+- Due piccoli pulsanti compaiono quando passi il mouse sulla finestra o porti la tastiera su di
+  essa: uno avvia, mette in pausa o riprende il timer (**Avvia**, **Metti in pausa**,
+  **Riprendi**), l'altro, **Torna alla finestra principale**, chiude la mini-finestra.
+- Per tornare alla finestra principale: il pulsante qui sopra, un doppio clic sulla finestra o il
+  tasto Esc.
+- La barra spaziatrice avvia, mette in pausa o riprende il timer.
+
+## Nell'app per computer (Windows, macOS, Linux)
+
+È una seconda finestra nativa di 180 × 180 pixel, senza bordo, con lo sfondo trasparente, sempre in
+primo piano, assente dalla barra delle applicazioni e presente su ogni desktop virtuale.
+
+- La finestra si trascina dove vuoi tenendo premuto sul personaggio o sul tempo.
+- Una sola delle due finestre è sullo schermo alla volta: mostrare la mini-finestra nasconde quella
+  principale, e viceversa. Chiudere la mini-finestra riporta quella principale.
+- Avviare di nuovo l'app mentre è in esecuzione porta in primo piano la finestra visibile invece di
+  aprire una seconda copia.
+- L'app ricorda dove hai lasciato la mini-finestra e la rimette lì, purché quel punto sia ancora su
+  uno schermo collegato. La prima volta compare nell'angolo in basso a destra.
+- Su Linux con Wayland il sistema può ignorare «sempre in primo piano», e la finestra può finire
+  dietro le altre. Dipende dal sistema, non dall'app.
+
+## Nel browser
+
+La versione web usa Document Picture-in-Picture, una funzione del browser che apre una piccola
+finestra che resta in primo piano. C'è nei browser basati su Chromium (Chrome, Edge e simili). Dove
+il browser non la offre, il pulsante e la scorciatoia **M** non vengono mostrati. La finestra
+Picture-in-Picture mostra la stessa vista; quando la chiudi non cambia altro.
+
+## Su telefono
+
+Su Android e iOS la mini-finestra non esiste: il sistema non permette a un'app normale di restare
+sopra le altre. Il pulsante non viene mostrato. Su telefono l'app invece programma una notifica di
+sistema per la fine della fase (se hai attivato le notifiche). Il codice è scritto ma non è stato
+provato su un telefono vero.
