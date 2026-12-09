@@ -17,6 +17,7 @@ import { notifications as notices } from '@/i18n/it/notifications';
 import { miniSupported, openMini } from '@/mini';
 import { app, initApp, onEvent, pause, reset, resume, skip, skipDiscardsWork, start } from '@/stores/app';
 import { toast } from '@/toast';
+import { installUpdates } from '@/updates';
 
 const route = useRoute();
 const router = useRouter();
@@ -222,6 +223,8 @@ function installShell(): void {
   }));
   window.addEventListener('keydown', onKeydown);
   cleanups.push(() => window.removeEventListener('keydown', onKeydown));
+  // The update notice (desktop app only; a no-op elsewhere). Never in the mini window.
+  cleanups.push(installUpdates());
   // A new page starts at its top, with the keyboard on its content.
   cleanups.push(router.afterEach(async (to, from) => {
     if (to.name === from.name || to.meta.bare === true) return;

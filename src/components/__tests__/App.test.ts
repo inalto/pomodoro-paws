@@ -9,10 +9,16 @@ const mocks = vi.hoisted(() => ({
   openMini: vi.fn(async () => {}),
   disconnectAudio: vi.fn(),
   connectAudio: vi.fn(),
+  stopUpdates: vi.fn(),
+  installUpdates: vi.fn(),
 }));
 
 vi.mock('@/mini', () => ({ miniSupported: () => mocks.miniSupported, openMini: mocks.openMini }));
 vi.mock('@/audio', () => ({ connectAudio: mocks.connectAudio }));
+vi.mock('@/updates', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/updates')>()),
+  installUpdates: mocks.installUpdates,
+}));
 
 import App from '@/App.vue';
 import { setBackendForTests } from '@/backend';
@@ -66,6 +72,8 @@ beforeEach(() => {
   mocks.openMini.mockClear();
   mocks.disconnectAudio.mockClear();
   mocks.connectAudio.mockReset().mockReturnValue(mocks.disconnectAudio);
+  mocks.stopUpdates.mockClear();
+  mocks.installUpdates.mockReset().mockReturnValue(mocks.stopUpdates);
 });
 
 afterEach(() => {
@@ -192,6 +200,19 @@ describe('App shell: start-up and layout', () => {
     expect(mocks.connectAudio).not.toHaveBeenCalled();
     await press(' ');
     expect(backend.commands()).toEqual([]);
+  });
+
+  it('starts the update notice in the main window only, and stops it on unmount', async () => {
+    await open('/mini');
+    expect(mocks.installUpdates).not.toHaveBeenCalled();
+    wrapper!.unmount();
+    wrapper = undefined;
+    __resetForTests();
+    await open('/');
+    expect(mocks.installUpdates).toHaveBeenCalledTimes(1);
+    wrapper!.unmount();
+    wrapper = undefined;
+    expect(mocks.stopUpdates).toHaveBeenCalledTimes(1);
   });
 
   it('has a skip link that moves the keyboard to the page content', async () => {

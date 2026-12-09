@@ -130,6 +130,21 @@ body {
 }
 :where([hidden]) { display: none !important; }
 
+/* --- Touch: the app's chrome is not text to copy ------------------------- */
+/* On a touch screen a long press selects the words under the finger and pops up the system
+   Copy / Share bar: on a button, a tab or the timer that is only in the way. Navigation, controls,
+   labels and titles are not selectable there; content (task names, history, the Info text,
+   import reports, anything typed) still is. Selection only: focus, keyboard use and what screen
+   readers read are unchanged. */
+@media (pointer: coarse) {
+  :where(nav, button, [role='tab'], [role='switch'], label, legend, summary, .page-title, .section-title,
+    .setting-label, .setting-hint, .chrome) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
 /* --- Focus --------------------------------------------------------------- */
 
 /* The ring is a box-shadow in the phase colour; the transparent outline becomes a real one in

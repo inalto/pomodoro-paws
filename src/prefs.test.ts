@@ -43,8 +43,15 @@ function expectValid(p: Prefs): void {
 
 describe('normalizePrefs', () => {
   it('returns the defaults for nothing at all', () => {
-    for (const raw of [null, undefined, 'x', 5, true, [], [1, 2]]) {
+    for (const raw of [null, undefined]) {
       expect(normalizePrefs(raw)).toEqual(defaultPrefs());
+    }
+  });
+
+  it('returns the defaults, with the update check off, for a stored blob that is not prefs', () => {
+    const closed = { ...defaultPrefs(), updates: { ...defaultPrefs().updates, check: false } };
+    for (const raw of ['x', 5, true, [], [1, 2]]) {
+      expect(normalizePrefs(raw)).toEqual(closed);
     }
   });
 
@@ -112,9 +119,9 @@ describe('normalizePrefs', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
-  it('is total: a getter that throws still gives the defaults', () => {
+  it('is total: a getter that throws still gives the defaults (update check off)', () => {
     const hostile = { get sound(): never { throw new Error('boom'); } };
-    expect(normalizePrefs(hostile)).toEqual(defaultPrefs());
+    expect(normalizePrefs(hostile)).toEqual({ ...defaultPrefs(), updates: { ...defaultPrefs().updates, check: false } });
   });
 });
 
@@ -155,5 +162,57 @@ describe('backgrounds: a tint that is not a string', () => {
   it('falls back to the default tint instead of throwing', () => {
     expect(() => tones(5 as unknown as string, false)).not.toThrow();
     expect(tones(null as unknown as string, true)).toEqual(tones('#f3e6d3', true));
+  });
+});
+
+describe('normalizePrefs: update preferences', () => {
+  it('defaults to checking, with nothing remembered', () => {
+    expect(normalizePrefs(null).updates).toEqual({ check: true, lastCheckMs: null, skippedVersion: null, notifiedVersion: null });
+    expect(defaultPrefs().updates.check).toBe(true);
+  });
+
+  it('keeps valid stored values', () => {
+    const updates = { check: false, lastCheckMs: 1_765_000_000_000, skippedVersion: '0.2.0', notifiedVersion: '0.3.0' };
+    expect(normalizePrefs({ updates }).updates).toEqual(updates);
+  });
+
+  it('checks by default when nothing about updates was ever stored', () => {
+    // Prefs saved by a version without the update notice: the first run of the feature.
+    expect(normalizePrefs({ theme: 'dark' }).updates.check).toBe(true);
+    expect(normalizePrefs({ updates: undefined }).updates.check).toBe(true);
+  });
+
+  it('fails closed: a stored but unreadable check is off, never back on', () => {
+    for (const raw of [null, 'x', [], 5, { check: 'false' }, { check: 'no' }, { check: 0 }, { lastCheckMs: -1 }, {}]) {
+      const p = normalizePrefs({ updates: raw });
+      expectValid(p);
+      expect(p.updates.check).toBe(false);
+      expect(p.updates.lastCheckMs).toBeNull();
+    }
+    // A stored blob that is not an object at all is damage too (a first run stores nothing: null).
+    for (const blob of ['{"updates":{"check":false}}', 42, [{ updates: { check: false } }], true]) {
+      expect(normalizePrefs(blob).updates.check).toBe(false);
+    }
+    // A blob that throws while being read falls back to the defaults, with the check off.
+    const hostile = new Proxy({}, { ownKeys: () => { throw new Error('unreadable'); } });
+    const p = normalizePrefs(hostile);
+    expectValid(p);
+    expect(p.updates.check).toBe(false);
+    expect(normalizePrefs(undefined).updates.check).toBe(true);
+  });
+
+  it('replaces each other unreadable field with its default, and never throws', () => {
+    for (const raw of [{ check: true, lastCheckMs: -1 }, { check: true, lastCheckMs: Number.NaN }]) {
+      const p = normalizePrefs({ updates: raw });
+      expectValid(p);
+      expect(p.updates.check).toBe(true);
+      expect(p.updates.lastCheckMs).toBeNull();
+    }
+    const p = normalizePrefs({
+      updates: { check: false, lastCheckMs: '1765000000000', skippedVersion: '<img src=x>', notifiedVersion: 42 },
+    });
+    expect(p.updates).toEqual({ check: false, lastCheckMs: null, skippedVersion: null, notifiedVersion: null });
+    expect(normalizePrefs({ updates: { skippedVersion: 'x'.repeat(10_000) } }).updates.skippedVersion).toBeNull();
+    expect(normalizePrefs({ updates: { lastCheckMs: 12.7 } }).updates.lastCheckMs).toBe(12);
   });
 });

@@ -13,6 +13,8 @@ mod host;
 mod instance;
 mod messages;
 pub mod sqlite_store;
+#[cfg(desktop)]
+mod updates;
 mod windows;
 
 use std::path::PathBuf;
@@ -51,6 +53,12 @@ pub fn run() {
     } else {
         builder
     };
+    // The update check and the in-app update: desktop only (phones update from the stores).
+    // Registered for its Rust API only; no window is granted the plugin's commands.
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Pending::default());
     builder
         // Registered for its Rust API only (see `files`); no window is granted its commands.
         .plugin(tauri_plugin_fs::init())
@@ -58,8 +66,9 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         // A webview has no tabs: the plugin's page script hands a click on a
         // `target="_blank"` link to the system browser. The main window may open exactly
-        // three addresses that way: the source repository (About), the community
-        // characters and the guide to drawing one (Personalizza); see `capabilities/main.json`.
+        // four addresses that way: the source repository (About), the community characters
+        // and the guide to drawing one (Personalizza), and the page of the latest release
+        // (when an update cannot be installed from the app); see `capabilities/main.json`.
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             windows::open_main(app.handle())?;
@@ -74,6 +83,16 @@ pub fn run() {
             files::export_to_file,
             files::import_read_file,
             files::export_character_to_file,
+            #[cfg(desktop)]
+            updates::update_check,
+            #[cfg(desktop)]
+            updates::update_download,
+            #[cfg(desktop)]
+            updates::update_cancel,
+            #[cfg(desktop)]
+            updates::update_install,
+            #[cfg(desktop)]
+            updates::update_notify,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Tauri application")
@@ -212,6 +231,12 @@ mod tests {
         constant_of_the_ui(include_str!("../../src/config.ts"), "REPO_URL")
     }
 
+    /// `RELEASES_URL` in `src/config.ts`: where the update notice sends the user when the app
+    /// cannot install the update itself.
+    fn releases_url_of_the_ui() -> String {
+        constant_of_the_ui(include_str!("../../src/config.ts"), "RELEASES_URL")
+    }
+
     /// The two links of Personalizza, in `src/characters/transfer.ts`.
     fn character_urls_of_the_ui() -> [String; 2] {
         let source = include_str!("../../src/characters/transfer.ts");
@@ -238,7 +263,9 @@ mod tests {
     fn the_links_of_the_app_open_in_the_system_browser_and_nothing_else_can() {
         let repo = repo_url_of_the_ui();
         let [characters, guide] = character_urls_of_the_ui();
-        for url in [&repo, &characters, &guide] {
+        let releases = releases_url_of_the_ui();
+        assert_eq!(releases, format!("{repo}/releases/latest"));
+        for url in [&repo, &characters, &guide, &releases] {
             assert!(url.starts_with("https://github.com/inalto/"), "{url}");
             // The scope is a glob pattern: each address must stand for itself only.
             assert!(!url.contains(['*', '?', '[', ']']), "{url}");
@@ -250,12 +277,21 @@ mod tests {
             opener_permissions(include_str!("../capabilities/main.json")),
             [json!({
                 "identifier": "opener:allow-open-url",
-                "allow": [{ "url": repo }, { "url": characters }, { "url": guide }],
+                "allow": [
+                    { "url": repo },
+                    { "url": characters },
+                    { "url": guide },
+                    { "url": releases },
+                ],
             })],
-            "main may open exactly the addresses the About and Personalizza pages link to",
+            "main may open exactly the addresses the About, Personalizza and update pages link to",
         );
         assert_eq!(
             opener_permissions(include_str!("../capabilities/mini.json")),
+            [] as [Value; 0]
+        );
+        assert_eq!(
+            opener_permissions(include_str!("../capabilities/updates.json")),
             [] as [Value; 0]
         );
         assert_eq!(
@@ -263,5 +299,126 @@ mod tests {
             repo,
             "Cargo.toml names the same repository"
         );
+    }
+
+    fn config() -> Value {
+        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap()
+    }
+
+    /// Every permission granted by the capability files, with the windows they apply to.
+    fn granted() -> Vec<(String, Value, Value)> {
+        [
+            include_str!("../capabilities/main.json"),
+            include_str!("../capabilities/mini.json"),
+            include_str!("../capabilities/updates.json"),
+        ]
+        .iter()
+        .flat_map(|file| {
+            let capability: Value = serde_json::from_str(file).unwrap();
+            let permissions = capability["permissions"].as_array().unwrap().clone();
+            permissions.into_iter().map(move |permission| {
+                let identifier = permission
+                    .as_str()
+                    .or_else(|| permission["identifier"].as_str())
+                    .unwrap()
+                    .to_string();
+                (
+                    identifier,
+                    capability["windows"].clone(),
+                    capability["platforms"].clone(),
+                )
+            })
+        })
+        .collect()
+    }
+
+    #[test]
+    fn updates_come_only_from_the_published_releases_and_must_be_signed_by_us() {
+        let config = config();
+        let updater = &config["plugins"]["updater"];
+        assert_eq!(
+            updater["endpoints"],
+            json!(["https://github.com/inalto/pomodoro-paws/releases/latest/download/latest.json"]),
+        );
+        assert_eq!(
+            updater["pubkey"],
+            "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNDQkIxQjAxMjJBNEI5QzQKUldURXVhUWlBUnU3UEhnbHZ6aVYwWHl6ZkxnUnlSY2tuMnk5Ymx6NEE5aVdsMFh3ZXcyaDM2MEwK",
+        );
+        // Nothing that would weaken the check: no plain http, no downgrades, no bad certificates.
+        for key in [
+            "dangerousInsecureTransportProtocol",
+            "dangerousAcceptInvalidCerts",
+            "dangerousAcceptInvalidHostnames",
+            "allowDowngrades",
+        ] {
+            assert!(updater.get(key).is_none(), "{key} must not be set");
+        }
+        // The version a package was signed for must be the one the manifest announces: a forged
+        // manifest cannot dress up an older (genuinely signed) release as a newer one. Every
+        // release is built by a CLI that records the version in the signature.
+        assert_eq!(updater["requireSignedVersion"], json!(true));
+        // Release builds produce the signed update packages and their signatures.
+        assert_eq!(config["bundle"]["createUpdaterArtifacts"], json!(true));
+        // The Rust side makes the request: the webview may still reach nothing remote.
+        assert_eq!(
+            config["app"]["security"]["csp"]["connect-src"],
+            "'self' ipc: http://ipc.localhost"
+        );
+    }
+
+    #[test]
+    fn only_the_main_window_on_desktop_can_drive_an_update() {
+        let granted = granted();
+        // The plugins' own commands are granted to no window: the app's commands use them.
+        for (identifier, _, _) in &granted {
+            assert!(
+                !identifier.starts_with("updater:") && !identifier.starts_with("process:"),
+                "{identifier} must not be granted"
+            );
+        }
+        let update_commands: Vec<_> = granted
+            .iter()
+            .filter(|(identifier, _, _)| identifier.starts_with("allow-update-"))
+            .collect();
+        let names: Vec<_> = update_commands
+            .iter()
+            .map(|(id, _, _)| id.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "allow-update-check",
+                "allow-update-download",
+                "allow-update-cancel",
+                "allow-update-install",
+                "allow-update-notify",
+            ]
+        );
+        for (_, windows, platforms) in update_commands {
+            assert_eq!(windows, &json!(["main"]));
+            assert_eq!(platforms, &json!(["linux", "macOS", "windows"]));
+        }
+    }
+
+    #[test]
+    fn the_windows_installers_speak_italian_and_english() {
+        let config = config();
+        let windows = &config["bundle"]["windows"];
+        assert_eq!(windows["nsis"]["languages"], json!(["English", "Italian"]));
+        assert_eq!(windows["nsis"]["displayLanguageSelector"], json!(true));
+        assert_eq!(windows["wix"]["language"], json!(["it-IT", "en-US"]));
+        assert_eq!(config["bundle"]["publisher"], "Alain Martini");
+        assert_eq!(config["bundle"]["licenseFile"], "../LICENSE");
+    }
+
+    #[test]
+    fn the_ui_shows_the_version_that_runs() {
+        let ui = constant_of_the_ui(include_str!("../../src/config.ts"), "APP_VERSION");
+        assert_eq!(
+            ui,
+            env!("CARGO_PKG_VERSION"),
+            "run `npm run release:version`"
+        );
+        assert_eq!(config()["version"], env!("CARGO_PKG_VERSION"));
     }
 }

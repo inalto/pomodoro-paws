@@ -7,15 +7,17 @@ import ImportDialog from '@/components/ImportDialog.vue';
 import NumberStepper from '@/components/NumberStepper.vue';
 import PresetPicker from '@/components/PresetPicker.vue';
 import SettingRow from '@/components/SettingRow.vue';
+import UpdateNotice from '@/components/UpdateNotice.vue';
 import VolumeSlider from '@/components/VolumeSlider.vue';
 import { commitPrefs, commitSettings } from '@/commit';
 import { useNotifications } from '@/composables/useNotifications';
-import { LIMITS, type Preset } from '@/config';
+import { APP_VERSION, LIMITS, RELEASES_URL, type Preset } from '@/config';
 import { t } from '@/i18n';
 import { app, call, refresh } from '@/stores/app';
 import { toast } from '@/toast';
 import { exportHistory, pickImportFile } from '@/transfer';
 import type { AmbientId, MotionChoice, Prefs, Settings, SoundPrefs, ThemeChoice } from '@/types';
+import { updates, updatesSupported, updateState } from '@/updates';
 
 const s = t.settings;
 
@@ -140,6 +142,29 @@ const notificationsSwitch = ref<HTMLInputElement | null>(null);
 
 const themes: ThemeChoice[] = ['system', 'light', 'dark'];
 const motions: MotionChoice[] = ['system', 'reduced', 'full'];
+
+// --- Updates (desktop app only) ---------------------------------------------
+
+const u = t.updates;
+const updatesHere = updatesSupported();
+const checkOn = computed(() => app.prefs.updates?.check === true);
+const lastCheckFormat = new Intl.DateTimeFormat('it-IT', { dateStyle: 'long', timeStyle: 'short' });
+const lastCheck = computed(() => {
+  const ms = app.prefs.updates?.lastCheckMs ?? null;
+  return ms === null ? u.neverChecked : u.lastCheck(lastCheckFormat.format(new Date(ms)));
+});
+/** What the last check said, when it was the user's ("Controlla ora"). */
+const checkResult = computed(() => {
+  if (updateState.phase === 'checking') return u.checking;
+  if (updateState.upToDate) return u.upToDate;
+  if (updateState.phase === 'error' && updateState.info === null && updateState.error) return u.errors[updateState.error];
+  return '';
+});
+const checkFailed = computed(() => updateState.phase === 'error' && updateState.info === null);
+
+function toggleUpdates(event: Event) {
+  void updates.setEnabled(isChecked(event));
+}
 
 // --- Data ------------------------------------------------------------------
 
@@ -459,9 +484,53 @@ async function clearHistory() {
       </SettingRow>
     </section>
 
+    <section v-if="updatesHere" class="card section" aria-labelledby="set-updates" data-testid="updates-section">
+      <h2 id="set-updates" class="section-title">{{ u.title }}</h2>
+
+      <SettingRow v-slot="{ labelId, hintId }" :label="u.check" :hint="u.checkHint">
+        <input
+          class="pk-switch"
+          type="checkbox"
+          role="switch"
+          data-testid="switch-updates"
+          :checked="checkOn"
+          :aria-labelledby="labelId"
+          :aria-describedby="hintId"
+          @change="toggleUpdates"
+        />
+      </SettingRow>
+
+      <p class="note" data-testid="updates-version">{{ u.installed(APP_VERSION) }}</p>
+      <template v-if="checkOn">
+        <p class="note" data-testid="updates-last-check">{{ lastCheck }}</p>
+        <div class="data-row">
+          <button
+            type="button"
+            class="btn"
+            data-testid="updates-check-now"
+            :disabled="updateState.phase === 'checking' || updateState.phase === 'downloading' || updateState.phase === 'installing'"
+            @click="updates.checkNow()"
+          >
+            {{ u.checkNow }}
+          </button>
+        </div>
+        <p class="note" :class="{ warning: checkFailed }" role="status" data-testid="updates-result">{{ checkResult }}</p>
+        <template v-if="checkFailed">
+          <p class="note">
+            <a class="link-out" :href="RELEASES_URL" target="_blank" rel="noopener noreferrer" data-testid="updates-download-page">
+              {{ u.downloadPage }} <span class="sr-only">{{ u.opensExternally }}</span>
+            </a>
+          </p>
+        </template>
+        <UpdateNotice v-if="updateState.info" />
+      </template>
+      <p v-else class="note" data-testid="updates-off">{{ u.checkOff }}</p>
+    </section>
+
     <section class="card section" aria-labelledby="set-data">
       <h2 id="set-data" class="section-title">{{ s.data.title }}</h2>
       <p class="note">{{ s.data.privacy }}</p>
+      <p v-if="updatesHere" class="note">{{ s.data.privacyUpdates }}</p>
 
       <div class="data-row">
         <button type="button" class="btn btn-primary" data-testid="export" :disabled="busy" @click="doExport">
@@ -698,6 +767,24 @@ async function clearHistory() {
     outline: 2px solid CanvasText;
     outline-offset: 2px;
   }
+}
+
+.link-out {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--accent);
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+}
+.link-out:focus-visible {
+  outline: none;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--focus-ring);
+}
+/* An empty live region stays in the page (so what it says later is read out) but takes no room. */
+.note:empty {
+  position: absolute;
 }
 
 .data-row {

@@ -77,6 +77,9 @@ export const settings = {
     title: 'Dati e privacy',
     privacy:
       'Nessun account e nessun tracciamento. Lo storico e le impostazioni restano su questo dispositivo, finché non decidi tu di esportarli.',
+    /** Added in the desktop app, where the update check exists. */
+    privacyUpdates:
+      'L’unica richiesta di rete dell’app è il controllo degli aggiornamenti (vedi Aggiornamenti): va solo a GitHub e non invia dati tuoi.',
     export: 'Esporta storico',
     includeSettings: 'Includi impostazioni',
     exported: 'Storico esportato.',

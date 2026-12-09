@@ -256,6 +256,20 @@ export interface Prefs {
    * pair), by id. Validated and sanitized when added and again by `normalizePrefs` on every load.
    */
   importedCharacters: Record<string, ImportedCharacter>;
+  /** The update notice (desktop app only; the browser build and the phone apps never check). */
+  updates: UpdatePrefs;
+}
+
+/** Desktop app: what the update notice remembers. */
+export interface UpdatePrefs {
+  /** Look for a newer version on GitHub (at start and once a day). Off: no request, ever. */
+  check: boolean;
+  /** When the last check was made (ms since the epoch), or null if never. */
+  lastCheckMs: number | null;
+  /** "Salta questa versione": this version is not proposed again (a newer one is). */
+  skippedVersion: string | null;
+  /** The version the last system notification was about: one notification per version. */
+  notifiedVersion: string | null;
 }
 
 /** A character the user added. `svg` is the sanitized artwork, never the file as it arrived. */

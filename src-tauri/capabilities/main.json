@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "The app window: the core, the mini window switch, export/import (history and characters) through the system file dialogs, the notification permission, and opening three addresses only in the system browser: the project's source repository, the community characters and the guide to drawing one.",
+  "description": "The app window: the core, the mini window switch, export/import (history and characters) through the system file dialogs, the notification permission, and opening four addresses only in the system browser: the project's source repository, the community characters, the guide to drawing one and the page of the latest release (the fallback when an update cannot be installed from the app).",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -20,7 +20,8 @@
       "allow": [
         { "url": "https://github.com/inalto/pomodoro-paws" },
         { "url": "https://github.com/inalto/pomodoro-paws-characters" },
-        { "url": "https://github.com/inalto/pomodoro-paws/blob/main/docs/guide/creare-personaggi.it.md" }
+        { "url": "https://github.com/inalto/pomodoro-paws/blob/main/docs/guide/creare-personaggi.it.md" },
+        { "url": "https://github.com/inalto/pomodoro-paws/releases/latest" }
       ]
     }
   ]

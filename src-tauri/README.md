@@ -11,7 +11,8 @@ dell'app non stanno qui.
 | `src/sqlite_store.rs` | `SqliteStore`: il trait `Store` del core su SQLite (tabelle `sessions`, `goals`, `kv`). |
 | `src/host.rs` | `Host`: l'`Engine` condiviso da tutte le finestre, il comando `pk_call`, il risveglio a fine fase, le notifiche (subito su desktop, programmate nel sistema su mobile). |
 | `src/windows.rs` | Finestra principale (titolo con il conto alla rovescia, ritorno in primo piano al secondo avvio) e mini finestra (solo desktop): `mini_show`, `mini_hide`, posizione ricordata, chiusura. |
-| `src/files.rs` | `export_to_file`, `import_read_file`. |
+| `src/files.rs` | `export_to_file`, `import_read_file`, `export_character_to_file`. |
+| `src/updates.rs` | Solo desktop: avviso e installazione degli aggiornamenti (`update_check`, `update_download`, `update_cancel`, `update_install`, `update_notify`). L'unica richiesta di rete dell'app. |
 | `src/messages.rs` | I testi (italiano) che l'host può mostrare: notifiche ed errori dei comandi. |
 | `capabilities/` | Cosa può chiamare ogni finestra. |
 | `app-icon.svg`, `icons/` | Icona originale e le dimensioni generate. |
@@ -24,6 +25,16 @@ dell'app non stanno qui.
 | `mini_show` / `mini_hide` | — | errore (stringa) su mobile |
 | `export_to_file` | `path`, `includeSettings` | — |
 | `import_read_file` | `path` | il testo del file (massimo 50 MB, UTF-8) |
+| `export_character_to_file` | `path`, `contents` | — (scrive solo un JSON `{ pkc: 1, manifest, svg }` di al massimo 80 KB, nel percorso scelto con la finestra di salvataggio; un percorso normale deve finire in `.json`) |
+| `update_check` | — | `null`, oppure `{ version, current_version, notes, date, can_install }`. Solo desktop. |
+| `update_download` | `onEvent` (canale) | subito; sul canale `progress { downloaded, total }`, poi `finished` o `failed { error }` |
+| `update_cancel` | — | ferma il download o dimentica il pacchetto scaricato |
+| `update_install` | — | installa e riavvia; rifiuta (`not_now`) se la finestra principale è nascosta |
+| `update_notify` | — | notifica di sistema per la versione trovata, solo se le notifiche sono attive |
+
+Gli errori dei comandi `update_*` sono `{ kind, detail }`: `kind` è uno tra `offline`,
+`no_release`, `no_package`, `bad_signature`, `disk_full`, `unsupported`, `not_now`, `other` e
+l'interfaccia ha una frase per ciascuno (`src/i18n/it/updates.ts`); `detail` serve solo al log.
 
 Il `message` di un errore di `pk_call` è sempre una frase per l'utente, presa da
 `crates/pk-core/src/messages.rs` o da `src/messages.rs`. Il dettaglio tecnico (le parole del
@@ -127,21 +138,63 @@ distribuzione la mini finestra andrebbe resa opaca (`"transparent": false`).
 piano" e la posizione scelta dall'app. Su macOS una finestra normale non compare sopra le
 app a schermo intero.
 
+## Aggiornamenti (solo desktop)
+
+Il plugin `updater` è registrato solo su desktop (`cfg(desktop)`) e solo per la sua API Rust:
+nessuna finestra riceve i suoi permessi (`updater:*`) né quelli del plugin `process`, che non
+serve (il riavvio è `AppHandle::restart`, e su Windows l'installer riavvia l'app da solo).
+La finestra principale chiama i cinque comandi `update_*` (permessi in
+`capabilities/updates.json`, solo `main`, solo desktop); la mini finestra non ha nulla.
+
+- **Dove.** `plugins.updater.endpoints` in `tauri.conf.json`:
+  `https://github.com/inalto/pomodoro-paws/releases/latest/download/latest.json`, il
+  manifesto dell'ultima release **pubblicata** (una bozza non è visibile lì). Il manifesto
+  punta ai pacchetti sugli asset della release (`api.github.com`, che reindirizza ai server di
+  download di GitHub). Le richieste partono da Rust: la CSP della webview non cambia.
+- **Cosa parte.** Una `GET` senza dati dell'utente: niente identificativi, niente intestazioni
+  aggiunte dall'app; solo lo `User-Agent` del plugin (`tauri-plugin-updater/<versione>`) e
+  `Accept`. Con "Controlla aggiornamenti" spento (Impostazioni) non parte nulla.
+- **Quali versioni.** Solo una release stabile più recente di quella in uso (`is_offered`):
+  le pre-release sono ignorate, un downgrade non viene mai proposto. L'interfaccia fa lo
+  stesso controllo (`src/updates/version.ts`).
+- **Firma.** Ogni pacchetto è verificato con la chiave pubblica `plugins.updater.pubkey`
+  (minisign) dopo il download e di nuovo prima dell'installazione. Con
+  `requireSignedVersion: true` la firma deve anche contenere la versione (la CLI di Tauri la
+  scrive quando firma durante la build) e questa deve coincidere con quella annunciata da
+  `latest.json`: un manifesto falsificato non può spacciare una release vecchia per una nuova.
+  Un pacchetto modificato, firmato da un'altra chiave o firmato senza versione (per esempio a
+  mano con `tauri signer sign` senza `--app-version`) è rifiutato (`bad_signature`). Per
+  firmare a mano un pacchetto accettato: `tauri signer sign --app-version <versione> <file>`.
+- **Dove non si aggiorna da sola.** `can_install` è falso quando l'eseguibile non viene da uno
+  dei nostri pacchetti (nessun tipo di bundle registrato nel binario, per esempio una build
+  fatta con `cargo build`) o quando un AppImage o un `.app` sta in una cartella non scrivibile:
+  l'interfaccia mostra l'avviso con il link alla pagina della release.
+- **Prove in locale.** Solo nelle build di debug, la variabile
+  `POMODORO_PAWS_UPDATE_ENDPOINT` sostituisce l'indirizzo (per esempio un server HTTP locale
+  con un `latest.json` scritto a mano; in debug il plugin accetta anche `http`). Il codice che
+  la legge è dentro `#[cfg(debug_assertions)]`: nelle build di release non esiste, e il
+  nome della variabile non compare nemmeno nell'eseguibile.
+
 ## Sicurezza
 
-- **Permessi.** `build.rs` dichiara i cinque comandi dell'app, così ognuno diventa un
+- **Permessi.** `build.rs` dichiara gli undici comandi dell'app, così ognuno diventa un
   permesso (`allow-pk-call`, …) e le finestre ricevono solo quelli elencati in
   `capabilities/`: `main` ha il core, la mini finestra, i file, le finestre di dialogo
-  apri/salva, il permesso delle notifiche e l'apertura di **un solo indirizzo** nel browser
-  del sistema; `mini` ha il core, il trascinamento e `mini_hide`.
+  apri/salva, il permesso delle notifiche, l'apertura di **quattro indirizzi** nel browser
+  del sistema e (solo desktop) i comandi degli aggiornamenti; `mini` ha il core, il
+  trascinamento e `mini_hide`.
 - **Link esterni.** Una webview non ha schede: un link `target="_blank"` da solo non fa
   nulla. Il plugin `opener` inietta nella pagina uno script che passa il clic al browser
   del sistema, ma solo per gli indirizzi consentiti: `opener:allow-open-url` in
-  `capabilities/main.json` elenca esattamente l'indirizzo del repository (lo stesso di
-  `REPO_URL` in `src/config.ts`; un test li confronta). Qualsiasi altro indirizzo è rifiutato.
+  `capabilities/main.json` elenca esattamente il repository (`REPO_URL` in `src/config.ts`),
+  la raccolta dei personaggi e la guida per disegnarne uno (`src/characters/transfer.ts`) e la
+  pagina dell'ultima release (`RELEASES_URL`, il ripiego quando un aggiornamento non si può
+  installare dall'app). Un test li confronta. Qualsiasi altro indirizzo è rifiutato.
 - **File.** Il plugin `fs` è registrato solo per la sua API Rust (aprire i percorsi
   restituiti dai selettori, `content://` di Android inclusi): nessuna finestra può chiamarne i comandi.
-- **CSP.** Solo origini locali: `default-src 'self'`, nessun host remoto.
+- **CSP.** Solo origini locali: `default-src 'self'`, nessun host remoto (il controllo degli
+  aggiornamenti parte dal processo Rust, non dalla webview: un test verifica che
+  `connect-src` resti locale).
   `style-src 'unsafe-inline'` serve agli attributi `style` dei personaggi SVG e dei
   componenti; perché abbia effetto, `dangerousDisableAssetCspModification: ["style-src"]`
   impedisce a Tauri di aggiungere un nonce a quella direttiva (con un nonce i browser

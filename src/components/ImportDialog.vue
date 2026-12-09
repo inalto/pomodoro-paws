@@ -92,9 +92,10 @@ async function confirm() {
   if (!canImport.value || importing.value) return;
   importing.value = true;
   try {
-    // Applying the file's settings replaces the preferences: the characters added here are kept.
+    // Applying the file's settings replaces the preferences: the characters added here are kept,
+    // and so is this device's choice about the update check.
     const report = hasSettings.value && applySettings.value
-      ? await runImport(props.text, true, app.prefs?.importedCharacters)
+      ? await runImport(props.text, true, app.prefs?.importedCharacters, app.prefs?.updates)
       : await runImport(props.text, false);
     if (report.errors.length > 0) {
       preview.value = null;

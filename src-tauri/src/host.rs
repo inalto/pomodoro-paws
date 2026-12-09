@@ -233,6 +233,12 @@ impl Host {
         self.wake.wait_due(now_ms);
     }
 
+    /// The "notifications" setting: the user wants system notifications.
+    #[cfg(desktop)]
+    pub fn notifications_enabled(&self) -> bool {
+        self.lock().engine.settings().notifications
+    }
+
     /// A value the host keeps next to the engine's own: the mini window position on
     /// desktop, the last scheduled alert on phones.
     pub fn kv_get(&self, key: &str) -> Option<String> {
@@ -450,7 +456,7 @@ fn notification_title<R: Runtime>(app: &AppHandle<R>) -> String {
 }
 
 #[cfg(desktop)]
-fn notify(app: &AppHandle, body: &str) {
+pub(crate) fn notify(app: &AppHandle, body: &str) {
     if let Err(error) = app
         .notification()
         .builder()

@@ -77,7 +77,7 @@ watch(
           data-test="timer-ring"
         />
       </svg>
-      <div class="readout">
+      <div class="readout chrome">
         <span class="time tnum" data-test="timer-time">{{ clock }}</span>
         <span class="caption" data-test="timer-caption">{{ caption }}</span>
       </div>

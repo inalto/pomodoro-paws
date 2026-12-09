@@ -8,5 +8,6 @@ import { settings } from './it/settings';
 import { customize } from './it/customize';
 import { about } from './it/about';
 import { mini } from './it/mini';
+import { updates } from './it/updates';
 
-export const t = { common, timer, history, stats, settings, customize, about, mini };
+export const t = { common, timer, history, stats, settings, customize, about, mini, updates };

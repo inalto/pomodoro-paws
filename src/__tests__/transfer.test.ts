@@ -18,7 +18,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }));
 
 import {
   exportFileName, exportHistory, fileHasSettings, MAX_IMPORT_BYTES, pickImportFile, previewImport, runImport,
-  withAddedCharacters,
+  withAddedCharacters, withUpdatePrefs,
 } from '@/transfer';
 
 const file: ExportFile = {
@@ -214,5 +214,27 @@ describe('previewImport / runImport', () => {
     const hostile = '{"format":"pomodoro-paws","prefs":{"importedCharacters":{"__proto__":{"x":1},"ok":{}}}}';
     const out = JSON.parse(withAddedCharacters(hostile, { mine: {} }));
     expect(Object.keys(out.prefs.importedCharacters)).toEqual(['mine', 'ok']);
+  });
+});
+
+describe('withUpdatePrefs', () => {
+  it('keeps the update choice of this device when the settings of a file are applied', async () => {
+    callMock.mockReset();
+    callMock.mockResolvedValue({ type: 'import_report', report });
+    const mine = { check: false, lastCheckMs: null, skippedVersion: null, notifiedVersion: null };
+    const text = JSON.stringify({ ...file, prefs: { theme: 'dark', updates: { check: true, skippedVersion: '9.9.9' } } });
+    await runImport(text, true, undefined, mine);
+    const sent = JSON.parse(callMock.mock.calls[0][0].data);
+    expect(sent.prefs.theme).toBe('dark');
+    expect(sent.prefs.updates).toEqual(mine);
+    // A file without update preferences gets this device's.
+    expect(JSON.parse(withUpdatePrefs(JSON.stringify({ ...file, prefs: {} }), mine)).prefs.updates).toEqual(mine);
+  });
+
+  it('leaves the file alone when there is nothing to keep, no prefs or no JSON', () => {
+    const text = JSON.stringify({ ...file, prefs: { theme: 'dark' } });
+    expect(withUpdatePrefs(text, undefined)).toBe(text);
+    expect(withUpdatePrefs(JSON.stringify(file), { check: false })).toBe(JSON.stringify(file));
+    expect(withUpdatePrefs('not json', { check: false })).toBe('not json');
   });
 });

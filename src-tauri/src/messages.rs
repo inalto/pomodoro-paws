@@ -53,6 +53,12 @@ pub fn phase_completed(ended: Phase, next: Phase, auto_started: bool) -> &'stati
     }
 }
 
+/// Body of the system notification for an available update (the title is the product name).
+#[cfg(desktop)]
+pub fn update_available(version: &str) -> String {
+    format!("È disponibile la versione {version}. Apri l'app per aggiornare.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

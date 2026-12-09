@@ -113,8 +113,11 @@ export async function runImport(
   text: string,
   applySettings = true,
   addedHere?: Readonly<Record<string, unknown>>,
+  updatesHere?: unknown,
 ): Promise<ImportReport> {
-  const data = applySettings ? withAddedCharacters(text, addedHere) : withoutSettings(text);
+  const data = applySettings
+    ? withUpdatePrefs(withAddedCharacters(text, addedHere), updatesHere)
+    : withoutSettings(text);
   return (await call({ type: 'import', data }, 'import_report')).report;
 }
 
@@ -139,6 +142,22 @@ export function withAddedCharacters(text: string, addedHere: Readonly<Record<str
       for (const id of Object.keys(source)) if (id !== '__proto__') merged[id] = source[id];
     }
     return JSON.stringify({ ...data, prefs: { ...data.prefs, importedCharacters: merged } });
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * The file with this device's update preferences in place of its own. Whether this computer asks
+ * GitHub for updates is this computer's choice: a file made elsewhere never turns the check back
+ * on (or off), nor brings a skipped version or a last-check time with it.
+ */
+export function withUpdatePrefs(text: string, updatesHere: unknown): string {
+  if (updatesHere === undefined) return text;
+  try {
+    const data: unknown = JSON.parse(text);
+    if (!isRecord(data) || !isRecord(data.prefs)) return text;
+    return JSON.stringify({ ...data, prefs: { ...data.prefs, updates: updatesHere } });
   } catch {
     return text;
   }

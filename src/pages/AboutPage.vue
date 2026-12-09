@@ -4,6 +4,7 @@ import { listBundledCharacters, listImportedCharacters } from '@/characters/regi
 import { APP_NAME, APP_VERSION, AUTHOR, REPO_URL } from '@/config';
 import { t } from '@/i18n';
 import { miniSupported } from '@/mini';
+import { updatesSupported } from '@/updates';
 
 const a = t.about;
 const bundled = listBundledCharacters();
@@ -12,6 +13,8 @@ const imported = computed(() => listImportedCharacters());
 /** The same shortcuts the shell answers to: M only where a mini window exists. */
 const mini = miniSupported();
 const shortcuts = a.shortcuts.filter((shortcut) => !('mini' in shortcut) || mini);
+/** The desktop app checks for updates: its privacy note says so. */
+const privacy = updatesSupported() ? a.privacyDesktop : a.privacy;
 </script>
 
 <template>
@@ -53,7 +56,7 @@ const shortcuts = a.shortcuts.filter((shortcut) => !('mini' in shortcut) || mini
     <section class="card section" aria-labelledby="about-privacy">
       <h2 id="about-privacy" class="section-title">{{ a.privacyTitle }}</h2>
       <ul class="list">
-        <li v-for="line in a.privacy" :key="line">{{ line }}</li>
+        <li v-for="line in privacy" :key="line">{{ line }}</li>
       </ul>
     </section>
 

@@ -3,6 +3,7 @@
 import { createApp, type App as VueApp } from 'vue';
 import { IS_TAURI } from '@/config';
 import { t } from '@/i18n';
+import { isMobileDevice } from '@/platform';
 
 interface DocumentPictureInPictureApi {
   requestWindow(options?: { width?: number; height?: number }): Promise<Window>;
@@ -24,17 +25,10 @@ function pipApi(): DocumentPictureInPictureApi | null {
   return (window as unknown as { documentPictureInPicture: DocumentPictureInPictureApi }).documentPictureInPicture;
 }
 
-/** Phones and tablets cannot float a window above other apps. */
-function isMobile(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return true;
-  // iPadOS presents itself as a Mac; a real Mac has no touch points.
-  return /Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-}
-
 /** True if a mini view can be opened here (Tauri desktop, or a browser with Document Picture-in-Picture). */
 export function miniSupported(): boolean {
-  if (IS_TAURI) return !isMobile();
+  // Phones and tablets cannot float a window above other apps.
+  if (IS_TAURI) return !isMobileDevice();
   return pipApi() !== null;
 }
 

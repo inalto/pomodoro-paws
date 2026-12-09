@@ -9,6 +9,12 @@ fn main() {
         "export_to_file",
         "import_read_file",
         "export_character_to_file",
+        // Desktop only (see `src/updates.rs`); granted by `capabilities/updates.json`.
+        "update_check",
+        "update_download",
+        "update_cancel",
+        "update_install",
+        "update_notify",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))
         .expect("failed to run the Tauri build script");

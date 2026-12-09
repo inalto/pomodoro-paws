@@ -83,7 +83,7 @@ describe('AboutPage', () => {
     const wrapper = mount(AboutPage);
     expect(wrapper.findAll('h1')).toHaveLength(1);
     expect(wrapper.text()).toContain('Nessun account');
-    expect(wrapper.text()).toContain('non fa richieste di rete');
+    expect(wrapper.text()).toContain('l’app non li invia a nessun server');
     expect(wrapper.findAll('h2').length).toBeGreaterThanOrEqual(5);
     for (const section of wrapper.findAll('section')) {
       const id = section.attributes('aria-labelledby');

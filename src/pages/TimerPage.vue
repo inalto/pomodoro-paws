@@ -12,6 +12,7 @@ import SessionDoneBanner from '@/components/SessionDoneBanner.vue';
 import TaskInput from '@/components/TaskInput.vue';
 import TimerControls from '@/components/TimerControls.vue';
 import TimerDial from '@/components/TimerDial.vue';
+import UpdateNotice from '@/components/UpdateNotice.vue';
 import { t } from '@/i18n';
 import { miniSupported, openMini } from '@/mini';
 import {
@@ -20,6 +21,7 @@ import {
 } from '@/stores/app';
 import { toast } from '@/toast';
 import type { CharacterState, Phase, Prefs } from '@/types';
+import { updates } from '@/updates';
 
 /** How long the character celebrates after a phase ends. */
 const DONE_MS = 5000;
@@ -270,6 +272,17 @@ function onGoalRemove(): void {
   void attempt(() => setTodayGoal(null));
 }
 
+// --- A newer version (desktop app) ---------------------------------------------
+
+/** The quiet banner above the timer; nothing where the app does not look for updates. */
+const showUpdate = computed(() => updates.bannerVisible());
+
+/** "Più tardi" or "Salta" took the banner away with the keyboard in it: on to Start. */
+async function onUpdateDismissed(): Promise<void> {
+  await nextTick();
+  if (focusIsLost()) controls.value?.focusPrimary();
+}
+
 // --- Lifecycle --------------------------------------------------------------
 
 onMounted(() => {
@@ -285,6 +298,8 @@ onBeforeUnmount(() => {
 <template>
   <main ref="pageEl" class="page page-narrow timer-page" :class="{ 'has-proposal': banner !== null }">
     <h1 class="sr-only">{{ t.timer.title }}</h1>
+
+    <UpdateNotice v-if="showUpdate" banner @dismissed="onUpdateDismissed" />
 
     <div class="card timer-card">
       <PhaseTabs :key="tabsKey" :phase="app.timer.phase" :disabled="locked" @select="onSelectPhase" />

@@ -1,6 +1,7 @@
 // Defaults and normalization for UI preferences (stored by the core as an opaque blob).
 import { normalizeImportedCharacters } from '@/characters/transfer';
-import type { CharacterConfig, Prefs } from '@/types';
+import type { CharacterConfig, Prefs, UpdatePrefs } from '@/types';
+import { parseVersion } from '@/updates/version';
 
 export const DEFAULT_CHARACTER: CharacterConfig = { id: 'cat', colors: {}, variants: {} };
 
@@ -23,7 +24,12 @@ export function defaultPrefs(): Prefs {
     defaultGoal: 8,
     shortcuts: true,
     importedCharacters: {},
+    updates: defaultUpdatePrefs(),
   };
+}
+
+export function defaultUpdatePrefs(): UpdatePrefs {
+  return { check: true, lastCheckMs: null, skippedVersion: null, notifiedVersion: null };
 }
 
 const DEFAULT_BACKGROUND = 'paper';
@@ -69,6 +75,29 @@ function stringMap(raw: unknown): Record<string, string> {
   return out;
 }
 
+/** A stored version string, or null when it is not a version. */
+function version(raw: unknown): string | null {
+  return typeof raw === 'string' && raw.length <= 64 && parseVersion(raw) !== null ? raw.trim() : null;
+}
+
+/**
+ * The stored update preferences, field by field: anything unreadable falls back to its default,
+ * except `check`. The check is on by default only when nothing was ever stored (`raw` is
+ * `undefined`: first run, or prefs saved by a version without updates). When something was
+ * stored but `check` cannot be read (a damaged blob, a hand edit), it counts as off: a user who
+ * turned the check off must never find it silently back on.
+ */
+function updatePrefs(raw: unknown): UpdatePrefs {
+  const stored = isObject(raw) ? raw : {};
+  const last = stored.lastCheckMs;
+  return {
+    check: raw === undefined ? true : stored.check === true,
+    lastCheckMs: typeof last === 'number' && Number.isFinite(last) && last >= 0 ? Math.floor(last) : null,
+    skippedVersion: version(stored.skippedVersion),
+    notifiedVersion: version(stored.notifiedVersion),
+  };
+}
+
 /** A stored character customization, or null when it is not one. */
 function characterConfig(raw: unknown): CharacterConfig | null {
   if (!isObject(raw) || typeof raw.id !== 'string' || raw.id === '') return null;
@@ -104,18 +133,28 @@ function normalize(raw: unknown): Prefs {
   // Added characters are untrusted text that ends up in the page: checked and sanitized again on
   // every load, whatever wrote them (this app, another version, a history import). Bad entries go.
   p.importedCharacters = normalizeImportedCharacters(stored.importedCharacters);
+  // A stored value that is not an object at all is damage, not a first run (which is `null`).
+  p.updates = updatePrefs(raw === null || raw === undefined || isObject(raw) ? stored.updates : null);
+  return p;
+}
+
+/** Defaults for a stored value that could not be read: everything, but the update check off. */
+function fallbackPrefs(raw: unknown): Prefs {
+  const p = defaultPrefs();
+  if (raw !== null && raw !== undefined) p.updates.check = false;
   return p;
 }
 
 /**
  * Turn whatever is stored (possibly from an older version, a hand-edited import, or null) into
  * valid Prefs. Total: it never throws and always returns the full structure, so a bad blob in
- * storage can never stop the app from starting.
+ * storage can never stop the app from starting. Whatever is unreadable falls back to its default,
+ * but the update check fails closed: a stored blob it cannot read turns it off, never on.
  */
 export function normalizePrefs(raw: unknown): Prefs {
   try {
     return normalize(raw);
   } catch {
-    return defaultPrefs();
+    return fallbackPrefs(raw);
   }
 }
