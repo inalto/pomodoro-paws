@@ -1,1 +1,189 @@
-/* TODO(Task 6): reset, typography, page background, focus ring, layout primitives. */
+/* Base layer: reset, typography, page background, focus ring, motion.
+   Element defaults are wrapped in :where() so any class or scoped rule overrides them. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  font-family: var(--font);
+  font-size: 100%;
+  line-height: 1.5;
+  color: var(--text);
+  background-color: var(--bg);
+  accent-color: var(--accent);
+  -webkit-tap-highlight-color: transparent;
+  /* A control that receives the focus is scrolled clear of the bottom navigation bar. */
+  scroll-padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + var(--sp-3));
+}
+
+/* A soft paper grain: two speckle grids of different pitch, so the repeat is not obvious. */
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  font-size: var(--fs-md);
+  color: var(--text);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle at 1px 1px, var(--bg-pattern) 1px, transparent 1.6px),
+    radial-gradient(circle at 1px 1px, var(--bg-pattern) 1px, transparent 1.6px);
+  background-size: 22px 22px, 34px 34px;
+  background-position: 0 0, 11px 17px;
+  overflow-wrap: break-word;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+#app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  isolation: isolate;
+}
+
+/* The mini window (route meta `bare`) draws on a transparent page. */
+:root[data-bare='true'],
+:root[data-bare='true'] body {
+  background: transparent;
+  /* No fade from the page colour: in a transparent window it would flash as an opaque square. */
+  transition: none;
+}
+
+/* --- Typography ---------------------------------------------------------- */
+
+:where(h1, h2, h3, h4) {
+  margin: 0;
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+:where(h1) { font-size: var(--fs-xl); }
+:where(h2) { font-size: var(--fs-lg); }
+:where(h3) { font-size: var(--fs-md); }
+
+:where(p) { margin: 0 0 var(--sp-3); }
+:where(p:last-child) { margin-bottom: 0; }
+
+:where(a) {
+  color: var(--accent);
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.18em;
+}
+
+:where(ul, ol) { margin: 0; padding-inline-start: 1.25rem; }
+:where(ul[role='list'], ol[role='list']) { padding: 0; list-style: none; }
+
+:where(strong, b) { font-weight: 700; }
+:where(small) { font-size: var(--fs-sm); }
+:where(hr) { border: 0; border-top: 1px solid var(--border); margin: var(--sp-4) 0; }
+
+:where(kbd) {
+  display: inline-block;
+  min-width: 1.9em;
+  padding: 0.1em 0.45em;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 0.45em;
+  background: var(--surface-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Numbers that must not jiggle while they change. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* --- Media and form elements -------------------------------------------- */
+
+:where(img, svg, video, canvas) { max-width: 100%; }
+:where(svg) { flex-shrink: 0; }
+
+:where(button, input, select, textarea) {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+:where(button, select, summary, label[for], input[type='checkbox'], input[type='radio'], input[type='range']) {
+  cursor: pointer;
+}
+:where(button:disabled, input:disabled, select:disabled, fieldset:disabled *) { cursor: not-allowed; }
+:where(textarea) { resize: vertical; }
+:where(fieldset) { min-width: 0; margin: 0; padding: 0; border: 0; }
+:where(legend) { padding: 0; }
+:where(input[type='checkbox'], input[type='radio']) {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+:where([hidden]) { display: none !important; }
+
+/* --- Focus --------------------------------------------------------------- */
+
+/* The ring is a box-shadow in the phase colour; the transparent outline becomes a real one in
+   forced-colors mode, where shadows are dropped. `:root` lifts the rule above single-class rules
+   that set their own shadow (.card, .btn …), so a focused element never loses its ring. */
+:root :focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+:focus:not(:focus-visible) { outline: none; }
+/* The page landmark is focused by script (skip link): it needs no ring. */
+:root main[tabindex='-1']:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+@media (forced-colors: active) {
+  :root :focus-visible { outline: 2px solid Highlight; }
+}
+
+/* --- Layout tokens that depend on the viewport --------------------------- */
+
+/* From here up the navigation is a side rail, so nothing has to clear a bottom bar. */
+@media (min-width: 56em) {
+  :root { --nav-h: 0px; }
+}
+
+/* --- Motion -------------------------------------------------------------- */
+
+/* `data-motion` is resolved by the app from the preference and the OS setting. Until the app has
+   set it, the OS setting alone decides. */
+:root[data-motion='reduced'] *,
+:root[data-motion='reduced'] *::before,
+:root[data-motion='reduced'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) *,
+  :root:not([data-motion='full']) *::before,
+  :root:not([data-motion='full']) *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

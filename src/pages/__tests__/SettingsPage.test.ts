@@ -1,0 +1,374 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, h, ref } from 'vue';
+import type { ImportReport } from '@/types';
+
+const mocks = vi.hoisted(() => ({
+  audio: { unlock: vi.fn(async () => {}), play: vi.fn(), previewAmbient: vi.fn() },
+  toast: vi.fn(),
+  transfer: {
+    exportHistory: vi.fn(async (_includeSettings: boolean) => true),
+    pickImportFile: vi.fn(async (): Promise<string | null> => null),
+    previewImport: vi.fn(),
+    runImport: vi.fn(),
+    fileHasSettings: vi.fn((_text: string) => false),
+  },
+  requestPermission: vi.fn(async (): Promise<string> => 'granted'),
+}));
+
+vi.mock('@/stores/app', async () => {
+  const { reactive } = await import('vue');
+  const { defaultPrefs } = await import('@/prefs');
+  const state = reactive({
+    timer: { status: 'idle' as string },
+    settings: {
+      focus_min: 25, short_break_min: 5, long_break_min: 15, cycles_before_long: 4,
+      auto_start_breaks: false, auto_start_focus: false, notifications: false,
+    },
+    prefs: defaultPrefs(),
+  });
+  return {
+    app: state,
+    saveSettings: vi.fn(async (patch: object) => { Object.assign(state.settings, patch); }),
+    savePrefs: vi.fn(async (patch: object) => { Object.assign(state.prefs, patch); }),
+    call: vi.fn(async () => ({ type: 'ok' })),
+    refresh: vi.fn(async () => {}),
+  };
+});
+vi.mock('@/audio', () => ({ audio: mocks.audio }));
+vi.mock('@/toast', () => ({ toast: mocks.toast }));
+vi.mock('@/transfer', () => mocks.transfer);
+vi.mock('@/composables/useNotifications', () => ({
+  useNotifications: () => ({ permission: permissionRef, requestPermission: mocks.requestPermission }),
+}));
+vi.mock('@/components/ConfirmDialog.vue', () => ({
+  default: defineComponent({
+    name: 'ConfirmDialog',
+    props: { open: Boolean, title: String, message: String, confirmLabel: String, cancelLabel: String, danger: Boolean },
+    emits: ['confirm', 'cancel'],
+    setup(props, { emit }) {
+      return () =>
+        props.open
+          ? h('div', { role: 'alertdialog', 'data-testid': 'confirm' }, [
+              h('p', { 'data-testid': 'confirm-message' }, `${props.title} ${props.message}`),
+              h('button', { 'data-testid': 'confirm-yes', onClick: () => emit('confirm') }, props.confirmLabel),
+              h('button', { 'data-testid': 'confirm-no', onClick: () => emit('cancel') }, props.cancelLabel),
+            ])
+          : null;
+    },
+  }),
+}));
+
+const permissionRef = ref('default');
+
+import { defaultPrefs } from '@/prefs';
+import SettingsPage from '@/pages/SettingsPage.vue';
+import { app, call, refresh, savePrefs, saveSettings } from '@/stores/app';
+
+const state = app as unknown as {
+  timer: { status: string };
+  settings: Record<string, number | boolean>;
+  prefs: ReturnType<typeof defaultPrefs>;
+};
+
+const report = (over: Partial<ImportReport> = {}): ImportReport => ({
+  dry_run: true, sessions_total: 132, sessions_added: 40, sessions_updated: 3, sessions_unchanged: 85,
+  sessions_duplicate: 4, sessions_deleted: 0, goals_added: 12, goals_updated: 0, goals_unchanged: 0,
+  settings_applied: false, errors: [], ...over,
+});
+
+const tid = (id: string) => `[data-testid="${id}"]`;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  permissionRef.value = 'default';
+  mocks.requestPermission.mockImplementation(async () => 'granted');
+  mocks.transfer.pickImportFile.mockResolvedValue(null);
+  mocks.transfer.fileHasSettings.mockReturnValue(false);
+  state.timer.status = 'idle';
+  Object.assign(state.settings, {
+    focus_min: 25, short_break_min: 5, long_break_min: 15, cycles_before_long: 4,
+    auto_start_breaks: false, auto_start_focus: false, notifications: false,
+  });
+  Object.assign(state.prefs, defaultPrefs());
+});
+
+describe('SettingsPage — timer', () => {
+  it('has no Save button: changing a duration calls saveSettings at once', async () => {
+    const wrapper = mount(SettingsPage);
+    expect(wrapper.text()).not.toMatch(/\bSalva\b/);
+
+    await wrapper.find(`${tid('stepper-focus_min')} button:last-of-type`).trigger('click');
+    expect(saveSettings).toHaveBeenCalledWith({ focus_min: 26 });
+
+    const input = wrapper.find<HTMLInputElement>(`${tid('stepper-short_break_min')} input`);
+    await input.setValue('7');
+    expect(saveSettings).toHaveBeenLastCalledWith({ short_break_min: 7 });
+  });
+
+  it('clamps typed values to the limits', async () => {
+    const wrapper = mount(SettingsPage);
+    const minutes = wrapper.find<HTMLInputElement>(`${tid('stepper-long_break_min')} input`);
+    await minutes.setValue('999');
+    expect(saveSettings).toHaveBeenLastCalledWith({ long_break_min: 180 });
+    expect(minutes.element.value).toBe('180');
+
+    const cycles = wrapper.find<HTMLInputElement>(`${tid('stepper-cycles')} input`);
+    await cycles.setValue('0');
+    expect(saveSettings).toHaveBeenLastCalledWith({ cycles_before_long: 1 });
+    await cycles.setValue('40');
+    expect(saveSettings).toHaveBeenLastCalledWith({ cycles_before_long: 12 });
+  });
+
+  it('shows the three presets as radios with the matching one selected', () => {
+    const wrapper = mount(SettingsPage);
+    const radios = wrapper.findAll<HTMLInputElement>('.presets input[type=radio]');
+    expect(radios).toHaveLength(3);
+    expect(radios.map((r) => r.element.checked)).toEqual([true, false, false]);
+    expect(wrapper.find('.presets').text()).toContain('25 / 5 / 15');
+    expect(wrapper.find('.presets').text()).toContain('50 / 10 / 30');
+    expect(wrapper.find('.presets').text()).toContain('15 / 3 / 10');
+    expect(wrapper.find(tid('preset-custom')).exists()).toBe(false);
+  });
+
+  it('selecting a preset sends all three durations in one saveSettings call', async () => {
+    const wrapper = mount(SettingsPage);
+    await wrapper.findAll('.presets input[type=radio]')[1].setValue(true);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(saveSettings).toHaveBeenCalledWith({ focus_min: 50, short_break_min: 10, long_break_min: 30 });
+    expect(wrapper.findAll<HTMLInputElement>('.presets input[type=radio]').map((r) => r.element.checked))
+      .toEqual([false, true, false]);
+  });
+
+  it('shows "Personalizzato" for values that match no preset', async () => {
+    state.settings.focus_min = 33;
+    const wrapper = mount(SettingsPage);
+    expect(wrapper.find(tid('preset-custom')).text()).toContain('Personalizzato');
+    expect(wrapper.findAll<HTMLInputElement>('.presets input[type=radio]').some((r) => r.element.checked)).toBe(false);
+  });
+
+  it('saves the auto-start switches', async () => {
+    const wrapper = mount(SettingsPage);
+    await wrapper.find(tid('switch-auto-breaks')).setValue(true);
+    expect(saveSettings).toHaveBeenLastCalledWith({ auto_start_breaks: true });
+    await wrapper.find(tid('switch-auto-focus')).setValue(true);
+    expect(saveSettings).toHaveBeenLastCalledWith({ auto_start_focus: true });
+  });
+
+  it('explains that durations apply from the next session while one is running', async () => {
+    const wrapper = mount(SettingsPage);
+    expect(wrapper.find(tid('running-note')).exists()).toBe(false);
+    state.timer.status = 'running';
+    await flushPromises();
+    expect(wrapper.find(tid('running-note')).text()).toContain('prossima sessione');
+  });
+});
+
+describe('SettingsPage — goal, sounds, appearance', () => {
+  it('saves the daily goal preferences', async () => {
+    const wrapper = mount(SettingsPage);
+    await wrapper.find(tid('switch-ask-goal')).setValue(false);
+    expect(savePrefs).toHaveBeenLastCalledWith({ askDailyGoal: false });
+    await wrapper.find(`${tid('stepper-default-goal')} button:first-of-type`).trigger('click');
+    expect(savePrefs).toHaveBeenLastCalledWith({ defaultGoal: 7 });
+  });
+
+  it('saves sound changes as a whole sound object', async () => {
+    const wrapper = mount(SettingsPage);
+    await wrapper.find(tid('switch-tick')).setValue(true);
+    expect(savePrefs).toHaveBeenLastCalledWith({ sound: { ...defaultPrefs().sound, tick: true } });
+
+    await wrapper.find(`${tid('volume-master')} input`).setValue('40');
+    expect(savePrefs).toHaveBeenLastCalledWith({ sound: { ...defaultPrefs().sound, tick: true, master: 0.4 } });
+
+    await wrapper.find(`${tid('volume-rain')} input`).setValue('55');
+    expect(savePrefs).toHaveBeenLastCalledWith({
+      sound: { ...defaultPrefs().sound, tick: true, master: 0.4, ambient: { rain: 0.55, cafe: 0, lofi: 0 } },
+    });
+  });
+
+  it('previews one-shots and ambient beds', async () => {
+    const wrapper = mount(SettingsPage);
+    for (const id of ['bell', 'meow', 'tick']) {
+      await wrapper.find(tid(`try-${id}`)).trigger('click');
+      await flushPromises();
+      expect(mocks.audio.play).toHaveBeenLastCalledWith(id, true);
+    }
+    await wrapper.find(tid('preview-cafe')).trigger('click');
+    await flushPromises();
+    expect(mocks.audio.previewAmbient).toHaveBeenCalledWith('cafe');
+    expect(mocks.audio.unlock).toHaveBeenCalledTimes(4);
+  });
+
+  it('saves theme and motion from the segmented groups', async () => {
+    const wrapper = mount(SettingsPage);
+    await wrapper.find('input[name="pk-theme"][value="dark"]').setValue(true);
+    expect(savePrefs).toHaveBeenLastCalledWith({ theme: 'dark' });
+    await wrapper.find('input[name="pk-motion"][value="reduced"]').setValue(true);
+    expect(savePrefs).toHaveBeenLastCalledWith({ motion: 'reduced' });
+  });
+
+  it('gives every control an accessible name', () => {
+    const wrapper = mount(SettingsPage);
+    for (const el of wrapper.findAll('input, button')) {
+      const node = el.element as HTMLInputElement | HTMLButtonElement;
+      const labelledby = node.getAttribute('aria-labelledby');
+      const named =
+        !!node.getAttribute('aria-label') ||
+        (!!labelledby && !!wrapper.element.querySelector(`[id="${labelledby}"]`)?.textContent?.trim()) ||
+        !!node.closest('label')?.textContent?.trim() ||
+        (node.tagName === 'BUTTON' && !!node.textContent?.trim());
+      expect(named, node.outerHTML).toBe(true);
+    }
+  });
+});
+
+describe('SettingsPage — notifications', () => {
+  it('asks for permission and saves when granted', async () => {
+    const wrapper = mount(SettingsPage);
+    await wrapper.find(tid('switch-notifications')).setValue(true);
+    await flushPromises();
+    expect(mocks.requestPermission).toHaveBeenCalledTimes(1);
+    expect(saveSettings).toHaveBeenCalledWith({ notifications: true });
+    expect(wrapper.find(tid('notifications-problem')).exists()).toBe(false);
+  });
+
+  it('stays off and explains what to do when permission is denied', async () => {
+    mocks.requestPermission.mockImplementation(async () => {
+      permissionRef.value = 'denied';
+      return 'denied';
+    });
+    const wrapper = mount(SettingsPage);
+    const box = wrapper.find<HTMLInputElement>(tid('switch-notifications'));
+    await box.setValue(true);
+    await flushPromises();
+    expect(saveSettings).not.toHaveBeenCalled();
+    expect(box.element.checked).toBe(false);
+    expect(state.settings.notifications).toBe(false);
+    expect(wrapper.find(tid('notifications-problem')).text()).toContain('bloccate');
+  });
+
+  it('turns off without asking', async () => {
+    state.settings.notifications = true;
+    const wrapper = mount(SettingsPage);
+    await wrapper.find(tid('switch-notifications')).setValue(false);
+    expect(mocks.requestPermission).not.toHaveBeenCalled();
+    expect(saveSettings).toHaveBeenCalledWith({ notifications: false });
+  });
+});
+
+describe('SettingsPage — data', () => {
+  it('exports with or without settings', async () => {
+    const wrapper = mount(SettingsPage);
+    await wrapper.find(tid('export')).trigger('click');
+    await flushPromises();
+    expect(mocks.transfer.exportHistory).toHaveBeenLastCalledWith(true);
+    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('esportato'), 'success');
+
+    await wrapper.find(tid('include-settings')).setValue(false);
+    await wrapper.find(tid('export')).trigger('click');
+    await flushPromises();
+    expect(mocks.transfer.exportHistory).toHaveBeenLastCalledWith(false);
+  });
+
+  it('"Cancella tutto lo storico" asks for confirmation first', async () => {
+    const wrapper = mount(SettingsPage);
+    expect(wrapper.find(tid('confirm')).exists()).toBe(false);
+    await wrapper.find(tid('clear-history')).trigger('click');
+    expect(wrapper.find(tid('confirm-message')).text()).toContain('non si può annullare');
+    expect(call).not.toHaveBeenCalled();
+
+    await wrapper.find(tid('confirm-no')).trigger('click');
+    expect(wrapper.find(tid('confirm')).exists()).toBe(false);
+    expect(call).not.toHaveBeenCalled();
+
+    await wrapper.find(tid('clear-history')).trigger('click');
+    await wrapper.find(tid('confirm-yes')).trigger('click');
+    await flushPromises();
+    expect(call).toHaveBeenCalledWith({ type: 'clear_history' }, 'ok');
+    expect(refresh).toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('cancellato'), 'success');
+  });
+
+  it('import shows the preview report before anything is written, then imports on confirm', async () => {
+    mocks.transfer.pickImportFile.mockResolvedValue('FILE');
+    mocks.transfer.previewImport.mockResolvedValue(report());
+    mocks.transfer.runImport.mockResolvedValue(report({ dry_run: false }));
+    const wrapper = mount(SettingsPage, { attachTo: document.body });
+
+    await wrapper.find(tid('import')).trigger('click');
+    await flushPromises();
+
+    expect(mocks.transfer.previewImport).toHaveBeenCalledWith('FILE');
+    expect(mocks.transfer.runImport).not.toHaveBeenCalled();
+    const dialog = wrapper.find('[role="dialog"]');
+    expect(dialog.attributes('aria-modal')).toBe('true');
+    expect(wrapper.find(tid('import-summary')).text()).toBe(
+      '132 sessioni nel file: 40 nuove, 3 aggiornate, 85 già presenti, 4 duplicate ignorate, 0 eliminate' +
+        ' · 12 obiettivi nuovi, 0 aggiornati, 0 già presenti',
+    );
+    expect(dialog.text()).toContain('In caso di conflitto vince la modifica più recente');
+    expect(dialog.find('input[type=checkbox]').exists()).toBe(false);
+
+    await wrapper.find(tid('import-confirm')).trigger('click');
+    await flushPromises();
+    expect(mocks.transfer.runImport).toHaveBeenCalledWith('FILE', false);
+    expect(refresh).toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('40 sessioni nuove'), 'success');
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('import with errors shows them and hides the Import button', async () => {
+    mocks.transfer.pickImportFile.mockResolvedValue('BAD');
+    mocks.transfer.previewImport.mockResolvedValue(report({ sessions_total: 0, errors: ['formato non riconosciuto'] }));
+    const wrapper = mount(SettingsPage);
+
+    await wrapper.find(tid('import')).trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('[role="alert"]').text()).toContain('formato non riconosciuto');
+    expect(wrapper.find(tid('import-confirm')).exists()).toBe(false);
+    expect(wrapper.find(tid('import-summary')).exists()).toBe(false);
+
+    await wrapper.find(tid('import-cancel')).trigger('click');
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    expect(mocks.transfer.runImport).not.toHaveBeenCalled();
+  });
+
+  it('offers to apply settings only when the file has them, and respects the choice', async () => {
+    mocks.transfer.pickImportFile.mockResolvedValue('WITH');
+    mocks.transfer.fileHasSettings.mockReturnValue(true);
+    mocks.transfer.previewImport.mockResolvedValue(report());
+    mocks.transfer.runImport.mockResolvedValue(report({ dry_run: false }));
+    const wrapper = mount(SettingsPage);
+
+    await wrapper.find(tid('import')).trigger('click');
+    await flushPromises();
+    const box = wrapper.find<HTMLInputElement>('[role="dialog"] input[type=checkbox]');
+    expect(box.element.checked).toBe(true);
+    await box.setValue(false);
+    await wrapper.find(tid('import-confirm')).trigger('click');
+    await flushPromises();
+    expect(mocks.transfer.runImport).toHaveBeenCalledWith('WITH', false);
+  });
+
+  it('cancelling the file picker opens nothing; a read error is shown as a toast', async () => {
+    const wrapper = mount(SettingsPage);
+    await wrapper.find(tid('import')).trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+
+    mocks.transfer.pickImportFile.mockRejectedValue(new Error('Il file è troppo grande (più di 50 MB).'));
+    await wrapper.find(tid('import')).trigger('click');
+    await flushPromises();
+    expect(mocks.toast).toHaveBeenCalledWith('Il file è troppo grande (più di 50 MB).', 'error');
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+  });
+
+  it('states the privacy promise', () => {
+    const text = mount(SettingsPage).text();
+    expect(text).toContain('Nessun account');
+    expect(text).toContain('restano su questo dispositivo');
+  });
+});

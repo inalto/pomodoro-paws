@@ -113,3 +113,28 @@
 :root[data-phase='long_break'] { --accent: var(--long-accent); --accent-soft: var(--long-soft); }
 
 :root[data-motion='reduced'] { --dur-fast: 0ms; --dur: 0ms; }
+
+/* ---------------------------------------------------------------------------
+   Additions by the design-system task (additive; nothing above was changed).
+   --------------------------------------------------------------------------- */
+:root {
+  /* A boundary that reaches 3:1 on --surface: inputs, switch tracks, unfilled marks. */
+  --border-strong: #8a7d70;
+  /* Goal tomatoes (3:1 or better on --surface). */
+  --tomato: #cf4f38;
+  --tomato-leaf: #2f6f44;
+  /* Positive feedback (same contrast as --focus-accent). */
+  --success: #2f6f44;
+  /* Scrim behind modal dialogs. */
+  --overlay: rgba(40, 32, 26, 0.45);
+  /* Height of the bottom tab bar; 0 on wide screens where the nav is a side rail (see base.css). */
+  --nav-h: 4rem;
+}
+
+:root[data-theme='dark'] {
+  --border-strong: #9a8c7d;
+  --tomato: #ff8f78;
+  --tomato-leaf: #8fd19e;
+  --success: #8fd19e;
+  --overlay: rgba(0, 0, 0, 0.6);
+}

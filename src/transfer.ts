@@ -1,0 +1,115 @@
+// Export / import of the history file. The core builds and merges the data; this module only
+// moves the text in and out of the device (native dialogs in Tauri, download / file input in the browser).
+import { APP_NAME, IS_TAURI } from '@/config';
+import { t } from '@/i18n';
+import { call } from '@/stores/app';
+import type { ImportReport } from '@/types';
+
+/** Files larger than this are refused before being read. */
+export const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** "pomodoro-kitty-2026-12-09.json" (local date). */
+export function exportFileName(date: Date = new Date()): string {
+  const slug = APP_NAME.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return `${slug}-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.json`;
+}
+
+const JSON_FILTER = [{ name: 'JSON', extensions: ['json'] }];
+
+/** Save the history to a file chosen by the user. Resolves `false` if the user cancelled. */
+export async function exportHistory(includeSettings: boolean): Promise<boolean> {
+  const name = exportFileName();
+
+  if (IS_TAURI) {
+    const { save } = await import('@tauri-apps/plugin-dialog');
+    const path = await save({ defaultPath: name, filters: JSON_FILTER });
+    if (!path) return false;
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('export_to_file', { path, includeSettings });
+    return true;
+  }
+
+  const { file } = await call({ type: 'export', include_settings: includeSettings }, 'export');
+  const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.hidden = true;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // Let the download start before the URL is released.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return true;
+}
+
+function pickInBrowser(): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.hidden = true;
+    const finish = (run: () => void) => {
+      input.remove();
+      run();
+    };
+    input.addEventListener('cancel', () => finish(() => resolve(null)));
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (!file) return finish(() => resolve(null));
+      if (file.size > MAX_IMPORT_BYTES) return finish(() => reject(new Error(t.settings.data.fileTooLarge)));
+      file.text().then(
+        (text) => finish(() => resolve(text)),
+        () => finish(() => reject(new Error(t.settings.data.readFailed))),
+      );
+    });
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
+/** Let the user choose an export file and return its text, or `null` if they cancelled. */
+export async function pickImportFile(): Promise<string | null> {
+  if (!IS_TAURI) return pickInBrowser();
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const path = await open({ multiple: false, directory: false, filters: JSON_FILTER });
+  if (typeof path !== 'string') return null;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<string>('import_read_file', { path });
+}
+
+/** True when the text is an export file that carries settings (or prefs). */
+export function fileHasSettings(text: string): boolean {
+  try {
+    const data: unknown = JSON.parse(text);
+    return typeof data === 'object' && data !== null && ('settings' in data || 'prefs' in data);
+  } catch {
+    return false;
+  }
+}
+
+/** The same file without its settings, for "import the history only". */
+function withoutSettings(text: string): string {
+  try {
+    const data: unknown = JSON.parse(text);
+    if (typeof data !== 'object' || data === null || Array.isArray(data)) return text;
+    const { settings: _settings, prefs: _prefs, ...rest } = data as Record<string, unknown>;
+    return JSON.stringify(rest);
+  } catch {
+    return text;
+  }
+}
+
+/** Dry run: what an import of this text would do. Nothing is written. */
+export async function previewImport(text: string): Promise<ImportReport> {
+  return (await call({ type: 'preview_import', data: text }, 'import_report')).report;
+}
+
+/** Merge the file into the history. Settings in the file are applied only when `applySettings` is true. */
+export async function runImport(text: string, applySettings = true): Promise<ImportReport> {
+  const data = applySettings ? text : withoutSettings(text);
+  return (await call({ type: 'import', data }, 'import_report')).report;
+}

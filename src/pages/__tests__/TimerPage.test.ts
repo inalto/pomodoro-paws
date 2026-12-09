@@ -1,0 +1,542 @@
+// The Timer page against the real store and the in-memory fake backend.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+
+const mini = vi.hoisted(() => ({ supported: false, open: vi.fn(async () => {}) }));
+
+vi.mock('@/mini', () => ({ miniSupported: () => mini.supported, openMini: mini.open }));
+vi.mock('@/components/CharacterView.vue', () => ({
+  default: {
+    name: 'CharacterView',
+    props: ['config', 'state', 'size', 'interactive', 'label'],
+    template: '<div data-test="character" :data-state="state" :data-size="size" :data-id="config.id" />',
+  },
+}));
+
+import { setBackendForTests } from '@/backend';
+import { createFakeBackend, type FakeBackend, type FakeOverrides } from '@/backend/fake';
+import { installDialogPolyfill } from '@/components/__tests__/dialogPolyfill';
+import { t } from '@/i18n';
+import TimerPage from '@/pages/TimerPage.vue';
+import { __resetForTests, app, initApp, localDate } from '@/stores/app';
+import { clearToasts, toasts } from '@/toast';
+
+const MIN = 60_000;
+const QUIET = { prefs: { askDailyGoal: false } } satisfies FakeOverrides;
+
+let backend: FakeBackend;
+let wrapper: VueWrapper | undefined;
+
+beforeAll(installDialogPolyfill);
+
+beforeEach(() => {
+  // Date and timers are faked so a whole session can pass in a test; setImmediate stays real
+  // for flushPromises().
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  vi.setSystemTime(new Date(2026, 11, 9, 10, 0, 0));
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  window.localStorage.clear();
+  mini.supported = false;
+  mini.open.mockClear();
+});
+
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = undefined;
+  clearToasts();
+  __resetForTests();
+  setBackendForTests(null);
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+async function open(overrides: FakeOverrides = QUIET): Promise<VueWrapper> {
+  backend = createFakeBackend(overrides);
+  setBackendForTests(backend);
+  await initApp();
+  return remount();
+}
+
+async function remount(): Promise<VueWrapper> {
+  wrapper?.unmount();
+  wrapper = mount(TimerPage, { attachTo: document.body });
+  await flushPromises();
+  return wrapper;
+}
+
+/** Let time pass: the store's ticker notices the end of the phase and the core completes it. */
+async function advance(ms: number): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms);
+  await flushPromises();
+}
+
+async function click(selector: string): Promise<void> {
+  await wrapper!.find(selector).trigger('click');
+  await flushPromises();
+}
+
+const text = (selector: string) => wrapper!.find(selector).text();
+const exists = (selector: string) => wrapper!.find(selector).exists();
+const isOpen = (selector: string) => (wrapper!.find(selector).element as HTMLDialogElement).open;
+const resetDialog = () => wrapper!.findAll('dialog').find((d) => d.classes().includes('confirm'))!;
+const runningFocus = (): FakeOverrides => ({
+  ...QUIET,
+  timer: {
+    status: 'running', ends_at_ms: Date.now() + 20 * MIN, remaining_ms: 20 * MIN,
+    session_id: 'session-1', started_at_ms: Date.now() - 5 * MIN,
+  },
+});
+
+describe('TimerPage: at rest', () => {
+  it('greets with the empty state, exactly as written, when idle and nothing is done today', async () => {
+    await open();
+    expect(text('[data-test="timer-hint"]')).toBe('Il gatto è pronto. Premi Start quando lo sei anche tu.');
+    expect(text('[data-test="timer-time"]')).toBe('25:00');
+    expect(text('[data-test="timer-primary"]')).toBe('Start');
+    expect(wrapper!.find('main').exists()).toBe(true);
+    expect(wrapper!.find('h1').text()).toBe(t.timer.title);
+  });
+
+  it('drops the empty state once something was completed today', async () => {
+    await open({ ...QUIET, today: { pomodoros: 2 } });
+    expect(text('[data-test="timer-hint"]')).toBe('');
+  });
+
+  it('shows the character idle, in the configured look', async () => {
+    await open({ prefs: { askDailyGoal: false, character: { id: 'fox', colors: {}, variants: {} } } });
+    const character = wrapper!.find('[data-test="character"]');
+    expect(character.attributes('data-state')).toBe('idle');
+    expect(character.attributes('data-id')).toBe('fox');
+    expect(Number(character.attributes('data-size'))).toBeGreaterThanOrEqual(136);
+    expect(Number(character.attributes('data-size'))).toBeLessThanOrEqual(200);
+  });
+
+  it('shows the cycle and the goal of today', async () => {
+    await open({ ...QUIET, timer: { cycle_index: 2 }, today: { pomodoros: 3, goal: 8 } });
+    expect(wrapper!.find('[data-test="cycle-dots"]').attributes('aria-label')).toBe(t.timer.cycle.label(2, 4));
+    expect(text('[data-test="goal-text"]')).toBe('3 di 8 pomodori oggi');
+  });
+});
+
+describe('TimerPage: start, pause, resume', () => {
+  it('Start runs the timer, Pausa pauses it, Riprendi resumes it', async () => {
+    await open();
+    await click('[data-test="timer-primary"]');
+    expect(app.timer.status).toBe('running');
+    expect(text('[data-test="timer-primary"]')).toBe('Pausa');
+    expect(text('[data-test="timer-hint"]')).toBe('');
+    expect(wrapper!.find('[data-test="character"]').attributes('data-state')).toBe('focus');
+
+    await click('[data-test="timer-primary"]');
+    expect(app.timer.status).toBe('paused');
+    expect(text('[data-test="timer-primary"]')).toBe('Riprendi');
+    expect(text('[data-test="timer-hint"]')).toBe(t.timer.pausedHint);
+    expect(wrapper!.find('[data-test="character"]').attributes('data-state')).toBe('idle');
+
+    await click('[data-test="timer-primary"]');
+    expect(app.timer.status).toBe('running');
+    expect(backend.commands()).toEqual(['start', 'pause', 'resume']);
+  });
+
+  it('counts down from the end timestamp', async () => {
+    await open();
+    await click('[data-test="timer-primary"]');
+    await advance(61_000);
+    expect(text('[data-test="timer-time"]')).toBe('23:59');
+    expect(text('[data-test="timer-announce"]')).toBe(t.timer.dial.minutesLeft(24));
+  });
+
+  it('the character relaxes while a break runs', async () => {
+    await open({ ...QUIET, timer: { phase: 'short_break' } });
+    await click('[data-test="timer-primary"]');
+    expect(wrapper!.find('[data-test="character"]').attributes('data-state')).toBe('break');
+  });
+
+  it('tells the user when a command fails, and keeps working', async () => {
+    await open();
+    backend.respondWith('timer', { type: 'error', message: 'boom' });
+    await click('[data-test="timer-primary"]');
+    expect(toasts.map((x) => [x.message, x.kind])).toEqual([[t.timer.shell.actionFailed, 'error']]);
+    expect(app.timer.status).toBe('idle');
+
+    backend.clearResponse('timer');
+    await click('[data-test="timer-primary"]');
+    expect(app.timer.status).toBe('running');
+  });
+});
+
+describe('TimerPage: reset', () => {
+  it('while running asks first, and resets only on confirm', async () => {
+    await open();
+    await click('[data-test="timer-primary"]');
+    await advance(90_000);
+    expect(resetDialog().element.hasAttribute('open')).toBe(false);
+
+    await click('[data-test="timer-reset"]');
+    expect(resetDialog().element.hasAttribute('open')).toBe(true);
+    expect(resetDialog().text()).toContain(t.timer.reset.title);
+    expect(backend.commands()).not.toContain('reset');
+    expect(app.timer.status).toBe('running');
+
+    // "Continua la sessione": nothing happens.
+    await click('[data-test="confirm-cancel"]');
+    expect(resetDialog().element.hasAttribute('open')).toBe(false);
+    expect(backend.commands()).not.toContain('reset');
+    expect(app.timer.status).toBe('running');
+
+    // Esc: the same.
+    await click('[data-test="timer-reset"]');
+    resetDialog().element.dispatchEvent(new Event('cancel', { cancelable: true }));
+    await flushPromises();
+    expect(resetDialog().element.hasAttribute('open')).toBe(false);
+    expect(backend.commands()).not.toContain('reset');
+
+    // "Azzera".
+    await click('[data-test="timer-reset"]');
+    await click('[data-test="confirm-ok"]');
+    expect(resetDialog().element.hasAttribute('open')).toBe(false);
+    expect(backend.commands().filter((c) => c === 'reset')).toHaveLength(1);
+    expect(app.timer.status).toBe('idle');
+    expect(text('[data-test="timer-time"]')).toBe('25:00');
+  });
+
+  it('while paused asks too', async () => {
+    await open();
+    await click('[data-test="timer-primary"]');
+    await click('[data-test="timer-primary"]');
+    expect(app.timer.status).toBe('paused');
+    await click('[data-test="timer-reset"]');
+    expect(resetDialog().element.hasAttribute('open')).toBe(true);
+    expect(backend.commands()).not.toContain('reset');
+  });
+
+  it('when idle resets at once, without asking', async () => {
+    await open();
+    await click('[data-test="timer-reset"]');
+    expect(resetDialog().element.hasAttribute('open')).toBe(false);
+    expect(backend.commands()).toEqual(['reset']);
+  });
+});
+
+describe('TimerPage: phases', () => {
+  it('lets the phase be chosen while idle', async () => {
+    await open();
+    expect(wrapper!.find('[data-test="phase-tabs"]').attributes('disabled')).toBeUndefined();
+    await wrapper!.find('[data-test="phase-long_break"]').setValue(true);
+    await flushPromises();
+    expect(backend.requestsOf('timer').at(-1)?.command).toEqual({ type: 'select_phase', phase: 'long_break' });
+    expect(app.timer.phase).toBe('long_break');
+    expect(text('[data-test="timer-time"]')).toBe('15:00');
+  });
+
+  it('disables the phase tabs, with an explanation, while a session runs or is paused', async () => {
+    await open();
+    await click('[data-test="timer-primary"]');
+    expect(wrapper!.find('[data-test="phase-tabs"]').attributes('disabled')).toBeDefined();
+    expect(text('[data-test="phase-hint"]')).toBe(t.timer.phases.locked);
+    for (const radio of wrapper!.findAll('[data-test="phase-tabs"] input')) {
+      expect((radio.element as HTMLInputElement).matches(':disabled')).toBe(true);
+    }
+
+    await click('[data-test="timer-primary"]'); // paused
+    expect(wrapper!.find('[data-test="phase-tabs"]').attributes('disabled')).toBeDefined();
+
+    await click('[data-test="timer-reset"]');
+    await click('[data-test="confirm-ok"]');
+    expect(wrapper!.find('[data-test="phase-tabs"]').attributes('disabled')).toBeUndefined();
+    expect(exists('[data-test="phase-hint"]')).toBe(false);
+  });
+
+  it('the skip button reads "Salta" on focus and "Salta la pausa" on a break, and skips', async () => {
+    await open();
+    expect(text('[data-test="timer-skip"]')).toBe('Salta');
+    await click('[data-test="timer-skip"]');
+    expect(app.timer.phase).toBe('short_break');
+    expect(text('[data-test="timer-skip"]')).toBe('Salta la pausa');
+    await click('[data-test="timer-skip"]');
+    expect(app.timer.phase).toBe('focus');
+    expect(backend.commands()).toEqual(['skip', 'skip']);
+  });
+});
+
+describe('TimerPage: when a phase completes', () => {
+  async function finishFocus(overrides: FakeOverrides = QUIET): Promise<void> {
+    await open({ ...overrides, settings: { focus_min: 1, short_break_min: 5, ...overrides.settings } });
+    await click('[data-test="timer-primary"]');
+    await advance(61_000);
+  }
+
+  it('after a focus session proposes the break; "Inizia la pausa" starts it', async () => {
+    await finishFocus();
+    expect(app.timer.phase).toBe('short_break');
+    expect(app.timer.status).toBe('idle');
+    expect(text('[data-test="done-message"]')).toBe('Ottimo lavoro! Pausa di 5 minuti?');
+    expect(text('[data-test="timer-hint"]')).toBe('');
+
+    backend.clearRequests();
+    await click('[data-test="done-start"]');
+    expect(backend.commands()).toEqual(['start']);
+    expect(app.timer.status).toBe('running');
+    expect(app.timer.phase).toBe('short_break');
+    expect(exists('[data-test="done-banner"]')).toBe(false);
+  });
+
+  it('"Salta la pausa" in the banner goes straight back to focus', async () => {
+    await finishFocus();
+    backend.clearRequests();
+    await click('[data-test="done-skip"]');
+    expect(backend.commands()).toEqual(['skip']);
+    expect(app.timer.phase).toBe('focus');
+    expect(app.timer.status).toBe('idle');
+    expect(exists('[data-test="done-banner"]')).toBe(false);
+  });
+
+  it('after a break asks "Pronto per un altro focus?" with a single button that starts it', async () => {
+    await open({ ...QUIET, timer: { phase: 'short_break' }, settings: { short_break_min: 1 } });
+    await click('[data-test="timer-primary"]');
+    await advance(61_000);
+    expect(text('[data-test="done-message"]')).toBe('Pronto per un altro focus?');
+    expect(text('[data-test="done-start"]')).toBe('Inizia');
+    expect(exists('[data-test="done-skip"]')).toBe(false);
+
+    backend.clearRequests();
+    await click('[data-test="done-start"]');
+    expect(backend.commands()).toEqual(['start']);
+    expect(app.timer.phase).toBe('focus');
+    expect(app.timer.status).toBe('running');
+  });
+
+  it('the character celebrates for a few seconds, then settles', async () => {
+    await finishFocus();
+    const state = () => wrapper!.find('[data-test="character"]').attributes('data-state');
+    expect(state()).toBe('done');
+    await advance(6000);
+    expect(state()).toBe('idle');
+  });
+
+  it('shows no banner when the next phase started on its own', async () => {
+    await finishFocus({ ...QUIET, settings: { auto_start_breaks: true } });
+    expect(app.timer.phase).toBe('short_break');
+    expect(app.timer.status).toBe('running');
+    expect(exists('[data-test="done-banner"]')).toBe(false);
+  });
+
+  it('the banner goes away when dismissed, or when the timer moves on by other means', async () => {
+    await finishFocus();
+    await click('[data-test="done-dismiss"]');
+    expect(exists('[data-test="done-banner"]')).toBe(false);
+    expect(app.timer.phase).toBe('short_break');
+
+    // Complete the break, then start the focus with the main button instead of the banner.
+    await click('[data-test="timer-primary"]');
+    await advance(5 * MIN + 1000);
+    expect(exists('[data-test="done-banner"]')).toBe(true);
+    await click('[data-test="timer-primary"]');
+    expect(exists('[data-test="done-banner"]')).toBe(false);
+  });
+
+  it('counts the pomodoro towards the goal', async () => {
+    await finishFocus({ ...QUIET, today: { goal: 1 } });
+    expect(text('[data-test="goal-text"]')).toContain(t.timer.goal.reached);
+    expect(text('[data-test="goal-text"]')).toContain('1 di 1 pomodori oggi');
+  });
+});
+
+describe('TimerPage: task', () => {
+  it('saves what is typed through the core when the field is left', async () => {
+    await open();
+    const input = wrapper!.find('[data-test="task-input"]');
+    await input.setValue('  Scrivere il report  ');
+    await input.trigger('blur');
+    await flushPromises();
+    expect(backend.requestsOf('timer').map((r) => r.command)).toEqual([{ type: 'set_task', task: 'Scrivere il report' }]);
+    expect(app.timer.task).toBe('Scrivere il report');
+  });
+
+  it('while a focus session runs shows the task as text under the timer, with an edit button', async () => {
+    await open();
+    await wrapper!.find('[data-test="task-input"]').setValue('Ripassare');
+    await flushPromises();
+    await click('[data-test="timer-primary"]');
+    expect(exists('[data-test="task-input"]')).toBe(false);
+    expect(text('[data-test="task-text"]')).toBe('Ripassare');
+    expect(wrapper!.find('[data-test="task-edit"]').attributes('aria-label')).toBe(t.timer.task.edit);
+  });
+
+  it('renders a task with HTML in it literally', async () => {
+    await open({ ...runningFocus(), timer: { ...runningFocus().timer, task: '<b>urgente</b><script>alert(1)</script>' } });
+    const shown = wrapper!.find('[data-test="task-text"]');
+    expect(shown.text()).toBe('<b>urgente</b><script>alert(1)</script>');
+    expect(shown.element.children).toHaveLength(0);
+    expect(wrapper!.find('[data-test="task-view"] b').exists()).toBe(false);
+    expect(wrapper!.find('script').exists()).toBe(false);
+  });
+
+  it('keeps the field during a break, where the task is for the next focus', async () => {
+    await open({ ...QUIET, timer: { phase: 'short_break' } });
+    await click('[data-test="timer-primary"]');
+    expect(exists('[data-test="task-input"]')).toBe(true);
+  });
+
+  it('suggests the recent tasks from the core, and refreshes them when data changes', async () => {
+    backend = createFakeBackend(QUIET);
+    backend.respondWith('recent_tasks', { type: 'tasks', tasks: ['Email', 'Capitolo 3'] });
+    setBackendForTests(backend);
+    await initApp();
+    await remount();
+    const values = () => wrapper!.findAll('datalist option').map((o) => o.attributes('value'));
+    expect(backend.requestsOf('recent_tasks')[0]).toEqual({ type: 'recent_tasks', limit: 8 });
+    expect(values()).toEqual(['Email', 'Capitolo 3']);
+
+    backend.respondWith('recent_tasks', { type: 'tasks', tasks: ['Nuovo', 'Email'] });
+    backend.emit({ type: 'data_changed' });
+    await flushPromises();
+    expect(values()).toEqual(['Nuovo', 'Email']);
+  });
+});
+
+describe('TimerPage: daily goal', () => {
+  const ASKING = { prefs: { askDailyGoal: true, defaultGoal: 6 } } satisfies FakeOverrides;
+  const key = () => `pk.goalPrompt.${localDate()}`;
+
+  it('asks once on the first visit of the day, proposing the default goal', async () => {
+    await open(ASKING);
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(true);
+    expect(wrapper!.find('[data-test="goal-prompt"] h2').text()).toBe('Quanti pomodori vuoi chiudere oggi?');
+    expect((wrapper!.find('[data-test="goal-input"]').element as HTMLInputElement).value).toBe('6');
+  });
+
+  it('"Imposta" stores the goal for today and as the proposal for tomorrow, and does not ask again', async () => {
+    await open(ASKING);
+    await click('[data-test="goal-increase"]');
+    await wrapper!.find('[data-test="goal-prompt"] form').trigger('submit');
+    await flushPromises();
+
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(false);
+    expect(backend.requestsOf('set_goal')).toEqual([{ type: 'set_goal', date: localDate(), target: 7 }]);
+    expect(app.today.goal).toBe(7);
+    expect(app.prefs.defaultGoal).toBe(7);
+    expect(app.prefs.askDailyGoal).toBe(true);
+    expect(text('[data-test="goal-text"]')).toBe('0 di 7 pomodori oggi');
+
+    await remount();
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(false);
+  });
+
+  it('"Non oggi" is remembered for the date: no second question the same day', async () => {
+    await open(ASKING);
+    await click('[data-test="goal-dismiss"]');
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(false);
+    expect(window.localStorage.getItem(key())).not.toBeNull();
+    expect(backend.requestsOf('set_goal')).toEqual([]);
+    expect(backend.requestsOf('set_prefs')).toEqual([]);
+
+    // Coming back to the page later the same day …
+    await remount();
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(false);
+    // … and after a restart of the app.
+    wrapper!.unmount();
+    wrapper = undefined;
+    __resetForTests();
+    await open(ASKING);
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(false);
+  });
+
+  it('asks again the next day, and forgets the old mark', async () => {
+    await open(ASKING);
+    await click('[data-test="goal-dismiss"]');
+    const yesterday = key();
+    wrapper!.unmount();
+    wrapper = undefined;
+    __resetForTests();
+
+    vi.setSystemTime(new Date(2026, 11, 10, 9, 0, 0));
+    await open(ASKING);
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(true);
+    await click('[data-test="goal-dismiss"]');
+    expect(window.localStorage.getItem(yesterday)).toBeNull();
+    expect(window.localStorage.getItem(key())).not.toBeNull();
+  });
+
+  it('Esc counts as "Non oggi"', async () => {
+    await open(ASKING);
+    wrapper!.find('[data-test="goal-prompt"]').element.dispatchEvent(new Event('cancel', { cancelable: true }));
+    await flushPromises();
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(false);
+    expect(window.localStorage.getItem(key())).not.toBeNull();
+  });
+
+  it('"Non chiedermelo più" turns the question off in the preferences', async () => {
+    await open(ASKING);
+    await wrapper!.find('[data-test="goal-dont-ask"]').setValue(true);
+    await click('[data-test="goal-dismiss"]');
+    expect(app.prefs.askDailyGoal).toBe(false);
+    expect((backend.requestsOf('set_prefs').at(-1)?.prefs as { askDailyGoal: boolean }).askDailyGoal).toBe(false);
+  });
+
+  it('does not ask when the preference is off, when a goal is already set, or over a running session', async () => {
+    await open(QUIET);
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(false);
+    wrapper!.unmount();
+    wrapper = undefined;
+    __resetForTests();
+
+    await open({ ...ASKING, today: { goal: 4 } });
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(false);
+    wrapper!.unmount();
+    wrapper = undefined;
+    __resetForTests();
+
+    await open({ ...runningFocus(), ...ASKING });
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(false);
+  });
+
+  it('the goal strip opens the editor: change the goal, or remove it without being asked again', async () => {
+    await open({ ...ASKING, today: { goal: 4, pomodoros: 1 } });
+    await click('[data-test="goal-progress"]');
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(true);
+    expect(wrapper!.find('[data-test="goal-prompt"] h2').text()).toBe(t.timer.goal.editTitle);
+    expect((wrapper!.find('[data-test="goal-input"]').element as HTMLInputElement).value).toBe('4');
+    expect(exists('[data-test="goal-dont-ask"]')).toBe(false);
+
+    await click('[data-test="goal-decrease"]');
+    await wrapper!.find('[data-test="goal-prompt"] form').trigger('submit');
+    await flushPromises();
+    expect(app.today.goal).toBe(3);
+    expect(text('[data-test="goal-text"]')).toBe('1 di 3 pomodori oggi');
+
+    await click('[data-test="goal-progress"]');
+    await click('[data-test="goal-remove"]');
+    expect(backend.requestsOf('set_goal').at(-1)).toEqual({ type: 'set_goal', date: localDate(), target: null });
+    expect(app.today.goal).toBeNull();
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(false);
+  });
+
+  it('cancelling the editor changes nothing', async () => {
+    await open({ ...QUIET, today: { goal: 4 } });
+    await click('[data-test="goal-progress"]');
+    await click('[data-test="goal-increase"]');
+    await click('[data-test="goal-dismiss"]');
+    expect(isOpen('[data-test="goal-prompt"]')).toBe(false);
+    expect(backend.requestsOf('set_goal')).toEqual([]);
+    expect(window.localStorage.getItem(key())).toBeNull();
+  });
+});
+
+describe('TimerPage: mini view', () => {
+  it('has no mini button where a mini view cannot exist', async () => {
+    await open();
+    expect(exists('[data-test="timer-mini"]')).toBe(false);
+  });
+
+  it('opens the mini view where it is supported, and reports a failure', async () => {
+    mini.supported = true;
+    await open();
+    await click('[data-test="timer-mini"]');
+    expect(mini.open).toHaveBeenCalledTimes(1);
+
+    mini.open.mockRejectedValueOnce(new Error('blocked'));
+    await click('[data-test="timer-mini"]');
+    expect(toasts.at(-1)?.message).toBe(t.timer.shell.miniFailed);
+  });
+});

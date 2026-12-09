@@ -1,2 +1,43 @@
-// TODO: strings for the 'stats' area. Owned by the task that builds it.
-export const stats = {};
+// Strings for the Statistiche page.
+export const stats = {
+  title: 'Statistiche',
+  intro: 'Il tuo lavoro in numeri, senza classifiche e senza fretta.',
+  loadError: 'Non riesco a calcolare le statistiche. Riprova tra poco.',
+  retry: 'Riprova',
+  emptyTitle: 'Ancora niente da contare',
+  empty: 'Chiudi il tuo primo pomodoro e qui compariranno i numeri.',
+
+  summaryTitle: 'Riepilogo',
+  today: 'Oggi',
+  week: 'Questa settimana',
+  allTime: 'In totale',
+  focusHint: (duration: string) => `${duration} di focus`,
+  currentStreak: 'Serie attuale',
+  bestStreak: 'Serie migliore',
+  days: (n: number) => (n === 1 ? '1 giorno' : `${n} giorni`),
+  streakHint: 'giorni di fila con almeno un pomodoro',
+  dailyAvg: 'Media giornaliera',
+  dailyAvgHint: 'pomodori nei giorni attivi',
+  bestDay: 'Giorno migliore',
+  bestDayNone: 'Ancora nessuno',
+  completionRate: 'Sessioni completate',
+  completionHint: 'focus arrivati fino in fondo',
+  activeDays: 'Giorni attivi',
+  activeDaysHint: 'giorni con almeno un pomodoro',
+
+  last30Title: 'Ultimi 30 giorni',
+  byHourTitle: 'Per ora del giorno',
+  byWeekdayTitle: 'Per giorno della settimana',
+  chartEmpty: 'Ancora nessun dato',
+  chartColumnLabel: 'Periodo',
+  chartColumnValue: 'Pomodori',
+  chartMax: (label: string) => `massimo ${label}`,
+  hourLabel: (h: number) => `ore ${h}`,
+  hourRange: (h: number) => `dalle ${h}:00 alle ${h}:59`,
+  /** Monday first. */
+  weekdaysShort: ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'],
+  weekdaysLong: ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'],
+
+  topTasksTitle: 'Task principali',
+  topTasksEmpty: 'Scrivi a cosa lavori prima di partire: qui vedrai dove va il tuo tempo.',
+};

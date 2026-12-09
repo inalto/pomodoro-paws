@@ -1,2 +1,111 @@
-// TODO: strings for the 'settings' area. Owned by the task that builds it.
-export const settings = {};
+import type { AmbientId, ImportReport, MotionChoice, ThemeChoice } from '@/types';
+
+const sessions = (n: number) => (n === 1 ? '1 sessione' : `${n} sessioni`);
+
+export const settings = {
+  title: 'Impostazioni',
+  intro: 'Ogni modifica viene salvata e applicata subito.',
+  minutes: 'minuti',
+  decrease: (label: string) => `Diminuisci: ${label}`,
+  increase: (label: string) => `Aumenta: ${label}`,
+
+  timer: {
+    title: 'Timer',
+    presets: 'Preset',
+    presetDurations: (focus: number, short: number, long: number) => `${focus} / ${short} / ${long}`,
+    presetDescription: (focus: number, short: number, long: number) =>
+      `${focus} minuti di focus, ${short} di pausa breve, ${long} di pausa lunga`,
+    custom: 'Personalizzato',
+    customHint: 'Stai usando durate tue: scegli un preset per tornare a valori pronti.',
+    focus: 'Focus',
+    shortBreak: 'Pausa breve',
+    longBreak: 'Pausa lunga',
+    cycles: 'Pomodori prima della pausa lunga',
+    autoBreaks: 'Avvia le pause in automatico',
+    autoFocus: 'Avvia il focus in automatico',
+    runningNote: 'C’è una sessione in corso: le nuove durate valgono dalla prossima sessione.',
+  },
+
+  goal: {
+    title: 'Obiettivo',
+    ask: 'Chiedimi l’obiettivo ogni giorno',
+    askHint: 'Alla prima apertura della giornata ti chiedo quanti pomodori vuoi chiudere.',
+    defaultGoal: 'Obiettivo proposto',
+    defaultGoalHint: 'Il numero di pomodori già inserito quando te lo chiedo.',
+  },
+
+  sound: {
+    title: 'Suoni',
+    enabled: 'Suoni attivi',
+    master: 'Volume generale',
+    bell: 'Campana all’inizio del focus',
+    meow: 'Miao a fine sessione',
+    tick: 'Tick dei secondi',
+    try: 'Prova',
+    tryLabel: (name: string) => `Prova: ${name}`,
+    ambientTitle: 'Suoni d’ambiente',
+    ambientNote: 'L’ambiente suona solo durante il focus. Porta un cursore a zero per spegnerlo.',
+    ambient: { rain: 'Pioggia', cafe: 'Caffè', lofi: 'Lofi' } satisfies Record<AmbientId, string>,
+    preview: 'Ascolta',
+    previewLabel: (name: string) => `Ascolta un’anteprima: ${name}`,
+    volumeValue: (percent: number) => (percent === 0 ? 'Spento' : `${percent}%`),
+  },
+
+  notifications: {
+    title: 'Notifiche',
+    enabled: 'Avvisami quando finisce una sessione',
+    hint: 'Una notifica di sistema alla fine di ogni focus e di ogni pausa.',
+    denied:
+      'Le notifiche sono bloccate per questa app. Per attivarle, consenti le notifiche nelle impostazioni del browser o del sistema, poi riprova qui.',
+    unsupported: 'Questo dispositivo non supporta le notifiche.',
+  },
+
+  appearance: {
+    title: 'Aspetto',
+    theme: 'Tema',
+    themes: { system: 'Sistema', light: 'Chiaro', dark: 'Scuro' } satisfies Record<ThemeChoice, string>,
+    motion: 'Animazioni',
+    motions: { system: 'Sistema', reduced: 'Ridotte', full: 'Complete' } satisfies Record<MotionChoice, string>,
+  },
+
+  data: {
+    title: 'Dati e privacy',
+    privacy:
+      'Nessun account e nessun tracciamento. Lo storico e le impostazioni restano su questo dispositivo, finché non decidi tu di esportarli.',
+    export: 'Esporta storico',
+    includeSettings: 'Includi impostazioni',
+    exported: 'Storico esportato.',
+    exportFailed: 'Non sono riuscito a esportare lo storico.',
+    import: 'Importa storico',
+    readFailed: 'Non sono riuscito a leggere il file.',
+    fileTooLarge: 'Il file è troppo grande (più di 50 MB).',
+    clear: 'Cancella tutto lo storico',
+    clearTitle: 'Cancellare tutto lo storico?',
+    clearMessage:
+      'Tutte le sessioni e gli obiettivi verranno eliminati da questo dispositivo. L’operazione non si può annullare. Le impostazioni restano.',
+    clearConfirm: 'Cancella tutto',
+    cleared: 'Storico cancellato.',
+    clearFailed: 'Non sono riuscito a cancellare lo storico.',
+  },
+
+  importDialog: {
+    title: 'Importa storico',
+    reading: 'Controllo il file…',
+    nothingWritten: 'Non è stato ancora scritto nulla: questa è un’anteprima.',
+    sessions: (r: ImportReport) =>
+      `${sessions(r.sessions_total)} nel file: ${r.sessions_added} nuove, ${r.sessions_updated} aggiornate, ` +
+      `${r.sessions_unchanged} già presenti, ${r.sessions_duplicate} duplicate ignorate, ${r.sessions_deleted} eliminate`,
+    goals: (r: ImportReport) =>
+      `${r.goals_added} obiettivi nuovi, ${r.goals_updated} aggiornati, ${r.goals_unchanged} già presenti`,
+    rule: 'In caso di conflitto vince la modifica più recente.',
+    applySettings: 'Applica anche le impostazioni contenute nel file',
+    rejectedTitle: 'Questo file non può essere importato',
+    rejectedHint: 'Non è stato modificato nulla.',
+    confirm: 'Importa',
+    importing: 'Importo…',
+    done: (r: ImportReport) =>
+      `Import completato: ${r.sessions_added} sessioni nuove, ${r.sessions_updated} aggiornate, ` +
+      `${r.sessions_deleted} eliminate · ${r.goals_added} obiettivi nuovi` +
+      (r.settings_applied ? ' · impostazioni applicate' : ''),
+  },
+};

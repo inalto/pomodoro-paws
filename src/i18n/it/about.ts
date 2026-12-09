@@ -1,2 +1,58 @@
-// TODO: strings for the 'about' area. Owned by the task that builds it.
-export const about = {};
+export const about = {
+  title: 'Info',
+  version: (v: string) => `Versione ${v}`,
+  what: [
+    'Un timer per lavorare e studiare a sessioni di concentrazione alternate a pause, in compagnia di un personaggio che lavora quando lavori tu e si rilassa quando ti fermi.',
+    'Tiene lo storico delle tue giornate, il tempo dedicato a ogni attività e l’obiettivo del giorno, senza chiederti di iscriverti a nulla.',
+  ],
+
+  principlesTitle: 'Come è pensata',
+  principles: [
+    'Una cosa alla volta: il timer al centro, tutto il resto a un tocco di distanza.',
+    'Calma, non pressione: niente punti, livelli o classifiche.',
+    'Comandi grandi, leggibili e usabili anche solo con la tastiera.',
+    'Animazioni discrete, che si riducono se il tuo sistema lo chiede.',
+  ],
+
+  privacyTitle: 'Privacy',
+  privacy: [
+    'Nessun account, nessuna pubblicità, nessun tracciamento.',
+    'L’app non fa richieste di rete: i dati restano su questo dispositivo.',
+    'Puoi esportare lo storico o cancellarlo del tutto dalle Impostazioni.',
+  ],
+
+  shortcutsTitle: 'Scorciatoie da tastiera',
+  shortcutKey: 'Tasto',
+  shortcutAction: 'Azione',
+  shortcuts: [
+    { key: 'Spazio', action: 'Avvia, metti in pausa o riprendi il timer' },
+    { key: 'R', action: 'Azzera la sessione (con conferma)' },
+    { key: 'S', action: 'Salta alla fase successiva' },
+    /** Listed only where a mini window can be opened. */
+    { key: 'M', action: 'Apri la mini finestra', mini: true },
+    { key: '?', action: 'Mostra le scorciatoie' },
+  ],
+
+  creditsTitle: 'Crediti',
+  credits:
+    'Tutti i personaggi, le illustrazioni e i suoni sono originali, disegnati e sintetizzati per questo progetto. Licenza MIT.',
+  author: (name: string) => `Ideato e realizzato da ${name}.`,
+  charactersTitle: 'Personaggi',
+  characterCredit: (name: string, author: string, license: string) => `${name} — ${author}, licenza ${license}`,
+
+  licensesTitle: 'Software open source',
+  licensesIntro: 'Questa app è costruita con librerie open source. Grazie a chi le mantiene.',
+  libraries: [
+    { name: 'Tauri', license: 'MIT / Apache-2.0' },
+    { name: 'Vue', license: 'MIT' },
+    { name: 'Vite', license: 'MIT' },
+    { name: 'rusqlite', license: 'MIT' },
+    { name: 'SQLite', license: 'pubblico dominio' },
+    { name: 'wasm-bindgen', license: 'MIT / Apache-2.0' },
+  ],
+
+  sourceTitle: 'Codice sorgente',
+  sourceIntro: 'Il codice è pubblico, con licenza MIT.',
+  sourceLink: 'Apri il repository del progetto',
+  opensExternally: '(si apre nel browser)',
+};
