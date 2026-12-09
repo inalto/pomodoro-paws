@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" data-pk="1" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>Chiocciola</title>
+  <defs>
+    <!-- The stripes are cut to the shape of the shell (just inside its outline). -->
+    <clipPath id="shell-shape">
+      <circle cx="130" cy="110" r="48"/>
+    </clipPath>
+  </defs>
+
+  <!-- Ground shadow: a fixed colour, it never changes. -->
+  <ellipse cx="106" cy="187" rx="76" ry="7" fill="#4a3a33" opacity="0.12"/>
+
+  <!-- The whole snail breathes. -->
+  <g data-pk-anim="breathe">
+
+    <!-- Shell (drawn first: it sits behind the body). -->
+    <circle cx="130" cy="110" r="50" stroke-width="4" fill="#e8876a" data-pk-fill="shell" stroke="#bd502f" data-pk-stroke="shell-dark"/>
+
+    <!-- Shape variants of the shell: the engine shows one option at a time. -->
+    <g data-pk-variant-group="shell" data-pk-variant="spiral">
+      <path d="M142 112 A8 8 0 0 0 126 112 A15 15 0 0 0 156 112 A22 22 0 0 0 112 112 A29 29 0 0 0 170 112" stroke-width="5" stroke="#bd502f" data-pk-stroke="shell-dark"/>
+    </g>
+    <g data-pk-variant-group="shell" data-pk-variant="stripes" display="none" clip-path="url(#shell-shape)">
+      <path d="M73 140 L151 49 M91 156 L169 64 M109 171 L187 80" stroke-width="9" stroke="#bd502f" data-pk-stroke="shell-dark"/>
+    </g>
+    <g data-pk-variant-group="shell" data-pk-variant="dots" display="none">
+      <circle cx="126" cy="90" r="7" fill="#f0c5b8" data-pk-fill="shell-light"/>
+      <circle cx="153" cy="100" r="7.5" fill="#f0c5b8" data-pk-fill="shell-light"/>
+      <circle cx="126" cy="122" r="7.5" fill="#f0c5b8" data-pk-fill="shell-light"/>
+      <circle cx="154" cy="132" r="6.5" fill="#f0c5b8" data-pk-fill="shell-light"/>
+    </g>
+
+    <!-- Shine on the shell: fixed white. -->
+    <path d="M98 88 Q104 76 116 71" stroke-width="5" stroke="#ffffff" opacity="0.5"/>
+
+    <!-- Antennae: each one swings around the point where it leaves the head. -->
+    <g data-pk-anim="wag" data-pk-origin="52 94" data-pk-speed="0.6">
+      <path d="M52 94 C50 82 46 72 44 64" stroke-width="5" stroke="#d9af58" data-pk-stroke="body-dark"/>
+      <circle cx="43" cy="60" r="7" stroke-width="3.5" fill="#f3d9a4" data-pk-fill="body" stroke="#d9af58" data-pk-stroke="body-dark"/>
+    </g>
+    <g data-pk-anim="wag" data-pk-origin="80 94" data-pk-speed="0.6" data-pk-phase="0.5">
+      <path d="M80 94 C82 82 86 72 88 64" stroke-width="5" stroke="#d9af58" data-pk-stroke="body-dark"/>
+      <circle cx="89" cy="60" r="7" stroke-width="3.5" fill="#f3d9a4" data-pk-fill="body" stroke="#d9af58" data-pk-stroke="body-dark"/>
+    </g>
+
+    <!-- Body: head on the left, foot under the shell. -->
+    <path d="M28 132 C28 104 44 86 66 86 C88 86 104 104 104 130 C104 142 110 152 124 156 C144 162 162 162 174 167 C184 171 190 178 186 183 C183 187 172 185 162 185 L62 185 C40 185 28 160 28 132 Z" stroke-width="4" fill="#f3d9a4" data-pk-fill="body" stroke="#d9af58" data-pk-stroke="body-dark"/>
+
+    <!-- Blush: fixed colour. -->
+    <ellipse cx="38" cy="145" rx="7" ry="4.5" fill="#f58f8a" opacity="0.5"/>
+    <ellipse cx="94" cy="145" rx="7" ry="4.5" fill="#f58f8a" opacity="0.5"/>
+
+    <!-- Open eyes: in every state except "break". -->
+    <g data-pk-state="idle focus done">
+      <g data-pk-eye="1" data-pk-eye-range="3 4.5">
+        <g data-pk-blink="1">
+          <ellipse cx="49" cy="124" rx="13" ry="14.5" fill="#fffdf8" stroke-width="3" stroke="#3c3320" data-pk-stroke="body-ink"/>
+          <g data-pk-pupil="1">
+            <circle cx="49" cy="124" r="8.5" fill="#33261f"/>
+            <circle cx="46" cy="120.5" r="3" fill="#ffffff"/>
+          </g>
+        </g>
+      </g>
+      <g data-pk-eye="1" data-pk-eye-range="3 4.5">
+        <g data-pk-blink="1">
+          <ellipse cx="83" cy="124" rx="13" ry="14.5" fill="#fffdf8" stroke-width="3" stroke="#3c3320" data-pk-stroke="body-ink"/>
+          <g data-pk-pupil="1">
+            <circle cx="83" cy="124" r="8.5" fill="#33261f"/>
+            <circle cx="80" cy="120.5" r="3" fill="#ffffff"/>
+          </g>
+        </g>
+      </g>
+    </g>
+
+    <!-- On a break: closed, happy eyes. -->
+    <path data-pk-state="break" display="none" d="M37 127 Q49 114 61 127 M71 127 Q83 114 95 127" stroke-width="4.5" stroke="#3c3320" data-pk-stroke="body-ink"/>
+
+    <!-- At work: concentrated brows. -->
+    <path data-pk-state="focus" display="none" d="M38 100 L54 104 M94 100 L78 104" stroke-width="4" stroke="#3c3320" data-pk-stroke="body-ink"/>
+
+    <!-- Mouth: a smile, and a wide open one when the session is done. -->
+    <path data-pk-state="idle focus break" d="M59 143 Q66 150 73 143" stroke-width="3.5" stroke="#3c3320" data-pk-stroke="body-ink"/>
+    <path data-pk-state="done" display="none" d="M58 142 Q66 145 74 142 Q74 154 66 154 Q58 154 58 142 Z" stroke-width="3" fill="#e0736a" stroke="#3c3320" data-pk-stroke="body-ink"/>
+
+    <!-- Accessory: "none" is an empty group. -->
+    <g data-pk-variant-group="accessory" data-pk-variant="none"/>
+    <g data-pk-variant-group="accessory" data-pk-variant="hat" display="none">
+      <path d="M52 90 Q66 96 80 90 L66 52 Z" stroke-width="3.5" fill="#5fb3a8" data-pk-fill="accent" stroke="#3d6f69" data-pk-stroke="accent-dark"/>
+      <path d="M59 77 Q66 81 73 77" stroke-width="4.5" stroke="#b1d7d2" data-pk-stroke="accent-light"/>
+      <circle cx="66" cy="50" r="5.5" stroke-width="3" fill="#b1d7d2" data-pk-fill="accent-light" stroke="#3d6f69" data-pk-stroke="accent-dark"/>
+    </g>
+    <g data-pk-variant-group="accessory" data-pk-variant="bow" display="none">
+      <path d="M66 88 L50 80 Q46 88 50 96 Z M66 88 L82 80 Q86 88 82 96 Z" stroke-width="3.5" fill="#5fb3a8" data-pk-fill="accent" stroke="#3d6f69" data-pk-stroke="accent-dark"/>
+      <circle cx="66" cy="88" r="4.5" stroke-width="3.5" fill="#5fb3a8" data-pk-fill="accent" stroke="#3d6f69" data-pk-stroke="accent-dark"/>
+    </g>
+  </g>
+
+  <!-- At work: a book propped up in front. -->
+  <g data-pk-state="focus" display="none">
+    <path d="M42 154 L66 159 L90 154 V162 H42 Z" fill="#fffdf8" stroke="#8c8279" stroke-width="3"/>
+    <path d="M66 162 L42 157 V183 L66 188 Z M66 162 L90 157 V183 L66 188 Z" stroke-width="3.5" fill="#5fb3a8" data-pk-fill="accent" stroke="#3d6f69" data-pk-stroke="accent-dark"/>
+  </g>
+
+  <!-- On a break: a cup of tea, with steam that floats up. -->
+  <g data-pk-state="break" display="none">
+    <path d="M168 169 Q180 169 180 175 Q180 181 167 181" stroke-width="4" stroke="#3d6f69" data-pk-stroke="accent-dark"/>
+    <path d="M138 164 H170 V170 A16 15 0 0 1 138 170 Z" stroke-width="4" fill="#5fb3a8" data-pk-fill="accent" stroke="#3d6f69" data-pk-stroke="accent-dark"/>
+    <g data-pk-anim="float">
+      <path d="M148 156 Q144 151 148 146 Q152 141 148 136" stroke-width="4" stroke="#b9aa9d"/>
+    </g>
+    <g data-pk-anim="float" data-pk-phase="0.5">
+      <path d="M160 156 Q164 151 160 146 Q156 141 160 136" stroke-width="4" stroke="#b9aa9d"/>
+    </g>
+  </g>
+
+  <!-- Session done: sparkles. -->
+  <g data-pk-state="done" display="none">
+    <g data-pk-anim="float">
+      <path d="M22 45 Q24.4 53.6 33 56 Q24.4 58.4 22 67 Q19.6 58.4 11 56 Q19.6 53.6 22 45 Z" fill="#f4b93a"/>
+    </g>
+    <g data-pk-anim="float" data-pk-phase="0.4">
+      <path d="M180 28 Q182.2 35.8 190 38 Q182.2 40.2 180 48 Q177.8 40.2 170 38 Q177.8 35.8 180 28 Z" fill="#f4b93a"/>
+    </g>
+    <g data-pk-anim="float" data-pk-phase="0.7">
+      <path d="M118 22 Q120 29 127 31 Q120 33 118 40 Q116 33 109 31 Q116 29 118 22 Z" fill="#f4b93a"/>
+    </g>
+  </g>
+</svg>

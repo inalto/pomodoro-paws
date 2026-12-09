@@ -1,0 +1,35 @@
+{
+  "pkc": 1,
+  "id": "snail",
+  "name": "Chiocciola",
+  "kind": "animal",
+  "author": "Alain Martini",
+  "license": "CC-BY-4.0",
+  "colors": [
+    { "slot": "body", "label": "Corpo", "default": "#f3d9a4", "presets": ["#f3d9a4", "#cfe6b0", "#f6c9c0", "#cfc6e3", "#5a4a52"] },
+    { "slot": "shell", "label": "Guscio", "default": "#e8876a", "presets": ["#e8876a", "#6fb7b0", "#b79ddb", "#f2c14e", "#f29cb0"] },
+    { "slot": "accent", "label": "Accessori", "default": "#5fb3a8", "presets": ["#5fb3a8", "#e8826f", "#f2b84b", "#7f9be0", "#b48ad6"] }
+  ],
+  "variants": [
+    {
+      "group": "shell",
+      "label": "Guscio",
+      "default": "spiral",
+      "options": [
+        { "id": "spiral", "label": "A spirale" },
+        { "id": "stripes", "label": "A righe" },
+        { "id": "dots", "label": "A pois" }
+      ]
+    },
+    {
+      "group": "accessory",
+      "label": "Accessorio",
+      "default": "none",
+      "options": [
+        { "id": "none", "label": "Nessuno" },
+        { "id": "hat", "label": "Cappellino" },
+        { "id": "bow", "label": "Fiocco" }
+      ]
+    }
+  ]
+}
