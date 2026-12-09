@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/pk-core", "crates/pk-wasm"]
+members = ["crates/pk-core", "crates/pk-wasm", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

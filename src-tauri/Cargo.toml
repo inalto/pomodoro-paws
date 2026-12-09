@@ -1,0 +1,32 @@
+[package]
+name = "pomodoro-kitty"
+description = "Pomodoro Kitty: a cat-themed Pomodoro timer. Tauri host with the SQLite store."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+# The library holds the whole app so that Android and iOS can load it; main.rs only calls run().
+name = "pomodoro_kitty_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+pk-core = { path = "../crates/pk-core" }
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+# Rust API only: opens the locations the file pickers return, content:// URIs on Android included.
+tauri-plugin-fs = "2"
+tauri-plugin-notification = "2"
+# "bundled" compiles SQLite from source: no system library needed on any of the five platforms.
+rusqlite = { version = "0.43", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+pk-core = { path = "../crates/pk-core", features = ["test-util"] }
+tempfile = "3"
