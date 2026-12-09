@@ -1,10 +1,12 @@
 node_modules/
 dist/
 target/
-src-tauri/gen/
+src-tauri/gen/schemas/
 src/wasm-pkg/
 .vite/
 test-results/
 playwright-report/
 *.log
 .DS_Store
+
+.claude/
