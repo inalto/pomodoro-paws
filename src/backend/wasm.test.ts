@@ -198,7 +198,7 @@ describe('WasmBackend', () => {
     await backend.call(START);
     await backend.call(SNAPSHOT);
 
-    expect(calls[0].envelope).toEqual({ request: START, tz_offset_min: -new Date().getTimezoneOffset() });
+    expect(calls[0].envelope).toEqual({ request: START, tz_offset_min: 0 - new Date().getTimezoneOffset() });
     expect(calls[0].now).toBe(T0 + 1234);
     expect(calls[0].id).toMatch(UUID);
     expect(calls[1].id).not.toBe(calls[0].id);
