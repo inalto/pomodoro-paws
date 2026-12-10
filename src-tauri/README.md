@@ -15,7 +15,7 @@ dell'app non stanno qui.
 | `src/updates.rs` | Solo desktop: avviso e installazione degli aggiornamenti (`update_check`, `update_download`, `update_cancel`, `update_install`, `update_notify`). L'unica richiesta di rete dell'app. |
 | `src/messages.rs` | I testi (italiano) che l'host può mostrare: notifiche ed errori dei comandi. |
 | `capabilities/` | Cosa può chiamare ogni finestra. |
-| `app-icon.svg`, `icons/` | Icona originale e le dimensioni generate. |
+| `icons/` | Le icone generate dal logo in [`design/`](../design/README.md). |
 
 ## Comandi ed eventi
 
@@ -203,11 +203,15 @@ La finestra principale chiama i cinque comandi `update_*` (permessi in
 
 ## Icone
 
-L'icona è `app-icon.svg` (originale). Per rigenerare tutte le dimensioni:
+Le icone in `icons/` (e quelle Android in `gen/android/app/src/main/res/`) nascono dagli SVG in
+[`design/`](../design/README.md): per rigenerarle segui la sezione *Rigenerare* di
+`design/README.md` (gli script di `design/tools/`, poi
+`npx tauri icon design/app-icon.png -o <cartella temporanea>` da cui copiare solo `icon.icns`).
 
-```sh
-npx tauri icon src-tauri/app-icon.svg --ios-color "#fbf3e6"
-```
+Non lanciare `npx tauri icon` senza `-o`: ricava tutto da una sola immagine e sovrascrive le
+versioni proprie di Windows, iOS e Android. Dopo aver cambiato le icone, `cargo build` non
+ricompila da solo: tocca `build.rs` (o `cargo clean -p pomodoro-paws`) perché l'eseguibile
+prenda quelle nuove.
 
 ## Verifica
 

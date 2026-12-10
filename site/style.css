@@ -98,8 +98,8 @@ ul { margin: 0; padding: 0; }
 /* Header ------------------------------------------------------------------ */
 .site-header { padding-block: 1rem 0.25rem; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1.25rem; }
-.brand { display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 800; font-size: 1.2rem; color: var(--text); text-decoration: none; }
-.brand img { width: 2rem; height: 2rem; }
+.brand { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--text); text-decoration: none; }
+.brand img { width: auto; height: 2.5rem; }
 .brand:hover { color: var(--text); }
 .mainnav { order: 3; width: 100%; }
 .nav { display: flex; flex-wrap: wrap; gap: 0.15rem 0.35rem; list-style: none; }
@@ -111,8 +111,7 @@ ul { margin: 0; padding: 0; }
 .lang { display: flex; align-items: center; gap: 0.15rem; }
 .lang [aria-current] { background: var(--accent-soft); color: var(--accent); }
 @media (max-width: 30rem) {
-  .brand { font-size: 1.05rem; gap: 0.5rem; }
-  .brand img { width: 1.75rem; height: 1.75rem; }
+  .brand img { height: 2.125rem; }
   .lang a { padding: 0 0.6rem; }
 }
 .lang { order: 2; }

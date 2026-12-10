@@ -1,20 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status-bar icon of the phase-end notification: the cat face of src-tauri/app-icon.svg
-     (ears, head, eyes) as a single-colour silhouette, as Android requires. Named in
-     src-tauri/src/host.rs (ANDROID_STATUS_ICON). -->
+<!-- Status-bar icon of the phase-end notification: the Pomodoro Paws mark (paw print whose main pad
+     is a stopwatch, design/logo-mark-small.svg) as a white silhouette with the clock hand cut out,
+     as Android requires. Coordinates are the logo's design grid (design/README.md).
+     Named in src-tauri/src/host.rs (ANDROID_STATUS_ICON). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="1024"
-    android:viewportHeight="1024">
-  <path
-      android:fillColor="#FFFFFFFF"
-      android:pathData="M150 400 196 96q6-34 36-16l226 150z" />
-  <path
-      android:fillColor="#FFFFFFFF"
-      android:pathData="M874 400 828 96q-6-34-36-16L566 230z" />
-  <path
-      android:fillColor="#FFFFFFFF"
-      android:fillType="evenOdd"
-      android:pathData="M102 570a410 410 0 1 0 820 0a410 410 0 1 0 -820 0z M310 548a52 62 0 1 0 104 0a52 62 0 1 0 -104 0z M610 548a52 62 0 1 0 104 0a52 62 0 1 0 -104 0z" />
+    android:viewportWidth="800"
+    android:viewportHeight="800">
+  <group android:translateX="-226" android:translateY="-138">
+    <!-- toe pads, clipped by a gap around the stopwatch -->
+    <group>
+      <clip-path android:pathData="M0,0H1254V1254H888V713.5A264.5,264.5 0,0 0 717.5,466.3A52,52 0,0 0 723,443V431A52,52 0,0 0 671,379H581A52,52 0,0 0 529,431V443A52,52 0,0 0 533.7,464.7A264.5,264.5 0,0 0 359,713.5V1254H0Z" />
+      <group android:rotation="-3" android:pivotX="497" android:pivotY="340">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M390,340a107,136 0,1 0 214,0a107,136 0,1 0 -214,0Z" />
+      </group>
+      <group android:rotation="3" android:pivotX="755" android:pivotY="340">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M648,340a107,136 0,1 0 214,0a107,136 0,1 0 -214,0Z" />
+      </group>
+      <group android:rotation="-27" android:pivotX="338" android:pivotY="519">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M248,519a90,110 0,1 0 180,0a90,110 0,1 0 -180,0Z" />
+      </group>
+      <group android:rotation="27" android:pivotX="914" android:pivotY="519">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M824,519a90,110 0,1 0 180,0a90,110 0,1 0 -180,0Z" />
+      </group>
+    </group>
+    <!-- stopwatch crown -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M581 413h90a18 18 0 0 1 18 18v12a18 18 0 0 1 -18 18h-90a18 18 0 0 1 -18 -18v-12a18 18 0 0 1 18 -18ZM597 455h58v40h-58Z" />
+    <!-- stopwatch case with the hand and hub cut out -->
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M623.5 483A230.5 230.5 0 0 1 844.5 778.8A130 130 0 0 1 719.9 872C687.1 872 655.3 865 623.5 865C591.7 865 559.9 872 527.1 872A130 130 0 0 1 402.5 778.8A230.5 230.5 0 0 1 623.5 483ZM674.3,675.1L749.7,599.7A25,25 0,0 0 714.3,564.3L638.9,639.7A50,50 0,1 0 674.3,675.1Z" />
+  </group>
 </vector>

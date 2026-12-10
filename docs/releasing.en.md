@@ -237,7 +237,11 @@ cannot block a release. Android apps do not check for updates (the store does th
 
 iOS needs a paid Apple Developer account, so CI does not build it. On a Mac with Xcode:
 
-1. `npx tauri ios init` (once), then `npx tauri icon src-tauri/app-icon.svg --ios-color "#fbf3e6"`.
+1. `npx tauri ios init` (once), then copy the ready-made icons:
+   `cp src-tauri/icons/ios/AppIcon-*.png src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/`
+   (same file names; they come from the logo in `design/`, see the *Regenerating* section of
+   [`design/README.md`](../design/README.md)). Do not run `npx tauri icon` without `-o`: it
+   overwrites the custom Windows and Android icons.
 2. In `src-tauri/tauri.conf.json` set `bundle.iOS.developmentTeam` (or the `APPLE_DEVELOPMENT_TEAM`
    environment variable) to your Team ID.
 3. `npx tauri ios build` produces an `.ipa` (with `--export-method app-store-connect` for the

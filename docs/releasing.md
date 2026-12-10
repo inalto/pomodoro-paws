@@ -246,7 +246,11 @@ app Android non controllano aggiornamenti (li gestisce lo store).
 iOS richiede un account Apple Developer a pagamento, quindi la CI non lo costruisce. Su un Mac
 con Xcode:
 
-1. `npx tauri ios init` (una volta), poi `npx tauri icon src-tauri/app-icon.svg --ios-color "#fbf3e6"`.
+1. `npx tauri ios init` (una volta), poi copia le icone già pronte:
+   `cp src-tauri/icons/ios/AppIcon-*.png src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/`
+   (stessi nomi di file; vengono dal logo in `design/`, vedi la sezione *Rigenerare* di
+   [`design/README.md`](../design/README.md)). Non usare `npx tauri icon` senza `-o`: sovrascrive
+   le icone proprie di Windows e Android.
 2. In `src-tauri/tauri.conf.json` imposta `bundle.iOS.developmentTeam` (oppure la variabile
    `APPLE_DEVELOPMENT_TEAM`) con il tuo Team ID.
 3. `npx tauri ios build` produce un `.ipa` (con `--export-method app-store-connect` per lo store).
