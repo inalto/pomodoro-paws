@@ -73,9 +73,56 @@ jobs:
             echo 'PK_NOTES_EOF'
           } >> "$GITHUB_OUTPUT"
 
+  # The draft is created HERE, once, and every other job uploads to it by id. Letting each
+  # tauri-action matrix job create it (tagName + releaseDraft) races: two jobs that look for the
+  # draft before either has created it make two drafts with the same tag. A re-run reuses the
+  # draft; it stops if the tag already has a published release or more than one release.
+  release:
+    name: Draft release
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # list drafts (a read-only token does not see them) and create one
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+    steps:
+      - name: Find or create the draft
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          NOTES: ${{ needs.verify.outputs.notes }}
+          # A version with a hyphen (0.2.0-1) is a GitHub pre-release too, so that publishing it
+          # by mistake never makes it the "latest" release every installed app reads.
+          PRERELEASE: ${{ contains(needs.verify.outputs.version, '-') }}
+        run: |
+          TAG="v$VERSION"
+          FOUND=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\"")
+          COUNT=$(printf '%s\n' "$FOUND" | grep -c . || true)
+          if [ "$COUNT" -gt 1 ]; then
+            echo "::error title=Duplicate releases::$COUNT releases have the tag $TAG. Delete the extra drafts and re-run."
+            exit 1
+          elif [ "$COUNT" -eq 1 ]; then
+            read -r ID DRAFT <<< "$FOUND"
+            if [ "$DRAFT" != "true" ]; then
+              echo "::error title=Already published::The release $TAG is already published; this run would change it. Bump the version instead."
+              exit 1
+            fi
+            echo "Reusing draft $ID for $TAG."
+          else
+            ID=$(jq -n --arg tag "$TAG" --arg name "Pomodoro Paws $TAG" --arg body "$NOTES" \
+                --arg sha "$GITHUB_SHA" --argjson pre "$PRERELEASE" \
+                '{tag_name: $tag, target_commitish: $sha, name: $name, body: $body,
+                  draft: true, prerelease: $pre, generate_release_notes: true}' |
+              gh api -X POST "repos/$GITHUB_REPOSITORY/releases" --input - --jq '.id')
+            echo "Created draft $ID for $TAG."
+          fi
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+
   desktop:
     name: Desktop (${{ matrix.label }})
-    needs: verify
+    needs: [verify, release]
     permissions:
       contents: write # create the draft release and upload the installers
     strategy:
@@ -215,16 +262,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: v__VERSION__
-          releaseName: 'Pomodoro Paws v__VERSION__'
-          # The same text is the "notes" of latest.json (updater-json job), shown as text under "Novità".
-          releaseBody: ${{ needs.verify.outputs.notes }}
-          releaseDraft: true
-          # A version with a hyphen (0.2.0-1) is a GitHub pre-release too, so that publishing it
-          # by mistake never makes it the "latest" release every installed app reads.
-          prerelease: ${{ contains(needs.verify.outputs.version, '-') }}
-          generateReleaseNotes: true
-          releaseCommitish: ${{ github.sha }}
+          # The draft made once by the release job (name, notes, pre-release flag are set there).
+          releaseId: ${{ needs.release.outputs.id }}
           # The in-app update: each job uploads its update packages and their .sig files.
           # latest.json is NOT written here: four jobs rewriting it in turn can silently drop a
           # platform. The updater-json job below writes it once, from the final list of assets.
@@ -241,7 +280,7 @@ jobs:
   # signature, or when a signature is not bound to this version.
   updater-json:
     name: Update manifest (latest.json)
-    needs: [verify, desktop]
+    needs: [verify, release, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write # read the draft's assets and attach latest.json
@@ -260,14 +299,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.verify.outputs.version }}
           NOTES: ${{ needs.verify.outputs.notes }}
+          ID: ${{ needs.release.outputs.id }}
         run: |
-          TAG="v$VERSION"
-          ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
-            --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n 1)
-          if [ -z "$ID" ]; then
-            echo "::error::No release for $TAG found."
-            exit 1
-          fi
           WORK="$RUNNER_TEMP/updater-json"
           mkdir -p "$WORK/sigs"
           gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets" --paginate \
@@ -299,9 +332,9 @@ jobs:
   # continue-on-error: it must not block the desktop release.
   android:
     name: Android (APK + AAB)
-    needs: [verify, desktop]
+    needs: [verify, release, desktop]
     # Run even if a desktop job failed, but not if verification failed or the run was cancelled.
-    if: ${{ !cancelled() && needs.verify.result == 'success' }}
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.release.result == 'success' }}
     continue-on-error: true
     runs-on: ubuntu-22.04
     permissions:
@@ -402,19 +435,18 @@ jobs:
           path: ${{ env.ANDROID_OUT }}/*
           if-no-files-found: error
 
-      # Desktop jobs create the draft; the files are attached to it by id (a draft has no git tag
-      # yet, so `gh release upload <tag>` would not find it).
+      # The release job created the draft; the files are attached to it by id (a draft is not
+      # found by `gh release upload <tag>`). A re-run replaces files of the same name.
       - name: Attach to the draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ID: ${{ needs.release.outputs.id }}
         run: |
-          TAG="v${{ needs.verify.outputs.version }}"
-          ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
-            --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n 1)
-          if [ -z "$ID" ]; then
-            echo "::warning::No release for $TAG found (did the desktop jobs fail?). The files stay in the workflow artifacts."
-            exit 0
-          fi
+          for f in "$ANDROID_OUT"/*; do
+            OLD=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets" --paginate \
+              --jq ".[] | select(.name == \"$(basename "$f")\") | .id")
+            if [ -n "$OLD" ]; then gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$OLD"; fi
+          done
           for f in "$ANDROID_OUT"/*; do
             curl -fsS -X POST \
               -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \

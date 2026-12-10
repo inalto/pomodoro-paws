@@ -38,7 +38,9 @@ Italian version: [releasing.md](releasing.md).
    (`.dmg`), Linux x64 (`.AppImage`, `.deb`, `.rpm`), the update packages with their `.sig`
    signatures, then `latest.json` (written once by the **Update manifest** job, below), and the
    experimental Android job (`.apk`, `.aab`).
-6. Open *Releases*: there is a **draft** named "Pomodoro Paws v0.2.0" with generated notes.
+6. Open *Releases*: there is a **draft** named "Pomodoro Paws v0.2.0" with generated notes (the
+   **Draft release** job creates it once; the matrix jobs upload to it by id, so no duplicate
+   drafts; a re-run reuses it).
    Download and try at least one installer, edit the notes, then press **Publish**.
    Running the workflow by hand (*Actions > Release > Run workflow*) also creates a draft,
    using the version in `package.json`.
@@ -258,7 +260,7 @@ Details and the unproven iOS notification time-zone fix: [mobile.md](mobile.md).
 Most likely to need a fix, in this order: the Android job (SDK/NDK versions, `tauri android
 build --apk --aab` together, output file names); Linux AppImage bundling; the Windows
 certificate import and the `--config` arguments; the macOS keychain steps done by tauri-action;
-the `generateReleaseNotes` + draft combination; the **Update manifest** job (the names of the
+the **Draft release** job (`generate_release_notes` on a draft created through the API); the **Update manifest** job (the names of the
 files tauri-action uploads, which `scripts/updater-json.mjs` must recognise: it stops with the
 list of what it could not match); Pages on the first deploy (enable the source in settings first).
 

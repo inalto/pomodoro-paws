@@ -39,7 +39,9 @@ English version: [releasing.en.md](releasing.en.md).
    (`.dmg`), Linux x64 (`.AppImage`, `.deb`, `.rpm`), i pacchetti di aggiornamento con le loro
    firme `.sig`, poi `latest.json` (scritto una volta sola dal job **Update manifest**, sotto), e il
    job Android sperimentale (`.apk`, `.aab`).
-6. In *Releases* trovi una **bozza** "Pomodoro Paws v0.2.0" con le note generate. Scarica e prova
+6. In *Releases* trovi una **bozza** "Pomodoro Paws v0.2.0" con le note generate (la crea una volta
+   sola il job **Draft release**; i job della matrice caricano i file in quella, per id, così non
+   nascono bozze doppie; rilanciando il workflow la bozza viene riusata). Scarica e prova
    almeno un installer, rivedi le note e premi **Publish**. Anche l'avvio manuale (*Actions >
    Release > Run workflow*) crea una bozza, con la versione di `package.json`.
 7. **Solo dopo Publish** le app già installate vedono la nuova versione (sotto, "Aggiornamenti
@@ -268,7 +270,7 @@ Dettagli e la correzione del fuso orario delle notifiche iOS, non ancora provata
 Punti più probabili da correggere, in ordine: il job Android (versioni SDK/NDK, `tauri android
 build --apk --aab` insieme, nomi dei file prodotti); il bundle AppImage su Linux; l'import del
 certificato Windows e gli argomenti `--config`; i passi del portachiavi macOS fatti da
-tauri-action; la combinazione `generateReleaseNotes` + bozza; il job **Update manifest** (i nomi
+tauri-action; il job **Draft release** (`generate_release_notes` su una bozza creata via API); il job **Update manifest** (i nomi
 dei file caricati da tauri-action, che `scripts/updater-json.mjs` deve riconoscere: si ferma con
 l'elenco di ciò che non ha trovato); Pages al primo deploy (prima abilita la sorgente nelle
 impostazioni).
