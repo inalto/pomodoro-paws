@@ -94,7 +94,10 @@ commit `33485f8` (`git archive`), senza certificati di firma installati:
     `simctl` non la disegnano) e la barra di navigazione in basso finisce a 834 pt, sopra
     l'indicatore home, con lo sfondo della barra che arriva fino al bordo. Scorrendo una pagina
     lunga (Impostazioni) il contenuto passa però **sotto** la barra di stato trasparente:
-    nessun comando resta coperto, ma testo della pagina e ora di sistema si sovrappongono;
+    nessun comando resta coperto, ma testo della pagina e ora di sistema si sovrappongono. Da
+    allora una copertura fissa, nel colore dello sfondo della pagina, sta sopra l'area in alto
+    (vedi la nota più avanti sulla copertura), verificata solo con i test del browser e non
+    ancora nel simulatore;
   - **notifiche**: attivandole in Impostazioni compare la richiesta di permesso di iOS
     (accettata); con il focus a 1 minuto e l'app in background, la notifica "Focus completato.
     Tempo di pausa!" è comparsa **61,5 secondi dopo Start**, cioè all'ora giusta, con il
@@ -198,7 +201,9 @@ libreria Rust), `Assets.xcassets`, `LaunchScreen.storyboard`, `ExportOptions.pli
 il progetto Xcode; nella prova il contenuto è rimasto identico. Le librerie Rust finiscono in
 `Externals/`, l'app in `build/`, entrambe escluse. **Non rilanciare `tauri ios init`**: rimette
 le icone di esempio. Dopo un `tauri icon` controlla l'alfa delle icone del progetto
-(`sips -g hasAlpha …`). Se un aggiornamento di Tauri richiede di rigenerare il progetto, fallo in
+(`sips -g hasAlpha …`). Non lanciare mai `npx tauri icon` senza `-o` che punti a una cartella
+temporanea: sovrascrive le icone ritoccate a mano; le icone si generano da `design/` con
+`design/tools` (vedi `design/README.md`). Se un aggiornamento di Tauri richiede di rigenerare il progetto, fallo in
 una copia e confronta.
 
 ### Bordo a bordo
@@ -472,7 +477,12 @@ rete locale: va concesso, altrimenti l'app non raggiunge il dev server.
   sopra.
 - Le aree sicure (Dynamic Island, indicatore home) passano dalla CSS `env(safe-area-inset-*)`
   dell'interfaccia, che la WebView di iOS riporta: verificato nel simulatore (iPhone 18 Pro).
-  Scorrendo, il contenuto passa sotto la barra di stato, che è trasparente.
+  Scorrendo, il contenuto passa sotto la barra di stato, che è trasparente. Per questo l'app
+  ora mette una copertura fissa, nel colore dello sfondo della pagina, sopra l'area sicura in alto
+  (alta quanto `env(safe-area-inset-top)`, quindi 0 px su Android e dove non c'è area sicura): il
+  contenuto che scorre passa dietro la copertura invece di sovrapporsi all'ora di sistema, e le
+  anteprime fisse di Personalizza cominciano sotto l'area sicura. Provata solo con i test del
+  browser (Chromium, area sicura simulata); **non ancora ricontrollata nel simulatore iOS**.
 
 ## macOS
 

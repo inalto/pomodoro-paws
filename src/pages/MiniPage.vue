@@ -7,6 +7,7 @@ import { formatClock } from '@/format';
 import { t } from '@/i18n';
 import { closeMini } from '@/mini';
 import { app, pause, progress, resume, start } from '@/stores/app';
+import { miniOpacityHere, surfaceOpacity } from '@/translucency';
 import type { CharacterState } from '@/types';
 
 const props = withDefaults(defineProps<{
@@ -28,6 +29,14 @@ const errorMessage = ref('');
 let view: Window | null = null;
 let errorTimer: ReturnType<typeof setTimeout> | undefined;
 let leaving = false;
+
+/** Panel opacity (Personalizza → Trasparenza): 100 = the opaque square it has always been. The time
+ *  and the phase keep a plate of at least SURFACE_FLOOR, so they stay AA over any desktop. Plain
+ *  numbers (0 … 1) for CSS `opacity`, which every WebKit the mini window can run in understands. */
+const panel = computed(() => miniOpacityHere(props.pip));
+const panelStyle = computed(() => (panel.value < 100
+  ? { '--pk-panel': String(panel.value / 100), '--pk-readout': String(surfaceOpacity(panel.value) / 100) }
+  : undefined));
 
 const status = computed(() => app.timer.status);
 const clock = computed(() => formatClock(app.remainingMs));
@@ -147,7 +156,8 @@ onBeforeUnmount(() => {
   <main ref="root" class="mini" :aria-label="t.mini.label">
     <div
       class="mini-card"
-      :class="{ 'is-active': hovered || focused, 'is-paused': status === 'paused' }"
+      :class="{ 'is-active': hovered || focused, 'is-paused': status === 'paused', 'is-translucent': panel < 100 }"
+      :style="panelStyle"
       data-test="mini-card"
       data-tauri-drag-region="deep"
       @mouseenter="hovered = true"
@@ -172,22 +182,24 @@ onBeforeUnmount(() => {
         <CharacterView :config="app.prefs.character" :state="characterState" :size="characterSize" interactive />
       </div>
 
-      <div class="mini-time" role="timer" :aria-label="t.mini.timeLeft(clock)" data-test="mini-time" data-tauri-drag-region>{{ clock }}</div>
+      <div class="mini-readout" data-test="mini-readout" data-tauri-drag-region>
+        <div class="mini-time" role="timer" :aria-label="t.mini.timeLeft(clock)" data-test="mini-time" data-tauri-drag-region>{{ clock }}</div>
 
-      <div class="mini-phase" role="status" data-test="mini-phase" data-tauri-drag-region>
-        <svg
-          v-if="status === 'paused'"
-          class="mini-phase-glyph"
-          data-test="mini-paused-glyph"
-          viewBox="0 0 12 12"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <rect x="2" y="1.5" width="3" height="9" rx="1" />
-          <rect x="7" y="1.5" width="3" height="9" rx="1" />
-        </svg>
-        <span v-else class="mini-phase-dot" aria-hidden="true" />
-        {{ phaseLabel }}
+        <div class="mini-phase" role="status" data-test="mini-phase" data-tauri-drag-region>
+          <svg
+            v-if="status === 'paused'"
+            class="mini-phase-glyph"
+            data-test="mini-paused-glyph"
+            viewBox="0 0 12 12"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <rect x="2" y="1.5" width="3" height="9" rx="1" />
+            <rect x="7" y="1.5" width="3" height="9" rx="1" />
+          </svg>
+          <span v-else class="mini-phase-dot" aria-hidden="true" />
+          {{ phaseLabel }}
+        </div>
       </div>
 
       <div class="mini-controls" role="group" :aria-label="t.mini.controls">
@@ -266,6 +278,59 @@ html.pk-mini-pip body {
   cursor: grab;
 }
 .mini-card:active { cursor: grabbing; }
+/* A see-through panel: only the square and its edge fade. They move to a layer of their own under
+   everything else, faded with `opacity` (a plain number in --pk-panel). Not with color-mix(): the
+   mini window runs in the system WebKit on macOS and Linux, and where that is older than color-mix()
+   a background made with it would be dropped altogether, taking the plate below with it. If the
+   number is missing, `opacity` stays 1: the panel is opaque, never gone. The edge moves from the
+   card to the layer, and the padding grows by the same pixel, so nothing inside moves. */
+.mini-card.is-translucent {
+  z-index: 0; /* a stacking context of its own: the layer stays under the content */
+  border-width: 0;
+  padding: calc(6vmin + 1px) calc(5vmin + 1px) calc(5vmin + 1px);
+  background: transparent;
+}
+.mini-card.is-translucent::before,
+.is-translucent .mini-readout::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  box-sizing: border-box;
+  background: var(--surface);
+  pointer-events: none;
+}
+.mini-card.is-translucent::before {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border: 1px solid var(--border);
+  border-radius: inherit;
+  opacity: var(--pk-panel);
+}
+
+/* Time and phase. In a see-through panel they get a plate at least SURFACE_FLOOR opaque (the number
+   in --pk-readout), wider than they are, without moving them: the layout is the same as on the
+   opaque panel. */
+.mini-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6vmin;
+  max-width: 100%;
+}
+.is-translucent .mini-readout {
+  position: relative;
+  z-index: 0;
+}
+.is-translucent .mini-readout::before {
+  top: -3vmin;
+  right: -3vmin;
+  bottom: -3vmin;
+  left: -3vmin;
+  border-radius: 7vmin;
+  opacity: var(--pk-readout);
+}
 
 .mini-ring {
   position: absolute;
@@ -371,6 +436,9 @@ html.pk-mini-pip body {
 }
 
 @media (forced-colors: active) {
+  /* High contrast themes choose their own colours: never let the desktop through behind the text. */
+  .mini-card.is-translucent::before,
+  .is-translucent .mini-readout::before { opacity: 1; }
   .mini-ring-value { stroke: Highlight; }
   .mini-btn:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
 }

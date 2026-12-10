@@ -5,6 +5,8 @@ import { APP_NAME, APP_VERSION, AUTHOR, REPO_URL } from '@/config';
 import { t } from '@/i18n';
 import { miniSupported } from '@/mini';
 import { updatesSupported } from '@/updates';
+import logoLight from '@/assets/logo-mark.svg';
+import logoDark from '@/assets/logo-mark-dark.svg';
 
 const a = t.about;
 const bundled = listBundledCharacters();
@@ -20,6 +22,9 @@ const privacy = updatesSupported() ? a.privacyDesktop : a.privacy;
 <template>
   <main class="page about">
     <header class="head">
+      <!-- Decorative: the product name is the heading. Light and dark marks swap on the theme attribute. -->
+      <img class="logo logo-light" :src="logoLight" alt="" width="96" height="96" />
+      <img class="logo logo-dark" :src="logoDark" alt="" width="96" height="96" />
       <h1 class="page-title">{{ APP_NAME }}</h1>
       <p class="muted version">{{ a.version(APP_VERSION) }}</p>
     </header>
@@ -105,6 +110,21 @@ const privacy = updatesSupported() ? a.privacyDesktop : a.privacy;
 </template>
 
 <style scoped>
+.logo {
+  display: block;
+  width: 96px;
+  height: 96px;
+  margin-bottom: var(--sp-3);
+}
+.logo-dark {
+  display: none;
+}
+:global(:root[data-theme='dark']) .logo-light {
+  display: none;
+}
+:global(:root[data-theme='dark']) .logo-dark {
+  display: block;
+}
 .head {
   margin-bottom: var(--sp-4);
 }

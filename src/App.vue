@@ -12,12 +12,14 @@ import { connectAudio } from '@/audio';
 import { useDocumentTitle } from '@/composables/useDocumentTitle';
 import { useNotifications } from '@/composables/useNotifications';
 import { useTheme } from '@/composables/useTheme';
+import { getBackground } from '@/backgrounds';
 import { t } from '@/i18n';
 import { notifications as notices } from '@/i18n/it/notifications';
 import { miniSupported, openMini } from '@/mini';
 import { app, initApp, onEvent, pause, reset, resume, skip, skipDiscardsWork, start } from '@/stores/app';
 import { toast } from '@/toast';
 import { installUpdates } from '@/updates';
+import { useTranslucency } from '@/translucency';
 
 const route = useRoute();
 const router = useRouter();
@@ -34,6 +36,16 @@ watchEffect(() => {
   if (!routeReady.value) return; // until then main.ts has made a first guess from the address
   if (bare.value) document.documentElement.dataset.bare = 'true';
   else delete document.documentElement.dataset.bare;
+});
+
+// See-through page background (desktop app on Windows, Personalizza → Sfondo → Trasparenza).
+// The mini window fades its own panel instead (MiniPage).
+useTranslucency(computed(() => routeReady.value && !bare.value));
+
+/** The flat colour of the page background, for the cover under the status bar (phones). */
+const pageBase = computed(() => {
+  const background = getBackground(app.prefs.background.id);
+  return background.css(app.prefs.background.color ?? background.color, isDark.value)['background-color'];
 });
 
 // --- Small helpers ------------------------------------------------------------
@@ -258,6 +270,9 @@ onBeforeUnmount(() => {
       <a class="skip-link" href="#main" @click.prevent="skipToMain">{{ t.timer.shell.skipLink }}</a>
 
       <BackgroundLayer :dark="isDark" />
+      <!-- Phones with content drawn under a see-through status bar (iOS): the page scrolls behind
+           this strip instead of under the system clock. Zero pixels high where there is no such bar. -->
+      <div class="safe-top" :style="{ backgroundColor: pageBase }" aria-hidden="true" data-test="safe-top" />
 
       <div class="shell">
         <div class="shell-nav">
@@ -398,6 +413,17 @@ onBeforeUnmount(() => {
   transform: translateY(-300%);
 }
 .skip-link:focus { transform: none; }
+
+/* Above the page (z-index 1), below the skip link, toasts and dialogs. */
+.safe-top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  height: env(safe-area-inset-top, 0px);
+  pointer-events: none;
+}
 
 /* Phones: page above, tab bar stuck to the bottom (first in the source, so first for the keyboard). */
 .shell {

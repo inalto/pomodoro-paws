@@ -156,4 +156,16 @@ export const customize = {
     tint: 'Tinta dello sfondo',
     resetTint: 'Ripristina tinta',
   },
+
+  /** See-through backgrounds (desktop app only). */
+  translucency: {
+    title: 'Trasparenza',
+    hint: 'Lascia intravedere il desktop dietro lo sfondo. Personaggio, tempo, testi e pulsanti restano pieni, su un fondo che li tiene leggibili. 100% è l’aspetto normale.',
+    app: 'Opacità dello sfondo dell’app',
+    appHint: 'Le schede con i testi restano quasi piene.',
+    mini: 'Opacità del riquadro della mini finestra',
+    miniHint: 'A 0% restano solo il personaggio e il tempo.',
+    /** Readout and spoken value of a slider. */
+    value: (percent: number) => (percent >= 100 ? `${percent}%, opaco` : `${percent}%`),
+  },
 };

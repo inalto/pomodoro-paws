@@ -55,6 +55,39 @@ tablecloth), **Alba** (dawn), **Finestra con pioggia** (window with rain), **Men
 the tint follows you from one background to the next, and **Ripristina tinta** (reset tint) removes
 it.
 
+### Transparency
+
+Right after the backgrounds, in **Personalizza → Sfondo**, the **Trasparenza** (transparency) block
+lets you see the desktop behind the app. It has one or two sliders, with the value in percent next
+to them (in steps of 5 %); the effect shows at once and saves itself. 100 % is the normal look, and
+the starting value.
+
+- **Opacità dello sfondo dell'app** (app background opacity, 30 % to 100 %): fades the main
+  window's background. Cards, navigation, buttons, fields, dialogs and toasts stay at least 92 %
+  solid, and text that sits directly on the page (titles, intros, the day switcher in History) gets
+  a small plate in the same colour as the cards.
+- **Opacità del riquadro della mini finestra** (mini window panel opacity, 0 % to 100 %): fades the
+  square around the character. At 0 % only the character and the time are left; the time and the
+  phase sit on a plate that is at least 92 % solid. The character never fades. See
+  [Mini window](Mini-Window).
+
+**Where it is.** Only in the desktop app. The mini window's slider is there on Windows, macOS and
+Linux; the main window's slider **only on Windows**. In the browser and in the phone apps the block
+is not shown (a web page cannot be transparent, and a phone has no desktop behind it).
+
+**Legibility.** A translucent area over any desktop shows a colour somewhere between "the surface
+over black" and "the surface over white", because every desktop pixel lies between the two. So
+everything that carries text stays at least 92 % opaque: at that minimum every text colour, in both
+the light and the dark theme, keeps AA contrast (at least 4.5:1) over black and over white, so over
+any desktop, moving or colourful. This is a calculation, checked by a test on the app's colours; it
+is not a measurement over your desktop.
+
+**What has been tried.** On Windows: window styles and frame the same as before, maximise and
+restore, and the pages with the slider at its lowest, with contrast measured in a browser over black
+and white. **Not yet looked at** on a screen: the result over a real desktop, snapping to an edge,
+the shadow and the startup. Nothing has been tried on macOS or Linux: there the main window stays
+opaque and its slider is not shown.
+
 ## Theme and motion
 
 In **Impostazioni → Aspetto** (settings, appearance):

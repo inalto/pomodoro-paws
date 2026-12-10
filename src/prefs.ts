@@ -1,6 +1,6 @@
 // Defaults and normalization for UI preferences (stored by the core as an opaque blob).
 import { normalizeImportedCharacters } from '@/characters/transfer';
-import type { CharacterConfig, Prefs, UpdatePrefs } from '@/types';
+import type { AppearancePrefs, CharacterConfig, Prefs, UpdatePrefs } from '@/types';
 import { parseVersion } from '@/updates/version';
 
 export const DEFAULT_CHARACTER: CharacterConfig = { id: 'cat', colors: {}, variants: {} };
@@ -25,6 +25,30 @@ export function defaultPrefs(): Prefs {
     shortcuts: true,
     importedCharacters: {},
     updates: defaultUpdatePrefs(),
+    appearance: defaultAppearancePrefs(),
+  };
+}
+
+/** Both windows look exactly as they always did: nothing shows through. */
+export function defaultAppearancePrefs(): AppearancePrefs {
+  return { appOpacity: APP_OPACITY.default, miniOpacity: MINI_OPACITY.default };
+}
+
+/** The range of each opacity, in whole percent. */
+export const APP_OPACITY = { min: 30, max: 100, default: 100 } as const;
+export const MINI_OPACITY = { min: 0, max: 100, default: 100 } as const;
+
+/** A stored percentage: a finite number, rounded and clamped to the range; anything else is the default. */
+function percent(raw: unknown, range: { min: number; max: number; default: number }): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return range.default;
+  return Math.min(range.max, Math.max(range.min, Math.round(raw)));
+}
+
+function appearancePrefs(raw: unknown): AppearancePrefs {
+  const stored = isObject(raw) ? raw : {};
+  return {
+    appOpacity: percent(stored.appOpacity, APP_OPACITY),
+    miniOpacity: percent(stored.miniOpacity, MINI_OPACITY),
   };
 }
 
@@ -135,6 +159,8 @@ function normalize(raw: unknown): Prefs {
   p.importedCharacters = normalizeImportedCharacters(stored.importedCharacters);
   // A stored value that is not an object at all is damage, not a first run (which is `null`).
   p.updates = updatePrefs(raw === null || raw === undefined || isObject(raw) ? stored.updates : null);
+  // Whole percentages inside their ranges; a damaged value means "as it always looked" (opaque).
+  p.appearance = appearancePrefs(stored.appearance);
   return p;
 }
 

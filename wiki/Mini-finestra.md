@@ -37,6 +37,12 @@ primo piano, assente dalla barra delle applicazioni e presente su ogni desktop v
   uno schermo collegato. La prima volta compare nell'angolo in basso a destra.
 - Su Linux con Wayland il sistema può ignorare «sempre in primo piano», e la finestra può finire
   dietro le altre. Dipende dal sistema, non dall'app.
+- Il riquadro quadrato attorno al personaggio può diventare trasparente: in **Personalizza → Sfondo
+  → Trasparenza**, **Opacità del riquadro della mini finestra** (da 100 %, com'è sempre stato, a
+  0 %, dove restano solo il personaggio e il tempo). Tempo e fase stanno su una piastrina piena
+  almeno al 92 %, e il personaggio non sfuma mai. Vale su Windows, macOS e Linux; nel browser (la
+  finestra Picture-in-Picture) e sul telefono non c'è. Dettagli e limiti in
+  [Personaggi e sfondi](Personaggi-e-sfondi).
 
 ## Nel browser
 

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="226 138 800 800" width="800" height="800">
+  <title>Pomodoro Paws</title>
+  <!-- Pomodoro Paws logo (c) Alain Martini. Coordinates: 1254-unit design grid, see design/README.md. -->
+  <defs>
+  <linearGradient id="pm-case" x1="0.25" y1="0" x2="0.6" y2="1">
+    <stop offset="0" stop-color="#ef4b2e"/><stop offset="0.5" stop-color="#d8332c"/><stop offset="1" stop-color="#9d1527"/>
+  </linearGradient>
+  <linearGradient id="pm-dial" x1="0.2" y1="0.1" x2="0.8" y2="1">
+    <stop offset="0" stop-color="#ea4530"/><stop offset="1" stop-color="#cd2a2b"/>
+  </linearGradient>
+  <mask id="pm-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="1254" height="1254">
+    <rect width="1254" height="1254" fill="#fff"/>
+    <path d="M623.5 483A230.5 230.5 0 0 1 844.5 778.8A130 130 0 0 1 719.9 872C687.1 872 655.3 865 623.5 865C591.7 865 559.9 872 527.1 872A130 130 0 0 1 402.5 778.8A230.5 230.5 0 0 1 623.5 483ZM581 413h90a18 18 0 0 1 18 18v12a18 18 0 0 1 -18 18h-90a18 18 0 0 1 -18 -18v-12a18 18 0 0 1 18 -18ZM597 455h58v40h-58Z" stroke="#000" stroke-width="40" stroke-linejoin="round"/>
+  </mask>
+  </defs>
+  <!-- toe pads, cut by a 20-unit gap around the stopwatch -->
+  <g fill="#262e3c" mask="url(#pm-gap)">
+    <ellipse cx="497" cy="340" rx="107" ry="136" transform="rotate(-3 497 340)"/>
+    <ellipse cx="755" cy="340" rx="107" ry="136" transform="rotate(3 755 340)"/>
+    <ellipse cx="338" cy="519" rx="90" ry="110" transform="rotate(-27 338 519)"/>
+    <ellipse cx="914" cy="519" rx="90" ry="110" transform="rotate(27 914 519)"/>
+  </g>
+  <!-- stopwatch = main pad: crown, case, dial -->
+  <path fill="#df382e" d="M581 413h90a18 18 0 0 1 18 18v12a18 18 0 0 1 -18 18h-90a18 18 0 0 1 -18 -18v-12a18 18 0 0 1 18 -18ZM597 455h58v40h-58Z"/>
+  <path fill="url(#pm-case)" d="M623.5 483A230.5 230.5 0 0 1 844.5 778.8A130 130 0 0 1 719.9 872C687.1 872 655.3 865 623.5 865C591.7 865 559.9 872 527.1 872A130 130 0 0 1 402.5 778.8A230.5 230.5 0 0 1 623.5 483Z"/>
+  <circle cx="626" cy="688" r="174" fill="url(#pm-dial)"/>
+  <path fill="#fff" d="M454.5 648.4A176 176 0 0 1 736.8 551.2A207 207 0 0 0 454.5 648.4Z"/>
+  <g stroke="#fff" stroke-linecap="round">
+    <path stroke-width="19" d="M626 546.5V570.5M626 796.5V820.5M469.5 688H492.5M760.5 688H784.5"/>
+    <path stroke-width="22" d="M626 688L719 597"/>
+  </g>
+  <circle cx="626" cy="688" r="29.5" fill="#fff"/>
+</svg>

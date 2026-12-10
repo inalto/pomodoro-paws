@@ -32,6 +32,12 @@ function expectValid(p: Prefs): void {
   expect(p.background.color === null || /^#?[0-9a-f]{3,6}$/i.test(p.background.color)).toBe(true);
   expect(typeof p.askDailyGoal).toBe('boolean');
   expect(typeof p.shortcuts).toBe('boolean');
+  for (const key of ['appOpacity', 'miniOpacity'] as const) {
+    expect(Number.isInteger(p.appearance[key])).toBe(true);
+    expect(p.appearance[key]).toBeLessThanOrEqual(100);
+  }
+  expect(p.appearance.appOpacity).toBeGreaterThanOrEqual(30);
+  expect(p.appearance.miniOpacity).toBeGreaterThanOrEqual(0);
   expect(Number.isInteger(p.defaultGoal)).toBe(true);
   expect(Object.prototype.toString.call(p.importedCharacters)).toBe('[object Object]');
   for (const [id, entry] of Object.entries(p.importedCharacters)) {
@@ -214,5 +220,38 @@ describe('normalizePrefs: update preferences', () => {
     expect(p.updates).toEqual({ check: false, lastCheckMs: null, skippedVersion: null, notifiedVersion: null });
     expect(normalizePrefs({ updates: { skippedVersion: 'x'.repeat(10_000) } }).updates.skippedVersion).toBeNull();
     expect(normalizePrefs({ updates: { lastCheckMs: 12.7 } }).updates.lastCheckMs).toBe(12);
+  });
+});
+
+describe('normalizePrefs: see-through windows', () => {
+  it('defaults to both windows as they always looked (opaque)', () => {
+    expect(defaultPrefs().appearance).toEqual({ appOpacity: 100, miniOpacity: 100 });
+    // Prefs saved by a version without the option.
+    expect(normalizePrefs({ theme: 'dark' }).appearance).toEqual({ appOpacity: 100, miniOpacity: 100 });
+  });
+
+  it('keeps whole percentages inside their ranges', () => {
+    expect(normalizePrefs({ appearance: { appOpacity: 30, miniOpacity: 0 } }).appearance).toEqual({ appOpacity: 30, miniOpacity: 0 });
+    expect(normalizePrefs({ appearance: { appOpacity: 72.6, miniOpacity: 44.4 } }).appearance).toEqual({ appOpacity: 73, miniOpacity: 44 });
+    // The app never goes below 30 %; neither goes past 100 % or below 0 %.
+    expect(normalizePrefs({ appearance: { appOpacity: 0, miniOpacity: -5 } }).appearance).toEqual({ appOpacity: 30, miniOpacity: 0 });
+    expect(normalizePrefs({ appearance: { appOpacity: 250, miniOpacity: 1e9 } }).appearance).toEqual({ appOpacity: 100, miniOpacity: 100 });
+  });
+
+  it.each([
+    ['null', null],
+    ['an array', [40, 0]],
+    ['a string', '40'],
+    ['values of the wrong type', { appOpacity: '40', miniOpacity: null }],
+    ['values that are not numbers', { appOpacity: Number.NaN, miniOpacity: Infinity }],
+    ['nested objects', { appOpacity: { value: 40 }, miniOpacity: [0] }],
+  ])('a damaged value (%s) means opaque, never see-through', (_name, raw) => {
+    const p = normalizePrefs({ appearance: raw });
+    expectValid(p);
+    expect(p.appearance).toEqual({ appOpacity: 100, miniOpacity: 100 });
+  });
+
+  it('keeps one valid field when the other is damaged', () => {
+    expect(normalizePrefs({ appearance: { appOpacity: 50, miniOpacity: 'x' } }).appearance).toEqual({ appOpacity: 50, miniOpacity: 100 });
   });
 });

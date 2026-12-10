@@ -40,6 +40,17 @@
   color: var(--text);
 }
 
+/* A see-through window (src/translucency.ts): the few texts that sit on the page itself, not on a
+   card, get a plate of the same surface (at least 92 % opaque), so no text ever lies on the faded
+   page background. The spread shadow widens the plate without moving the text. */
+:root[data-translucent='true'] :is(.page > .page-title, .page > .intro, .page > header, .page > p, .page > nav) {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  box-shadow: 0 0 0 var(--sp-2) var(--surface);
+}
+
 .section-title {
   margin: 0 0 var(--sp-2);
   font-size: var(--fs-lg);

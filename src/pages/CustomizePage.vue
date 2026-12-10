@@ -33,6 +33,7 @@ import CharacterPicker from '@/components/CharacterPicker.vue';
 import CharacterView from '@/components/CharacterView.vue';
 import ColorSwatches from '@/components/ColorSwatches.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import TranslucencyControls from '@/components/TranslucencyControls.vue';
 import VariantPicker from '@/components/VariantPicker.vue';
 import { t } from '@/i18n';
 import { commitPrefs } from '@/commit';
@@ -338,6 +339,7 @@ function saveBackground(background: BackgroundPrefs) {
         <section class="card section" aria-labelledby="cus-background">
           <h2 id="cus-background" class="section-title">{{ c.background.title }}</h2>
           <BackgroundPicker :model-value="app.prefs.background" :dark="dark" @update:model-value="saveBackground" />
+          <TranslucencyControls />
         </section>
       </div>
     </div>
@@ -405,7 +407,8 @@ function saveBackground(background: BackgroundPrefs) {
 }
 .mini-preview {
   position: sticky;
-  top: var(--sp-2);
+  /* Below the status bar of a phone that draws the page under it (App.vue covers that strip). */
+  top: calc(env(safe-area-inset-top, 0px) + var(--sp-2));
   z-index: 5;
   display: grid;
   place-items: center;
@@ -536,7 +539,7 @@ function saveBackground(background: BackgroundPrefs) {
   }
   .preview {
     position: sticky;
-    top: var(--sp-4);
+    top: calc(env(safe-area-inset-top, 0px) + var(--sp-4));
   }
   .mini-preview { display: none; }
 }

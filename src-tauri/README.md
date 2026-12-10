@@ -134,6 +134,34 @@ senza effetto, perché lo sfondo trasparente è sempre disponibile. Resta vero c
 trasparenza usa un'API privata di WebKit, che Apple non accetta sul Mac App Store: per quella
 distribuzione la mini finestra andrebbe resa opaca (`"transparent": false`).
 
+**Sfondi trasparenti** (*Personalizza → Sfondo → Trasparenza*, `src/translucency.ts`).
+
+- *Mini finestra*: è già trasparente su tutti i desktop; il cursore sfuma solo il riquadro
+  attorno al personaggio (100 % = com'è sempre stata, 0 % = solo personaggio e tempo). Tempo e
+  fase restano su una piastrina opaca almeno al 92 %. Riquadro e piastrina sono livelli dipinti
+  col colore della superficie e sfumati con `opacity` (un numero), non con `color-mix()`: la mini
+  finestra gira nel WebKit di sistema su macOS e Linux, e dove è più vecchio di `color-mix()`
+  (Safari 16.2) uno sfondo scritto così sparirebbe del tutto, piastrina compresa, lasciando il
+  tempo direttamente sul desktop.
+- *Finestra principale*: solo su **Windows** `open_main` la costruisce trasparente
+  (`main_window_config`; la finestra di tao usa `DwmEnableBlurBehindWindow` con una regione vuota)
+  e **nascosta**; appena costruita (la webview nasce durante `build()`) dà alla webview uno sfondo
+  opaco nel colore della pagina (`--bg` del tema di sistema) e solo allora la mostra. Così al
+  100 % il desktop non si vede mai, nemmeno prima che la pagina si disegni (misurato su questo PC,
+  build di debug: la finestra compare circa 0,15 s prima del primo disegno, con lo sfondo opaco;
+  prima compariva circa 0,5 s prima, con lo sfondo predefinito di WebView2). La pagina rende
+  trasparente lo sfondo della webview solo mentre l'opacità è sotto il 100 %, e lo rimette opaco
+  al ritorno al 100 % (permesso `core:webview:allow-set-webview-background-color`, solo `main`, solo Windows:
+  `capabilities/translucency.json`). Sotto il 100 % sfuma solo lo sfondo della pagina; schede,
+  navigazione, pulsanti e le piastrine dei titoli restano opachi almeno al 92 %, che tiene ogni
+  testo AA sopra un desktop nero e sopra uno bianco (quindi sopra qualsiasi cosa: ogni pixel sta
+  fra i due). Su macOS e Linux la finestra principale resta opaca e il cursore non compare: non è
+  stato provato lì (cornice, ombra e trascinamento con una finestra decorata trasparente; su
+  Linux serve un compositor), e su macOS renderebbe trasparente con l'API privata anche la
+  finestra principale, con lo stesso limite per il Mac App Store.
+- Nessun effetto di sistema (acrilico, mica, vibrancy): costano su ogni versione di Windows in
+  modo diverso e non servono alla leggibilità, che è garantita dalle superfici al 92 %.
+
 **Limiti di piattaforma.** Su Linux con Wayland il compositor può ignorare "sempre in primo
 piano" e la posizione scelta dall'app. Su macOS una finestra normale non compare sopra le
 app a schermo intero.

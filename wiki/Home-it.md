@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/inalto/pomodoro-paws/main/design/logo-horizontal.svg" alt="Pomodoro Paws" width="320">
+
 [English](Home) · **Italiano**
 
 # Pomodoro Paws

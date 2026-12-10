@@ -198,3 +198,38 @@ for (const viewport of [{ width: 412, height: 823 }, { width: 360, height: 640 }
     expect(end.violations.map((v) => v.nodes.map((n) => n.target.join(' ')))).toEqual([]);
   });
 }
+
+test('phone with a see-through status bar (iOS): a long page scrolls behind a cover, never under the clock', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cdp = await page.context().newCDPSession(page);
+  // What iOS reports under its status bar with viewport-fit=cover.
+  await cdp.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: { top: 47, topMax: 47, bottom: 34, bottomMax: 34, left: 0, leftMax: 0, right: 0, rightMax: 0 } } as never);
+  await openApp(page);
+  await goTo(page, 'settings');
+  const strip = await page.evaluate(() => {
+    const cover = document.querySelector<HTMLElement>('[data-test="safe-top"]')!;
+    const r = cover.getBoundingClientRect();
+    return { top: r.top, height: r.height, color: getComputedStyle(cover).backgroundColor };
+  });
+  expect(strip.top).toBe(0);
+  expect(strip.height).toBe(47);
+  expect(strip.color, 'painted, not see-through').toMatch(/^rgb\(/);
+
+  // At the top the title starts below the strip; scrolled, the page passes under the cover.
+  expect(await page.locator('main h1').evaluate((h) => h.getBoundingClientRect().top)).toBeGreaterThanOrEqual(47);
+  await page.locator('.shell-main').evaluate((el) => el.scrollBy(0, 600));
+  const hit = await page.evaluate(() => {
+    // Hit testing skips `pointer-events: none`: let it see the cover, to learn what is on top.
+    document.querySelector<HTMLElement>('[data-test="safe-top"]')!.style.pointerEvents = 'auto';
+    const at = document.elementFromPoint(195, 20);
+    return at?.getAttribute('data-test') ?? at?.className ?? null;
+  });
+  expect(hit, 'what is drawn under the status bar').toBe('safe-top');
+});
+
+test('no status bar (desktop, Android): the cover takes no room at all', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 823 });
+  await openApp(page);
+  const height = await page.locator('[data-test="safe-top"]').evaluate((el) => el.getBoundingClientRect().height);
+  expect(height).toBe(0);
+});

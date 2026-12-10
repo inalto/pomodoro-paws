@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="design/logo-dark.svg">
+    <img src="design/logo.svg" width="320" alt="Logo di Pomodoro Paws: un'impronta di zampa il cui cuscinetto è un cronometro rosso">
+  </picture>
+</p>
+
 # Pomodoro Paws
 
 Un timer Pomodoro a tema gatto, caldo e minimale, per studiare o lavorare in sessioni di
@@ -18,6 +25,9 @@ Android e iOS, più una versione web statica.
   principali.
 - **Personaggi**: 6 animali e 4 piante, tutti originali, personalizzabili in colori e forme;
   gli occhi seguono il puntatore. Sfondi e tema chiaro/scuro.
+- **Sfondi trasparenti** (app desktop): lo sfondo della finestra e il riquadro della
+  mini-finestra possono lasciar vedere il desktop; testi, tempo e pulsanti restano su superfici
+  opache almeno al 92 %, leggibili (AA) sopra qualsiasi cosa. La finestra principale solo su Windows.
 - **Personaggi da file**: aggiungi personaggi disegnati da altri (un file `.pkc.json`, oppure
   `character.svg` + `manifest.json`), dopo un'anteprima; esporta qualsiasi personaggio, così
   com'è o con i tuoi colori e le tue forme.
@@ -229,11 +239,24 @@ Il progetto è predisposto ma non include nulla di tutto questo.
 - Android: un APK di debug è stato costruito su Windows e provato in un emulatore Android 16
   (avvio, pagine, notifica di fine fase con l'app in background, a schermo spento e in Doze,
   dati dopo un arresto forzato). Non provati: telefoni veri, build di release firmata, Play
-  Store. iOS e macOS non sono ancora stati verificati: il Mac non era raggiungibile
-  (dettagli in [docs/mobile.md](docs/mobile.md)).
+  Store.
+- iOS: una build di debug per il simulatore è stata costruita su un Mac Apple Silicon
+  (macOS 27.2.1, Xcode 27.2) e provata nel simulatore iOS 27.2 (iPhone 18 Pro): pagine, conto
+  alla rovescia, aree sicure, notifica di fine fase con l'app in background, dati dopo la
+  chiusura. Non provati: iPhone veri, firma, IPA, TestFlight, App Store.
+- macOS: l'app (`.app` di debug arm64, non firmata) è stata solo **costruita** sullo stesso Mac,
+  non avviata (accesso solo via SSH, senza sessione grafica). Non provati: finestre, mini
+  finestra, notifiche, aggiornamenti, firma e notarizzazione, i pacchetti costruiti da GitHub
+  Actions. Dettagli in [docs/mobile.md](docs/mobile.md).
+- Sfondi trasparenti: la finestra principale diventa trasparente solo su Windows (su macOS e
+  Linux non è stato provato, e lì il cursore non compare). Su Windows sono provati con test e
+  misure (stili e cornice della finestra uguali a prima, ingrandisci/ripristina, permessi,
+  contrasto calcolato e misurato in Chromium sopra nero e bianco); il risultato a schermo sopra il
+  desktop vero, l'aggancio ai bordi e l'avvio non sono ancora stati guardati su uno schermo
+  sbloccato.
 - Su mobile non esiste la mini-finestra flottante: il sistema non la consente. Al suo posto
   l'app programma una notifica per la fine della fase (vista arrivare puntuale nell'emulatore
-  Android; su iOS non provata).
+  Android e nel simulatore iOS).
 - La versione web conserva lo storico in `localStorage` (circa 5 MB): per anni di storico
   conviene l'app nativa, o un export periodico.
 - I suoni sono sintetizzati: il timbro si regola dalle costanti in `src/audio`.

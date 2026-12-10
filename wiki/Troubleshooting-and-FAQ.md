@@ -157,6 +157,18 @@ data file) is not found by the new one. Export from the old one if you can, and 
 On Linux with Wayland the system may ignore "always on top". This depends on the compositor, not on
 the app.
 
+### The "Trasparenza" slider is missing, or the window is not transparent
+
+The **Personalizza → Sfondo → Trasparenza** block exists only in the desktop app, not in the browser
+or on a phone. The **mini window** slider is there on Windows, macOS and Linux; the **app
+background** slider (main window) is there **only on Windows**: on macOS and Linux the main window
+stays opaque because it has not been tried there, and on macOS transparency uses a private Apple API
+that the Mac App Store does not accept. On Linux a transparent window also needs a running
+compositor. If the slider is there but you cannot see the desktop, check that it is not at 100 % (the
+normal value, which shows nothing). The main window's minimum is 30 %, and the cards with text stay
+nearly solid anyway (at least 92 %) so they remain readable. Details in
+[Characters and backgrounds](Characters-and-Backgrounds).
+
 ### There is no mini window on my phone, or in my browser
 
 Phones do not allow a floating window, so there is none. In the browser the mini window needs

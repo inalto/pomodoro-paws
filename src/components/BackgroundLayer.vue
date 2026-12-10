@@ -24,6 +24,8 @@ const style = computed(() =>
   inset: 0;
   z-index: 0;
   pointer-events: none;
+  /* See-through windows (src/translucency.ts): the whole drawing fades, nothing else. */
+  opacity: var(--pk-bg-opacity, 1);
   transition: background-color var(--dur) var(--ease);
 }
 </style>

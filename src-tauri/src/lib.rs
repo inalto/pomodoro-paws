@@ -311,6 +311,7 @@ mod tests {
             include_str!("../capabilities/main.json"),
             include_str!("../capabilities/mini.json"),
             include_str!("../capabilities/updates.json"),
+            include_str!("../capabilities/translucency.json"),
         ]
         .iter()
         .flat_map(|file| {
@@ -330,6 +331,23 @@ mod tests {
             })
         })
         .collect()
+    }
+
+    #[test]
+    fn only_the_main_window_on_windows_may_make_its_webview_see_through() {
+        let granted = granted();
+        let background: Vec<_> = granted
+            .iter()
+            .filter(|(identifier, _, _)| identifier.contains("background-color"))
+            .collect();
+        assert_eq!(background.len(), 1, "{background:?}");
+        let (identifier, windows, platforms) = background[0];
+        assert_eq!(
+            identifier,
+            "core:webview:allow-set-webview-background-color"
+        );
+        assert_eq!(windows, &serde_json::json!(["main"]));
+        assert_eq!(platforms, &serde_json::json!(["windows"]));
     }
 
     #[test]

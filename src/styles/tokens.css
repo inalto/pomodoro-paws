@@ -138,3 +138,15 @@
   --success: #8fd19e;
   --overlay: rgba(0, 0, 0, 0.6);
 }
+
+/* ---------------------------------------------------------------------------
+   See-through windows (desktop app; src/translucency.ts). Additive: nothing above changes.
+   While <html data-translucent="true"> the surfaces that carry text keep at least the floor
+   opacity set in --pk-surface-mix (92 % or more), which keeps every text colour above AA over a
+   black and over a white desktop, and so over anything in between.
+   --------------------------------------------------------------------------- */
+:root { --surface-opaque: #fffaf2; }
+:root[data-theme='dark'] { --surface-opaque: #2f2823; }
+:root[data-translucent='true'] {
+  --surface: color-mix(in srgb, var(--surface-opaque) var(--pk-surface-mix, 100%), transparent);
+}

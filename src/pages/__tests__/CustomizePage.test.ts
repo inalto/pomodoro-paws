@@ -344,6 +344,13 @@ describe('CustomizePage — background', () => {
     expect(lastPatch()).toEqual({ background: { id: 'dots', color: null } });
     expect(wrapper.find<HTMLButtonElement>('.backgrounds button').element.disabled).toBe(true);
   });
+
+  it('offers no transparency in the browser build (only the desktop app can be see-through)', () => {
+    const wrapper = mount(CustomizePage);
+    expect(wrapper.find('.backgrounds').exists()).toBe(true);
+    expect(wrapper.find(tid('translucency')).exists()).toBe(false);
+    expect(wrapper.find('input[type=range]').exists()).toBe(false);
+  });
 });
 
 // --- Adding, exporting and removing characters --------------------------------

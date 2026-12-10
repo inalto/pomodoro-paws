@@ -525,8 +525,8 @@ mod mobile_alerts {
 
     /// `src-tauri/gen/android/app/src/main/res/drawable/ic_stat_paws.xml`.
     const ANDROID_STATUS_ICON: &str = "ic_stat_paws";
-    /// The tomato red of the app icon (`src-tauri/app-icon.svg`).
-    const ANDROID_ICON_COLOR: &str = "#D9553F";
+    /// The red of the app logo (`design/logo-mark.svg`).
+    const ANDROID_ICON_COLOR: &str = "#D8352B";
 
     pub fn scheduled<R: Runtime>(
         app: &AppHandle<R>,
@@ -541,7 +541,7 @@ mod mobile_alerts {
             // Android only (iOS ignores it): without it the plugin (2.8.1) picks an inbox
             // style with no lines, and the expanded notification shows the title alone.
             .large_body(alert.body)
-            // Android only: the status-bar icon (the cat face, a drawable of the Android
+            // Android only: the status-bar icon (the paw and stopwatch, a drawable of the Android
             // project) and its tint; without them the plugin shows the system "info" icon.
             // Per notification because the plugin's Rust side (2.8.1) accepts no
             // `plugins.notification` configuration: the app would not even start.

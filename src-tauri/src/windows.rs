@@ -20,6 +20,9 @@ use tauri::utils::config::WindowConfig;
 use tauri::{AppHandle, WebviewWindowBuilder, Window, WindowEvent};
 
 pub const MAIN: &str = "main";
+/// Whether the main window is built transparent. Must agree with `translucencySupport().app`
+/// in `src/translucency.ts` (Windows only), which decides whether the app slider is shown.
+const MAIN_TRANSPARENT: bool = cfg!(windows);
 #[cfg(any(desktop, test))]
 pub const MINI: &str = "mini";
 
@@ -38,7 +41,9 @@ fn window_config<'a>(app: &'a AppHandle, label: &str) -> tauri::Result<&'a Windo
 /// Tauri would build it by itself from the configuration file; it is built here to give
 /// it the one thing that file cannot say: its title follows the page's.
 pub fn open_main(app: &AppHandle) -> tauri::Result<()> {
-    let builder = WebviewWindowBuilder::from_config(app, window_config(app, MAIN)?)?;
+    let configured = window_config(app, MAIN)?;
+    let config = main_window_config(configured);
+    let builder = WebviewWindowBuilder::from_config(app, &config)?;
     #[cfg(desktop)]
     let builder = builder.on_document_title_changed(|window, document_title| {
         use tauri::Manager;
@@ -52,8 +57,61 @@ pub fn open_main(app: &AppHandle) -> tauri::Result<()> {
             eprintln!("[pk] could not update the window title: {error}");
         }
     });
-    builder.build()?;
+    let window = builder.build()?;
+    #[cfg(desktop)]
+    if config.transparent {
+        paint_then_show(&window, configured.visible)?;
+    }
+    #[cfg(not(desktop))]
+    let _ = window;
     Ok(())
+}
+
+/// The main window as [`open_main`] builds it: its description in `tauri.conf.json`, plus what
+/// that file cannot say for one platform only (it has no per-platform switch for one window).
+///
+/// See-through background (Personalizza → Trasparenza, `src/translucency.ts`): on Windows the
+/// window is transparent, and it starts hidden. [`paint_then_show`] gives its webview an opaque
+/// background in the colour of the page and only then shows it, so at 100 % nothing ever shows
+/// through, not even before the page has painted (half a second on a debug build). The page
+/// makes the webview see-through only while the user asks for it. Elsewhere nothing changes,
+/// and the page offers no app slider.
+fn main_window_config(configured: &WindowConfig) -> WindowConfig {
+    let mut config = configured.clone();
+    if MAIN_TRANSPARENT {
+        config.transparent = true;
+        config.visible = false;
+    }
+    config
+}
+
+/// Paints the webview of a window built hidden (see [`main_window_config`]) in the page colour
+/// of the system theme, then shows the window if the configuration wants it on screen. Building
+/// the window creates its webview synchronously, so the colour is there before the first frame.
+#[cfg(desktop)]
+fn paint_then_show(window: &tauri::WebviewWindow, visible: bool) -> tauri::Result<()> {
+    let dark = matches!(window.theme(), Ok(tauri::Theme::Dark));
+    let (r, g, b) = startup_background(dark);
+    let webview: &tauri::Webview = window.as_ref();
+    if let Err(error) = webview.set_background_color(Some(tauri::window::Color(r, g, b, 255))) {
+        eprintln!("[pk] could not paint the main window before its page: {error}");
+    }
+    if visible {
+        window.show()?;
+        let _ = window.set_focus();
+    }
+    Ok(())
+}
+
+/// The page colour (`--bg` in `src/styles/tokens.css`) of the light or the dark theme: what the
+/// main window shows until its page has painted.
+#[cfg(any(desktop, test))]
+fn startup_background(dark: bool) -> (u8, u8, u8) {
+    if dark {
+        (0x24, 0x1f, 0x1b)
+    } else {
+        (0xfb, 0xf3, 0xe6)
+    }
 }
 
 /// Brings the app to the front: the mini window if that is the one on screen, otherwise
@@ -621,6 +679,93 @@ mod tests {
             frontmost_label(true),
             super::MINI,
             "main stays hidden while the mini is shown"
+        );
+    }
+
+    #[test]
+    fn the_main_window_is_transparent_exactly_where_the_page_offers_the_app_slider() {
+        // Decided in code, per platform, not in the configuration file (which has no
+        // per-platform switch for one window).
+        assert!(configured_windows()[0].get("transparent").is_none());
+        let configured: tauri::utils::config::WindowConfig =
+            serde_json::from_value(configured_windows()[0].clone()).unwrap();
+        assert!(configured.visible && !configured.transparent);
+
+        // What `open_main` builds: transparent and hidden on Windows (it is shown once
+        // painted), exactly the configured window elsewhere.
+        let built = super::main_window_config(&configured);
+        assert_eq!(built.transparent, cfg!(windows));
+        assert_eq!(built.visible, !cfg!(windows));
+        let mut rest = built.clone();
+        rest.transparent = configured.transparent;
+        rest.visible = configured.visible;
+        assert_eq!(rest, configured, "nothing else changes");
+
+        // The page shows the app slider only where its user agent says Windows.
+        let page = include_str!("../../src/translucency.ts");
+        assert!(
+            page.contains("/Windows NT/i.test(navigator.userAgent)"),
+            "src/translucency.ts must offer the app slider on Windows only"
+        );
+    }
+
+    /// The source of the function that starts with `signature`, up to its closing brace.
+    fn function_body<'a>(source: &'a str, signature: &str) -> &'a str {
+        let start = source
+            .find(signature)
+            .unwrap_or_else(|| panic!("no `{signature}` in windows.rs"));
+        let len = source[start..]
+            .find("\n}\n")
+            .expect("the function ends with a closing brace at column 0");
+        &source[start..start + len]
+    }
+
+    #[test]
+    fn open_main_builds_that_window_and_shows_it_only_once_its_webview_is_painted() {
+        // Read from the source: `open_main` needs a real window system, and Tauri's mock runtime
+        // ignores `transparent` and `visible` (its builder drops them, `is_visible` is always
+        // true), so it cannot tell a hidden window from a shown one.
+        let source = include_str!("windows.rs");
+        let open_main = function_body(source, "pub fn open_main(");
+        let at = |body: &str, needle: &str| {
+            body.find(needle)
+                .unwrap_or_else(|| panic!("`{needle}` missing from:\n{body}"))
+        };
+        assert!(
+            at(open_main, "main_window_config(configured)")
+                < at(open_main, "WebviewWindowBuilder::from_config(app, &config)"),
+            "the window must be built from `main_window_config`"
+        );
+        assert!(
+            at(open_main, ".build()?") < at(open_main, "if config.transparent {"),
+            "a transparent (hidden) window must be painted and shown after it is built"
+        );
+        assert!(
+            at(open_main, "if config.transparent {")
+                < at(open_main, "paint_then_show(&window, configured.visible)?")
+        );
+
+        let paint = function_body(source, "fn paint_then_show(");
+        assert!(
+            at(paint, "set_background_color(Some(") < at(paint, "window.show()?"),
+            "the opaque page colour first, then the window"
+        );
+        assert!(at(paint, ", 255)))") > 0, "the startup colour is opaque");
+    }
+
+    #[test]
+    fn before_its_page_paints_the_main_window_shows_the_page_colour() {
+        let tokens = include_str!("../../src/styles/tokens.css");
+        let hex = |(r, g, b): (u8, u8, u8)| format!("#{r:02x}{g:02x}{b:02x};");
+        // Light: `--bg: var(--cream)`, dark: a colour of its own.
+        assert!(tokens.contains("--bg: var(--cream);"));
+        let light = format!("--cream: {}", hex(super::startup_background(false)));
+        assert!(tokens.contains(&light), "{light}");
+        let dark = format!("--bg: {}", hex(super::startup_background(true)));
+        assert!(tokens.contains(&dark), "{dark}");
+        assert_ne!(
+            super::startup_background(false),
+            super::startup_background(true)
         );
     }
 

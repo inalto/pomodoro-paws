@@ -258,6 +258,21 @@ export interface Prefs {
   importedCharacters: Record<string, ImportedCharacter>;
   /** The update notice (desktop app only; the browser build and the phone apps never check). */
   updates: UpdatePrefs;
+  /** See-through backgrounds (desktop app only, see `src/translucency.ts`). */
+  appearance: AppearancePrefs;
+}
+
+/**
+ * How much of the desktop shows through the windows of the desktop app. Only the background
+ * layers fade: the character, the digits, the text and the controls stay fully opaque, and the
+ * surfaces that carry text never go below `SURFACE_FLOOR` (src/translucency.ts).
+ */
+export interface AppearancePrefs {
+  /** Main window: opacity of the page background, an integer percentage, 30..100 (100 = opaque). */
+  appOpacity: number;
+  /** Mini window: opacity of the square panel behind the character, an integer percentage, 0..100
+   *  (100 = the opaque panel it has always had; 0 = only the character and the time). */
+  miniOpacity: number;
 }
 
 /** Desktop app: what the update notice remembers. */

@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "translucency",
+  "description": "Windows only, main window only: the see-through background (Personalizza → Trasparenza, src/translucency.ts). The page turns its webview's default background transparent while the user lowers the opacity, and opaque again at 100 %. Nothing else.",
+  "windows": ["main"],
+  "platforms": ["windows"],
+  "permissions": ["core:webview:allow-set-webview-background-color"]
+}

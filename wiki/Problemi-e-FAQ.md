@@ -156,6 +156,18 @@ puoi, e importa nella nuova.
 Su Linux con Wayland il sistema può ignorare «sempre in primo piano». Dipende dal compositor, non
 dall'app.
 
+### Il cursore «Trasparenza» non c'è, o la finestra non è trasparente
+
+Il blocco **Personalizza → Sfondo → Trasparenza** esiste solo nell'app per computer, non nel
+browser né sul telefono. Il cursore della **mini-finestra** c'è su Windows, macOS e Linux; quello
+dello **sfondo dell'app** (finestra principale) c'è **solo su Windows**: su macOS e Linux la finestra
+principale resta opaca perché non è stato provato lì, e su macOS la trasparenza usa un'API privata di
+Apple che il Mac App Store non accetta. Su Linux una finestra trasparente richiede inoltre un
+compositore attivo. Se il cursore c'è ma non vedi il desktop, controlla che non sia al 100 % (il
+valore normale, che non fa vedere nulla). Il minimo della finestra principale è 30 %, e le schede con i
+testi restano comunque quasi piene (almeno 92 %) per restare leggibili. Dettagli in
+[Personaggi e sfondi](Personaggi-e-sfondi).
+
 ### Sul telefono, o nel browser, non c'è la mini-finestra
 
 I telefoni non permettono una finestra flottante, quindi non c'è. Nel browser la mini-finestra

@@ -25,6 +25,17 @@ describe('AboutPage', () => {
     expect(wrapper.text()).toContain(`Versione ${APP_VERSION}`);
   });
 
+  it('shows the logo as decorative images (light and dark variants)', () => {
+    const wrapper = mount(AboutPage);
+    const logos = wrapper.findAll('img.logo');
+    expect(logos).toHaveLength(2);
+    for (const logo of logos) {
+      expect(logo.attributes('alt')).toBe('');
+      expect(logo.attributes('src')).toBeTruthy();
+    }
+    expect(logos[0]!.attributes('src')).not.toBe(logos[1]!.attributes('src'));
+  });
+
   it('credits the original artwork, the author and every character with its licence', () => {
     const wrapper = mount(AboutPage);
     const text = wrapper.text();
@@ -50,7 +61,7 @@ describe('AboutPage', () => {
     const credits = wrapper.findAll(`${tid('imported-character-credits')} li`);
     expect(credits.map((li) => li.text())).toEqual(['Pallina — <img src=x onerror=alert(1)>, licenza CC-BY-4.0']);
     // Text from a file is text: nothing in it becomes markup.
-    expect(wrapper.find('img').exists()).toBe(false);
+    expect(wrapper.find('li img').exists()).toBe(false);
     // The bundled list is unchanged: added characters are never credited as ours.
     expect(wrapper.findAll(`${tid('character-credits')} li`)).toHaveLength(2);
 

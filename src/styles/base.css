@@ -50,6 +50,13 @@ body {
   transition: none;
 }
 
+/* A see-through main window (src/translucency.ts): the page colour goes; the background drawing
+   (BackgroundLayer) fades to --pk-bg-opacity on its own. */
+:root[data-translucent='true'],
+:root[data-translucent='true'] body {
+  background: transparent;
+}
+
 /* --- Typography ---------------------------------------------------------- */
 
 :where(h1, h2, h3, h4) {

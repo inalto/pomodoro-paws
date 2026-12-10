@@ -37,6 +37,12 @@ on top, absent from the task bar and present on every virtual desktop.
   still on a connected screen. The first time it appears in the bottom-right corner.
 - On Linux with Wayland the compositor may ignore "always on top", so the window can end up
   behind others. This depends on the system, not on the app.
+- The square around the character can be made transparent: in **Personalizza → Sfondo →
+  Trasparenza**, **Opacità del riquadro della mini finestra** (mini window panel opacity), from
+  100 % (how it has always been) to 0 % (only the character and the time are left). The time and
+  the phase sit on a plate that is at least 92 % solid, and the character never fades. It works on
+  Windows, macOS and Linux; in the browser (the Picture-in-Picture window) and on a phone there is
+  no slider. Details and limits in [Characters and backgrounds](Characters-and-Backgrounds).
 
 ## In the browser
 
