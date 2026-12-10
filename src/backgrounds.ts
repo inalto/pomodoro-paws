@@ -23,7 +23,7 @@ const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];
 /** The page colours of tokens.css: tints are pulled towards them so backgrounds stay in family. */
 const CREAM: Rgb = [251, 243, 230];
-const COCOA: Rgb = [36, 31, 27];
+const COCOA: Rgb = [28, 34, 45];
 const SUN: Rgb = [240, 163, 107];
 const FALLBACK_TINT = '#f3e6d3';
 
@@ -96,8 +96,8 @@ export interface Tones {
   glow: string;
 }
 
-/** Luminance of each tone. Light: text-muted (#675a4e) needs ≥ 0.66 behind it for 4.5:1.
- *  Dark: text-muted (#cbbdae) needs ≤ 0.076. */
+/** Luminance of each tone. Light: text-muted (#545c6b) needs ≥ 0.66 behind it for 4.5:1.
+ *  Dark: text-muted (#c9beb0) needs ≤ 0.076. */
 const LIGHT = { base: 0.86, soft: 0.78, deep: 0.69, spark: 0.95, glow: 0.76 };
 const DARK = { base: 0.016, soft: 0.032, deep: 0.058, spark: 0.4, glow: 0.045 };
 

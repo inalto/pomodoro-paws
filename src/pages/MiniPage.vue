@@ -424,7 +424,7 @@ html.pk-mini-pip body {
   pointer-events: auto;
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-.mini-btn:hover { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.mini-btn:hover { background: var(--accent-fill); color: var(--on-accent-fill); border-color: var(--accent-fill); }
 .mini-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .mini-btn svg { width: 45%; height: 45%; fill: currentColor; pointer-events: none; }
 .mini-btn .mini-btn-line {

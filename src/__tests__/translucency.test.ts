@@ -116,7 +116,7 @@ describe('the surface floor keeps AA over any desktop', () => {
   const light = themeTokens(':root');
   const dark = { ...light, ...themeTokens(":root[data-theme='dark']") };
   const TEXT = ['--text', '--text-muted', '--danger', '--focus-accent', '--short-accent', '--long-accent', '--success'];
-  const GRAPHICS = ['--border-strong', '--tomato'];
+  const GRAPHICS = ['--border-strong', '--tomato', '--heat-3', '--heat-4'];
 
   it.each([['light', light], ['dark', dark]])('%s theme: every text colour on a surface at the floor', (_name, tokens) => {
     const alpha = SURFACE_FLOOR / 100;
@@ -133,9 +133,15 @@ describe('the surface floor keeps AA over any desktop', () => {
     }
   });
 
+  it.each([['light', light], ['dark', dark]])('%s theme: text on a filled focus control is AA', (_name, tokens) => {
+    const fill = tokens['--focus-fill'] ?? tokens['--focus-accent'];
+    expect(contrast(tokens['--on-focus-fill'], fill)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('the floor is not decorative: well below it the light theme would fail', () => {
+    // The brand red (--focus-accent) is the light text colour closest to the limit.
     const behind = over(light['--surface'], 0.8, '#000000');
-    expect(contrast(light['--danger'], behind)).toBeLessThan(4.5);
+    expect(contrast(light['--focus-accent'], behind)).toBeLessThan(4.5);
   });
 
   it('surfaces never go below the floor, and follow the background above it', () => {

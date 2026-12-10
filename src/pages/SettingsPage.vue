@@ -550,6 +550,12 @@ async function clearHistory() {
 
       <div class="data-row">
         <button type="button" class="btn btn-danger" data-testid="clear-history" @click="confirmClear = true">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+            <path
+              d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10 11v5M14 11v5"
+              fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+            />
+          </svg>
           {{ s.data.clear }}
         </button>
       </div>
@@ -648,7 +654,7 @@ async function clearHistory() {
   height: 2rem;
   /* The visible track is 32px tall; the margin brings the hit area to 44px. */
   margin: 6px 0;
-  border: 2px solid var(--warm-gray);
+  border: 2px solid var(--border-strong);
   border-radius: var(--radius-pill);
   background: var(--surface-2);
   cursor: pointer;
@@ -667,16 +673,16 @@ async function clearHistory() {
   width: 1.25rem;
   height: 1.25rem;
   border-radius: 50%;
-  background: var(--warm-gray);
+  background: var(--border-strong);
   transition: transform var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 .pk-switch:checked {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
 }
 .pk-switch:checked::after {
   transform: translateX(1.25rem);
-  background: var(--on-accent);
+  background: var(--on-accent-fill);
 }
 .pk-switch:focus-visible {
   outline: none;
@@ -748,8 +754,8 @@ async function clearHistory() {
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .segment-input:checked + .segment-face {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accent-fill);
+  color: var(--on-accent-fill);
   font-weight: 600;
 }
 .segment-input:focus-visible + .segment-face {

@@ -112,9 +112,9 @@ onBeforeUnmount(() => clearTimeout(nudgeTimer));
   min-width: 0;
   cursor: pointer;
 }
-.segment[data-phase='focus'] { --segment: var(--focus-accent); }
-.segment[data-phase='short_break'] { --segment: var(--short-accent); }
-.segment[data-phase='long_break'] { --segment: var(--long-accent); }
+.segment[data-phase='focus'] { --segment: var(--focus-accent); --segment-fill: var(--focus-fill); --on-segment: var(--on-focus-fill); }
+.segment[data-phase='short_break'] { --segment: var(--short-accent); --segment-fill: var(--short-fill); --on-segment: var(--on-short-fill); }
+.segment[data-phase='long_break'] { --segment: var(--long-accent); --segment-fill: var(--long-fill); --on-segment: var(--on-long-fill); }
 
 .face {
   display: flex;
@@ -135,8 +135,8 @@ onBeforeUnmount(() => clearTimeout(nudgeTimer));
 }
 .segment:hover .face { color: var(--text); }
 .segment.is-selected .face {
-  background: var(--segment);
-  color: var(--on-accent);
+  background: var(--segment-fill);
+  color: var(--on-segment);
   box-shadow: var(--shadow-sm);
 }
 .segment input:focus-visible + .face {

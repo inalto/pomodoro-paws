@@ -149,11 +149,11 @@
 
 .btn-primary {
   border-color: transparent;
-  background-color: var(--accent);
-  color: var(--on-accent);
+  background-color: var(--accent-fill);
+  color: var(--on-accent-fill);
 }
 .btn-primary:hover {
-  background-color: var(--accent);
+  background-color: var(--accent-fill);
   filter: brightness(1.08);
 }
 
@@ -164,15 +164,13 @@
 }
 .btn-ghost:hover { background-color: var(--surface-2); }
 
+/* Outlined, never filled: a filled red pill is a primary action (the brand red). */
 .btn-danger {
-  border-color: transparent;
-  background-color: var(--danger);
-  color: var(--on-accent);
+  border: 2px solid var(--danger);
+  background-color: transparent;
+  color: var(--danger);
 }
-.btn-danger:hover {
-  background-color: var(--danger);
-  filter: brightness(1.08);
-}
+.btn-danger:hover { background-color: var(--surface-2); }
 
 .btn-icon {
   flex: none;
@@ -312,12 +310,12 @@ input.switch::after,
 }
 input.switch:checked,
 .switch > input[type='checkbox']:checked {
-  border-color: var(--accent);
-  background-color: var(--accent);
+  border-color: var(--accent-fill);
+  background-color: var(--accent-fill);
 }
 input.switch:checked::before,
 .switch > input[type='checkbox']:checked::before {
-  background-color: var(--on-accent);
+  background-color: var(--on-accent-fill);
   transform: translate(1.2rem, -50%);
 }
 input.switch:disabled,
@@ -451,9 +449,9 @@ a.chip:active { transform: scale(0.97); }
 .chip[aria-pressed='true'],
 .chip[aria-checked='true'],
 .chip[aria-current='true'] {
-  border-color: var(--accent);
-  background-color: var(--accent);
-  color: var(--on-accent);
+  border-color: var(--accent-fill);
+  background-color: var(--accent-fill);
+  color: var(--on-accent-fill);
 }
 button.chip:disabled {
   opacity: 0.5;
@@ -491,8 +489,8 @@ button.chip:disabled {
 }
 /* The fallback keeps the scrim in engines where ::backdrop cannot see custom properties. */
 .dialog::backdrop {
-  background: rgba(40, 32, 26, 0.45);
-  background: var(--overlay, rgba(40, 32, 26, 0.45));
+  background: rgba(28, 34, 45, 0.5);
+  background: var(--overlay, rgba(28, 34, 45, 0.5));
 }
 .dialog[open] { animation: dialog-in var(--dur) var(--ease); }
 .dialog[open]::backdrop { animation: dialog-fade var(--dur) var(--ease); }

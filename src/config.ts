@@ -1,7 +1,7 @@
 // The product name lives here (and in src-tauri/tauri.conf.json). Import it; never hard-code it.
 export const APP_NAME = 'Pomodoro Paws';
 // Kept equal to Cargo.toml by `npm run release:version` (a Rust test checks it).
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.1.1';
 export const REPO_URL = 'https://github.com/inalto/pomodoro-paws';
 /** The page of the newest published release: where to download an update by hand. */
 export const RELEASES_URL = 'https://github.com/inalto/pomodoro-paws/releases/latest';

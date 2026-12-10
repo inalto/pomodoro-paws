@@ -109,7 +109,7 @@ class MainActivity : TauriActivity() {
   private companion object {
     /** `--bg` of src/styles/tokens.css, until the page reports its own. */
     val LIGHT_BACKGROUND = Color.parseColor("#fbf3e6")
-    val DARK_BACKGROUND = Color.parseColor("#241f1b")
+    val DARK_BACKGROUND = Color.parseColor("#1c222d")
 
     const val BAR_COLOR_CHANNEL = "pawsSystemBars"
 

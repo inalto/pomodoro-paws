@@ -2,6 +2,8 @@
      the links keep their accessible names). Wide screens: a side rail with the product name.
      The `end` slot holds small extras such as the keyboard-shortcuts button. -->
 <script setup lang="ts">
+import logoLight from '@/assets/logo-mark.svg';
+import logoDark from '@/assets/logo-mark-dark.svg';
 import { APP_NAME } from '@/config';
 import { t } from '@/i18n';
 
@@ -20,10 +22,8 @@ const items: { name: IconId; label: string }[] = [
 <template>
   <nav class="nav" :aria-label="t.common.nav.label">
     <p class="brand" aria-hidden="true">
-      <svg class="brand-mark" viewBox="0 0 24 24" focusable="false">
-        <path d="M5.2 9.6 6.6 4l4 3.4h2.8l4-3.4 1.4 5.6" />
-        <circle cx="12" cy="13.5" r="7.5" />
-      </svg>
+      <img class="brand-mark brand-light" :src="logoLight" alt="" width="28" height="28" />
+      <img class="brand-mark brand-dark" :src="logoDark" alt="" width="28" height="28" />
       <span>{{ APP_NAME }}</span>
     </p>
 
@@ -247,12 +247,10 @@ const items: { name: IconId; label: string }[] = [
   .brand-mark {
     width: 1.75rem;
     height: 1.75rem;
-    fill: var(--accent-soft);
-    stroke: var(--accent);
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
+  .brand-dark { display: none; }
+  :global(:root[data-theme='dark']) .brand-light { display: none; }
+  :global(:root[data-theme='dark']) .brand-dark { display: block; }
 
   .links {
     flex: 0 0 auto;

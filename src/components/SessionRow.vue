@@ -190,7 +190,10 @@ function save(): void {
   min-height: var(--tap);
 }
 .actions .btn:focus-visible { box-shadow: var(--focus-ring); outline: none; }
-.delete { color: var(--danger); }
+/* Muted at rest so the list does not read as a column of red; the warning colour on hover and focus. */
+.delete { color: var(--text-muted); }
+.delete:hover,
+.delete:focus-visible { color: var(--danger); }
 
 .edit {
   grid-column: 1 / -1;

@@ -39,7 +39,7 @@ dipende dai pomodori di quel giorno:
 | 3 | 5, 6 o 7 |
 | 4 | 8 o più |
 
-La legenda va da **Meno** a **Di più**. Più il verde è intenso, più pomodori; nel tema scuro i
+La legenda va da **Meno** a **Di più**. Più il rosso è intenso, più pomodori; nel tema scuro i
 giorni più pieni sono i quadratini più chiari. Il colore non è mai l'unica informazione: ogni
 quadratino ha una descrizione a parole per chi usa uno screen reader, con i pomodori e il tempo di
 focus del giorno.

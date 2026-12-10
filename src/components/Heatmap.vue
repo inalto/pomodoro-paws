@@ -283,7 +283,7 @@ watch(() => props.cells.length, () => void nextTick(scrollToRecent));
   /* A focused square scrolls clear of the sticky labels. */
   scroll-margin-inline: 3.5rem var(--sp-2);
 }
-/* The two palest levels are close to the card: an edge in the strongest green keeps them
+/* The two palest levels are close to the card: an edge in the strongest red keeps them
    distinguishable from it, and from an empty day, without relying on the fill alone. */
 .cell[data-level='1'] { background: var(--heat-1); box-shadow: inset 0 0 0 1px var(--heat-4); }
 .cell[data-level='2'] { background: var(--heat-2); box-shadow: inset 0 0 0 1px var(--heat-4); }

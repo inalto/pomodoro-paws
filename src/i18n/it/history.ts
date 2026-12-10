@@ -2,7 +2,7 @@
 export const history = {
   title: 'Storico',
   /** "Più intenso", not "più scuro": in the dark theme the fullest days are the lightest squares. */
-  intro: 'Un quadratino per ogni giorno: più il verde è intenso, più pomodori hai chiuso.',
+  intro: 'Un quadratino per ogni giorno: più il rosso è intenso, più pomodori hai chiuso.',
   heatmapLabel: 'Pomodori delle ultime 53 settimane',
   heatmapHelp:
     'Usa le frecce per spostarti tra i giorni, Home e Fine per andare al primo e all’ultimo giorno, Invio per aprire il giorno.',
@@ -11,7 +11,7 @@ export const history = {
   weekdaysLong: ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'],
   legendLess: 'Meno',
   legendMore: 'Di più',
-  legendLabel: 'Legenda: dal colore più tenue (nessun pomodoro) al verde più intenso (8 o più)',
+  legendLabel: 'Legenda: dal colore più tenue (nessun pomodoro) al rosso più intenso (8 o più)',
   cellEmpty: 'nessun pomodoro',
   cellFocus: (duration: string) => `${duration} di focus`,
   cellToday: 'oggi',

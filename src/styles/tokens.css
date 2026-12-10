@@ -3,40 +3,41 @@
    Reduced motion: <html data-motion="reduced|full"> (already resolved from prefs + OS setting). */
 
 :root {
-  /* Palette (light) */
+  /* Palette: the logo (design/logo-mark.svg). Red tomato, night-blue paw, cream paw on dark.
+     Ratios below are WCAG contrast ratios, computed; "@92%" = on --surface at the 92 % floor of
+     the see-through window, composited over a black desktop (the worse of black and white). */
+  --logo-red: #d8332c;
+  --logo-red-deep: #9d1527;
+  --night: #262e3c;
   --cream: #fbf3e6;
-  --cream-deep: #f3e6d3;
-  --peach: #f6c1a8;
-  --peach-soft: #fbe0d2;
-  --sage: #a8bfa0;
-  --sage-soft: #dbe6d5;
-  --orange: #f0a36b;
-  --warm-gray: #8a7d70;
+  --cream-deep: #f4eadc;
 
   --bg: var(--cream);
-  --bg-pattern: rgba(138, 125, 112, 0.07);
+  --bg-pattern: rgba(38, 46, 60, 0.06);
   --surface: #fffaf2;
   --surface-2: #f6ecdc;
   --border: #e4d5c0;
-  --text: #3d342c;          /* 11.6:1 on --bg */
-  --text-muted: #675a4e;    /* 6.1:1 on --bg */
-  --danger: #b23b3b;        /* 5.6:1 on --surface */
+  --text: #262e3c;          /* night: 12.4:1 on --bg, 13.1:1 on --surface, 11.0:1 @92% */
+  --text-muted: #545c6b;    /* 6.1:1 on --bg, 5.8:1 on --surface-2, 5.4:1 @92% */
+  --danger: #9d1527;        /* deep crimson, darker than the brand red: 7.9:1 on --surface, 6.6:1 @92%; white on it 8.2:1 */
   --on-accent: #ffffff;
 
-  /* Phase accents: AA for text on --surface and for white text on top. */
-  --focus-accent: #2f6f44;
-  --focus-soft: #dcebdc;
-  --short-accent: #4a57a8;
-  --short-soft: #dfe3f6;
-  --long-accent: #6d4fa3;
-  --long-soft: #e8dff5;
+  /* Phase accents: AA for text on --surface and for white text on top.
+     Focus is the brand red (the logo's #cd2a2b, a touch darker so it holds AA as text). */
+  --focus-accent: #c42b28;  /* 5.4:1 on --surface, 4.5:1 @92%, 4.8:1 on --surface-2; white on it 5.6:1 */
+  --focus-soft: #fbe3dd;    /* --focus-accent on it 4.6:1 */
+  --short-accent: #36578f;  /* slate blue: 6.9:1 on --surface, 5.8:1 @92%; white on it 7.2:1 */
+  --short-soft: #dfe6f3;    /* --short-accent on it 5.7:1 */
+  --long-accent: #0b6870;   /* teal: 6.3:1 on --surface, 5.2:1 @92%; white on it 6.5:1 */
+  --long-soft: #d6ecea;     /* --long-accent on it 5.3:1 */
 
-  /* Heatmap levels 0..4 */
+  /* Heatmap levels 0..4: a warm ramp to the brand red. No text sits on the cells; levels 1-2
+     carry a --heat-4 edge (3:1 or more), 3-4 are 3:1 or more on --surface by themselves. */
   --heat-0: #ece0cd;
-  --heat-1: #c5dcc0;
-  --heat-2: #93c092;
-  --heat-3: #5a9c66;
-  --heat-4: #2f6f44;
+  --heat-1: #f8d3c8;
+  --heat-2: #ef977f;
+  --heat-3: #d4452f;
+  --heat-4: #9f1f22;
 
   /* Current phase (overridden below) */
   --accent: var(--focus-accent);
@@ -64,8 +65,8 @@
   --radius-md: 18px;
   --radius-lg: 28px;
   --radius-pill: 999px;
-  --shadow-sm: 0 1px 2px rgba(61, 52, 44, 0.08);
-  --shadow-md: 0 6px 24px rgba(61, 52, 44, 0.1);
+  --shadow-sm: 0 1px 2px rgba(38, 46, 60, 0.08);
+  --shadow-md: 0 6px 24px rgba(38, 46, 60, 0.1);
   --focus-ring: 0 0 0 3px var(--surface), 0 0 0 6px var(--accent);
 
   /* Minimum touch target */
@@ -80,28 +81,30 @@
 }
 
 :root[data-theme='dark'] {
-  --bg: #241f1b;
+  /* Night-blue surfaces (the logo's paw colour is --surface), cream text (the paw on dark).
+     "@92%" here = on --surface at the 92 % floor over a white desktop (the worse case). */
+  --bg: #1c222d;
   --bg-pattern: rgba(244, 234, 220, 0.05);
-  --surface: #2f2823;
-  --surface-2: #3a322c;
-  --border: #4d433a;
-  --text: #f4eadc;          /* 13.5:1 on --bg */
-  --text-muted: #cbbdae;    /* 8.6:1 on --bg */
-  --danger: #ff9b93;
-  --on-accent: #1d1814;
+  --surface: #262e3c;
+  --surface-2: #2f3848;
+  --border: #414b5c;
+  --text: #f4eadc;          /* cream: 13.4:1 on --bg, 11.5:1 on --surface, 8.9:1 @92% */
+  --text-muted: #c9beb0;    /* 8.7:1 on --bg, 6.5:1 on --surface-2, 5.8:1 @92% */
+  --danger: #ffa6bc;        /* rose, pinker and lighter than the brand coral: 7.4:1 on --surface, 5.8:1 @92%; --on-accent on it 9.0:1 */
+  --on-accent: #1a1f29;
 
-  --focus-accent: #8fd19e;
-  --focus-soft: #2c3f31;
-  --short-accent: #a9b4f7;
-  --short-soft: #2e3350;
-  --long-accent: #cbaef2;
-  --long-soft: #3a2f4d;
+  --focus-accent: #ff9180;  /* brand coral: 6.3:1 on --surface, 5.4:1 on --surface-2, 4.9:1 @92%; --on-accent on it 7.6:1 */
+  --focus-soft: #3a2c3a;    /* red-tinted navy: --focus-accent on it 6.0:1, --text 11.0:1 */
+  --short-accent: #9eb7f0;  /* 6.8:1 on --surface, 5.3:1 @92%; --on-accent on it 8.2:1 */
+  --short-soft: #2b3a57;    /* --short-accent on it 5.7:1 */
+  --long-accent: #6dd3c8;   /* 7.7:1 on --surface, 6.0:1 @92%; --on-accent on it 9.3:1 */
+  --long-soft: #1f4245;     /* --long-accent on it 6.1:1 */
 
-  --heat-0: #3a322c;
-  --heat-1: #33543b;
-  --heat-2: #44794f;
-  --heat-3: #63a672;
-  --heat-4: #9fe0ad;
+  --heat-0: #2f3848;
+  --heat-1: #5a3038;
+  --heat-2: #93413c;
+  --heat-3: #e06a55;        /* 3.2:1 @92% over white, 4.4:1 over black */
+  --heat-4: #ffa18f;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 6px 24px rgba(0, 0, 0, 0.35);
@@ -109,8 +112,18 @@
   color-scheme: dark;
 }
 
-:root[data-phase='short_break'] { --accent: var(--short-accent); --accent-soft: var(--short-soft); }
-:root[data-phase='long_break'] { --accent: var(--long-accent); --accent-soft: var(--long-soft); }
+:root[data-phase='short_break'] {
+  --accent: var(--short-accent);
+  --accent-soft: var(--short-soft);
+  --accent-fill: var(--short-fill);
+  --on-accent-fill: var(--on-short-fill);
+}
+:root[data-phase='long_break'] {
+  --accent: var(--long-accent);
+  --accent-soft: var(--long-soft);
+  --accent-fill: var(--long-fill);
+  --on-accent-fill: var(--on-long-fill);
+}
 
 :root[data-motion='reduced'] { --dur-fast: 0ms; --dur: 0ms; }
 
@@ -119,24 +132,37 @@
    --------------------------------------------------------------------------- */
 :root {
   /* A boundary that reaches 3:1 on --surface: inputs, switch tracks, unfilled marks. */
-  --border-strong: #8a7d70;
-  /* Goal tomatoes (3:1 or better on --surface). */
-  --tomato: #cf4f38;
-  --tomato-leaf: #2f6f44;
-  /* Positive feedback (same contrast as --focus-accent). */
-  --success: #2f6f44;
+  --border-strong: #737b8b;  /* slate: 4.1:1 on --surface, 3.9:1 on --bg, 3.4:1 @92% */
+  /* Goal tomatoes (3:1 or better on --surface): the logo red itself. */
+  --tomato: #d8332c;         /* 4.6:1 on --surface, 3.8:1 @92% */
+  --tomato-leaf: #2f6e3f;
+  /* Positive feedback: a leaf green, secondary (it no longer drives buttons). */
+  --success: #2f6e3f;        /* 5.9:1 on --surface, 4.9:1 @92% */
   /* Scrim behind modal dialogs. */
-  --overlay: rgba(40, 32, 26, 0.45);
+  --overlay: rgba(28, 34, 45, 0.5);
+  /* Filled controls (primary buttons, switches, selected chips and segments) and the text on them.
+     Kept apart from --accent, which is also text and strokes: in dark the focus text is the light
+     coral, but a filled control is the logo red itself with white on top. */
+  --focus-fill: var(--focus-accent);
+  --on-focus-fill: #ffffff;
+  --short-fill: var(--short-accent);
+  --on-short-fill: var(--on-accent);
+  --long-fill: var(--long-accent);
+  --on-long-fill: var(--on-accent);
+  --accent-fill: var(--focus-fill);
+  --on-accent-fill: var(--on-focus-fill);
   /* Height of the bottom tab bar; 0 on wide screens where the nav is a side rail (see base.css). */
   --nav-h: 4rem;
 }
 
 :root[data-theme='dark'] {
-  --border-strong: #9a8c7d;
-  --tomato: #ff8f78;
-  --tomato-leaf: #8fd19e;
-  --success: #8fd19e;
+  --border-strong: #8a94a8;  /* 4.5:1 on --surface, 3.5:1 @92% */
+  --tomato: #ff7a63;         /* 5.3:1 on --surface, 4.2:1 @92% */
+  --tomato-leaf: #93d49b;
+  --success: #93d49b;        /* 7.9:1 on --surface, 6.1:1 @92% */
   --overlay: rgba(0, 0, 0, 0.6);
+  --focus-fill: #d8332c;     /* the logo red: white on it 4.7:1 */
+  --on-focus-fill: #ffffff;
 }
 
 /* ---------------------------------------------------------------------------
@@ -146,7 +172,7 @@
    black and over a white desktop, and so over anything in between.
    --------------------------------------------------------------------------- */
 :root { --surface-opaque: #fffaf2; }
-:root[data-theme='dark'] { --surface-opaque: #2f2823; }
+:root[data-theme='dark'] { --surface-opaque: #262e3c; }
 :root[data-translucent='true'] {
   --surface: color-mix(in srgb, var(--surface-opaque) var(--pk-surface-mix, 100%), transparent);
 }

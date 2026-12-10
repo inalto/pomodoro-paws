@@ -39,7 +39,7 @@ pomodoros:
 | 3 | 5, 6 or 7 |
 | 4 | 8 or more |
 
-The legend runs **Meno** (less) to **Di più** (more). The darker or stronger the green, the more
+The legend runs **Meno** (less) to **Di più** (more). The darker or stronger the red, the more
 pomodoros; in the dark theme the fullest days are the lightest squares. Colour is never the only
 information: each square has a text description for screen readers, such as the pomodoros and the
 focus time of the day.

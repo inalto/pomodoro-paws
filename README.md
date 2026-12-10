@@ -124,7 +124,7 @@ ancora con il suo primo nome) · [formato dei personaggi](docs/character-format.
 
 - **Il timer è il protagonista.** Una colonna, numeri grandi tabellari, un solo pulsante
   principale. Tutto il resto è a un tocco di distanza, mai in mezzo.
-- **Il colore dice la fase**: verde per il focus, blu/lilla per le pause. Mai solo il colore:
+- **Il colore dice la fase**: rosso (quello del logo) per il focus, blu ardesia e verde acqua per le pause. Mai solo il colore:
   ogni stato ha anche un'etichetta.
 - **Propone, non impone.** A fine sessione suggerisce la fase successiva; puoi saltare la
   pausa o avviare tutto in automatico dalle impostazioni. L'avvio automatico vale solo se

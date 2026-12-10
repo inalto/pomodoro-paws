@@ -18,7 +18,7 @@ import { setBackendForTests } from '@/backend';
 import { createFakeBackend, type FakeOverrides } from '@/backend/fake';
 import UpdateNotice from '@/components/UpdateNotice.vue';
 import { installDialogPolyfill } from '@/components/__tests__/dialogPolyfill';
-import { APP_NAME, RELEASES_URL } from '@/config';
+import { APP_NAME, APP_VERSION, RELEASES_URL } from '@/config';
 import { t } from '@/i18n';
 import AboutPage from '@/pages/AboutPage.vue';
 import MiniPage from '@/pages/MiniPage.vue';
@@ -33,7 +33,7 @@ const QUIET = { prefs: { askDailyGoal: false } } satisfies FakeOverrides;
 const HOSTILE_NOTES = '<img src=x onerror="alert(1)"> **grassetto** <script>alert(2)</script>\nSeconda riga';
 
 function found(extra: Partial<UpdateInfo> = {}): UpdateInfo {
-  return { version: '0.1.1', currentVersion: '0.1.0', notes: HOSTILE_NOTES, date: null, canInstall: true, ...extra };
+  return { version: '99.0.0', currentVersion: APP_VERSION, notes: HOSTILE_NOTES, date: null, canInstall: true, ...extra };
 }
 
 let finishDownload: () => void = () => {};
@@ -97,7 +97,7 @@ describe('the banner on the Timer page', () => {
     expect(find('update-notice').exists()).toBe(false);
     await checkNow();
     expect(find('update-notice').exists()).toBe(true);
-    expect(find('update-notice').text()).toContain(`È disponibile ${APP_NAME} 0.1.1`);
+    expect(find('update-notice').text()).toContain(`È disponibile ${APP_NAME} 99.0.0`);
     expect(find('update-now').text()).toBe(t.updates.updateNow);
     expect(find('update-later').text()).toBe(t.updates.later);
     expect(find('update-skip').text()).toBe(t.updates.skip);
@@ -234,7 +234,7 @@ describe('the mini window', () => {
     await checkNow();
     expect(updateState.phase).toBe('available');
     expect(wrapper!.find('[data-test="update-notice"]').exists()).toBe(false);
-    expect(wrapper!.text()).not.toContain('0.1.1');
+    expect(wrapper!.text()).not.toContain('99.0.0');
   });
 });
 
@@ -243,7 +243,7 @@ describe('Impostazioni → Aggiornamenti', () => {
     await open(SettingsPage);
     const section = wrapper!.find('[data-testid="updates-section"]');
     expect(section.exists()).toBe(true);
-    expect(section.text()).toContain(t.updates.installed('0.1.0'));
+    expect(section.text()).toContain(t.updates.installed(APP_VERSION));
     expect(section.text()).toContain(t.updates.neverChecked);
     const toggle = wrapper!.find('[data-testid="switch-updates"]');
     expect((toggle.element as HTMLInputElement).checked).toBe(true);

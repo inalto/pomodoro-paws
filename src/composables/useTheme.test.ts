@@ -45,7 +45,7 @@ describe('useTheme', () => {
     await initApp();
     // The two values of the page background token, as in tokens.css.
     style = document.createElement('style');
-    style.textContent = ":root { --bg: #fbf3e6; } :root[data-theme='dark'] { --bg: #241f1b; }";
+    style.textContent = ":root { --bg: #fbf3e6; } :root[data-theme='dark'] { --bg: #1c222d; }";
     meta = document.createElement('meta');
     meta.name = 'theme-color';
     meta.content = '#000000';
@@ -114,7 +114,7 @@ describe('useTheme', () => {
     expect(meta.content).toBe('#fbf3e6');
 
     await savePrefs({ theme: 'dark' });
-    expect(meta.content).toBe('#241f1b');
+    expect(meta.content).toBe('#1c222d');
   });
 
   it('leaves the theme color alone when the token cannot be read', () => {

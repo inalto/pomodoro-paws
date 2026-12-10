@@ -108,7 +108,7 @@ fn paint_then_show(window: &tauri::WebviewWindow, visible: bool) -> tauri::Resul
 #[cfg(any(desktop, test))]
 fn startup_background(dark: bool) -> (u8, u8, u8) {
     if dark {
-        (0x24, 0x1f, 0x1b)
+        (0x1c, 0x22, 0x2d)
     } else {
         (0xfb, 0xf3, 0xe6)
     }

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 vi.mock('@/stores/app', async () => {
   const { reactive } = await import('vue');
@@ -13,9 +15,21 @@ import { app } from '@/stores/app';
 
 const prefs = app.prefs as { background: { id: string; color: string | null } };
 
-/** Text colours of tokens.css that may sit directly on the background. */
-const LIGHT_TEXT = ['#3d342c', '#675a4e'];
-const DARK_TEXT = ['#f4eadc', '#cbbdae'];
+/** Text colours of tokens.css that may sit directly on the background, read from the file so a
+ *  palette change cannot leave this test checking stale values. */
+const tokensCss = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8');
+function textTokens(selector: string): string[] {
+  for (const block of tokensCss.split('}')) {
+    const [head, body] = block.split('{');
+    if (body === undefined || head.trim().split('\n').at(-1)?.trim() !== selector) continue;
+    const pick = (name: string) => body.match(new RegExp(`${name}:\\s*(#[0-9a-f]{6})\\s*;`, 'i'))?.[1];
+    const found = [pick('--text'), pick('--text-muted')];
+    if (found.every(Boolean)) return found as string[];
+  }
+  throw new Error(`no --text/--text-muted in ${selector}`);
+}
+const LIGHT_TEXT = textTokens(':root');
+const DARK_TEXT = textTokens(":root[data-theme='dark']");
 /** Tints a user could pick with the free colour input, the hostile ones included. */
 const TINTS = ['#000000', '#ffffff', '#0000ff', '#ff0000', '#00ff00', '#ffff00', '#808080', '#f6c1a8', '#3d342c'];
 

@@ -168,7 +168,7 @@ for (const theme of ['light', 'dark'] as const) {
     // As the theme switch does (useTheme): only the attribute changes.
     await page.evaluate((name) => { document.documentElement.dataset.theme = name; }, theme);
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('.card')!).backgroundColor))
-      .toBe(theme === 'dark' ? 'color(srgb 0.184314 0.156863 0.137255 / 0.92)' : 'color(srgb 1 0.980392 0.94902 / 0.92)');
+      .toBe(theme === 'dark' ? 'color(srgb 0.14902 0.180392 0.235294 / 0.92)' : 'color(srgb 1 0.980392 0.94902 / 0.92)');
     // Where to sample: a spot of the page with nothing on it, a spot of the first card where no letter
     // is drawn (its padding), and the plate just right of the page title (its spread).
     const spots = await page.evaluate(() => {
