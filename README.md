@@ -285,7 +285,8 @@ Il progetto è predisposto ma non include nulla di tutto questo.
 ## Crediti e licenza
 
 Codice, personaggi inclusi, illustrazioni e suoni sono originali, creati per questo progetto da
-Alain Martini. Licenza [MIT](LICENSE). I personaggi aggiunti da file hanno l'autore e la
+Alain Martini. Licenza [MIT](LICENSE). Il nome «Pomodoro Paws» e il logo sono riservati come
+marchio e non rientrano nella licenza MIT: vedi [TRADEMARKS.md](TRADEMARKS.md). I personaggi aggiunti da file hanno l'autore e la
 licenza scritti nel loro file, e la pagina *Info* li elenca a parte.
 
 Costruito con [Tauri](https://tauri.app), [Vue](https://vuejs.org), [Vite](https://vite.dev),

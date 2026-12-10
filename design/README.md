@@ -103,10 +103,9 @@ posto del titolo.
 
 ## Licenza
 
-Logo © Alain Martini. Il repository è sotto [licenza MIT](../LICENSE) e il README del progetto
-dice che codice, personaggi inclusi, illustrazioni e suoni sono originali e sotto licenza MIT;
-questi file seguono quindi la stessa licenza. Se il nome e il logo devono restare riservati (come
-marchio) è una decisione ancora aperta del proprietario.
+Logo © Alain Martini. Il nome «Pomodoro Paws» e il logo sono **riservati come marchio** e non
+rientrano nella licenza MIT del repository: le regole d’uso sono in
+[TRADEMARKS.md](../TRADEMARKS.md).
 
 ---
 
@@ -204,7 +203,6 @@ place of the title.
 
 ## Licence
 
-Logo © Alain Martini. The repository is under the [MIT licence](../LICENSE) and the project README
-states that the code, bundled characters, illustrations and sounds are original and MIT-licensed;
-these files therefore follow the same licence. Whether the name and logo should instead be
-reserved (as a trademark) is an open decision for the owner.
+Logo © Alain Martini. The name "Pomodoro Paws" and the logo are **reserved as a trademark** and are
+not covered by the repository’s MIT licence: the rules of use are in
+[TRADEMARKS.md](../TRADEMARKS.md).
