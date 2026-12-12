@@ -234,11 +234,27 @@ describe('SettingsPage — goal, sounds, appearance', () => {
       expect(wrapper.find(tid('switch-mini-all-desktops')).exists()).toBe(false);
     });
 
-    it('words the second switch for macOS, with the Dock hint', () => {
+    it('words the second switch for macOS, with the Dock hint when both switches are on', () => {
       const wrapper = mount(SettingsPage);
       const text = wrapper.find(tid('mini-section')).text();
       expect(text).toContain(s.allDesktopsMac);
       expect(text).toContain(s.allDesktopsMacHint);
+    });
+
+    it('drops the Dock hint on macOS when the mini is not always on top (the Dock icon stays)', () => {
+      state.prefs.mini = { alwaysOnTop: false, allDesktops: true };
+      const wrapper = mount(SettingsPage);
+      const text = wrapper.find(tid('mini-section')).text();
+      expect(text).toContain(s.allDesktopsMac);
+      expect(text).not.toContain(s.allDesktopsMacHint);
+    });
+
+    it('drops the Dock hint on macOS when the mini is not on every desktop', () => {
+      state.prefs.mini = { alwaysOnTop: true, allDesktops: false };
+      const wrapper = mount(SettingsPage);
+      const text = wrapper.find(tid('mini-section')).text();
+      expect(text).toContain(s.allDesktopsMac);
+      expect(text).not.toContain(s.allDesktopsMacHint);
     });
 
     it('words the second switch plainly, without a Dock hint, off macOS', () => {

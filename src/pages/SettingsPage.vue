@@ -521,7 +521,7 @@ async function clearHistory() {
         v-if="miniSupport.allDesktops"
         v-slot="{ labelId, hintId }"
         :label="miniSupport.dock ? s.mini.allDesktopsMac : s.mini.allDesktops"
-        :hint="miniSupport.dock ? s.mini.allDesktopsMacHint : undefined"
+        :hint="miniSupport.dock && miniPrefs.alwaysOnTop && miniPrefs.allDesktops ? s.mini.allDesktopsMacHint : undefined"
       >
         <input
           class="pk-switch"

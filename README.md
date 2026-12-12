@@ -31,8 +31,9 @@ Android e iOS, più una versione web statica.
 - **Personaggi da file**: aggiungi personaggi disegnati da altri (un file `.pkc.json`, oppure
   `character.svg` + `manifest.json`), dopo un'anteprima; esporta qualsiasi personaggio, così
   com'è o con i tuoi colori e le tue forme.
-- **Mini-finestra** (desktop): un quadratino sempre in primo piano con personaggio e tempo,
-  trascinabile ovunque.
+- **Mini-finestra** (desktop): un quadratino con personaggio e tempo, trascinabile ovunque;
+  resta in primo piano e, su macOS, ti segue su tutte le scrivanie e sopra le app a schermo
+  intero. Entrambe le cose si possono disattivare in Impostazioni.
 - **Suoni sintetizzati**: campana, miao, tick, ambienti pioggia / caffè / lofi con mixer.
 - **Esporta / importa** lo storico in JSON, con gestione delle collisioni.
 
