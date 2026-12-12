@@ -260,6 +260,16 @@ export interface Prefs {
   updates: UpdatePrefs;
   /** See-through backgrounds (desktop app only, see `src/translucency.ts`). */
   appearance: AppearancePrefs;
+  /** How the mini window sits among the other windows (desktop app only). */
+  mini: MiniPrefs;
+}
+
+/** The mini window's foreground behaviour. Both default to on; a damaged value reads as on. */
+export interface MiniPrefs {
+  /** Stay above the other windows. */
+  alwaysOnTop: boolean;
+  /** Follow the user on every desktop and over full-screen apps (macOS, Linux). */
+  allDesktops: boolean;
 }
 
 /**

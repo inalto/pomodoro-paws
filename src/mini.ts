@@ -4,6 +4,8 @@ import { createApp, type App as VueApp } from 'vue';
 import { IS_TAURI } from '@/config';
 import { t } from '@/i18n';
 import { isMobileDevice } from '@/platform';
+import { defaultMiniPrefs } from '@/prefs';
+import { app } from '@/stores/app';
 
 interface DocumentPictureInPictureApi {
   requestWindow(options?: { width?: number; height?: number }): Promise<Window>;
@@ -30,6 +32,15 @@ export function miniSupported(): boolean {
   // Phones and tablets cannot float a window above other apps.
   if (IS_TAURI) return !isMobileDevice();
   return pipApi() !== null;
+}
+
+/** Which mini window options mean something here (desktop app only; the browser view has none). */
+export function miniWindowSupport(): { alwaysOnTop: boolean; allDesktops: boolean; dock: boolean } {
+  const desktopApp = IS_TAURI && !isMobileDevice();
+  const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  const mac = desktopApp && /Macintosh/.test(ua);
+  const linux = desktopApp && /Linux/.test(ua);
+  return { alwaysOnTop: desktopApp, allDesktops: mac || linux, dock: mac };
 }
 
 /** Copy the opener's style sheets into `target`, replacing an earlier copy. */
@@ -127,7 +138,8 @@ export async function openMini(): Promise<void> {
   try {
     if (IS_TAURI) {
       const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('mini_show');
+      const options = app.prefs.mini ?? defaultMiniPrefs();
+      await invoke('mini_show', { options: { alwaysOnTop: options.alwaysOnTop, allDesktops: options.allDesktops } });
       return;
     }
     const api = pipApi();

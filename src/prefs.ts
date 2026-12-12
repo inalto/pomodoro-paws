@@ -1,6 +1,6 @@
 // Defaults and normalization for UI preferences (stored by the core as an opaque blob).
 import { normalizeImportedCharacters } from '@/characters/transfer';
-import type { AppearancePrefs, CharacterConfig, Prefs, UpdatePrefs } from '@/types';
+import type { AppearancePrefs, CharacterConfig, MiniPrefs, Prefs, UpdatePrefs } from '@/types';
 import { parseVersion } from '@/updates/version';
 
 export const DEFAULT_CHARACTER: CharacterConfig = { id: 'cat', colors: {}, variants: {} };
@@ -26,12 +26,28 @@ export function defaultPrefs(): Prefs {
     importedCharacters: {},
     updates: defaultUpdatePrefs(),
     appearance: defaultAppearancePrefs(),
+    mini: defaultMiniPrefs(),
   };
 }
 
 /** Both windows look exactly as they always did: nothing shows through. */
 export function defaultAppearancePrefs(): AppearancePrefs {
   return { appOpacity: APP_OPACITY.default, miniOpacity: MINI_OPACITY.default };
+}
+
+/** The mini window stays on top and follows the user everywhere. */
+export function defaultMiniPrefs(): MiniPrefs {
+  return { alwaysOnTop: true, allDesktops: true };
+}
+
+/** Each option is the stored value only when it is a boolean; anything else is on. */
+function miniPrefs(raw: unknown): MiniPrefs {
+  const stored = isObject(raw) ? raw : {};
+  const defaults = defaultMiniPrefs();
+  return {
+    alwaysOnTop: typeof stored.alwaysOnTop === 'boolean' ? stored.alwaysOnTop : defaults.alwaysOnTop,
+    allDesktops: typeof stored.allDesktops === 'boolean' ? stored.allDesktops : defaults.allDesktops,
+  };
 }
 
 /** The range of each opacity, in whole percent. */
@@ -161,6 +177,7 @@ function normalize(raw: unknown): Prefs {
   p.updates = updatePrefs(raw === null || raw === undefined || isObject(raw) ? stored.updates : null);
   // Whole percentages inside their ranges; a damaged value means "as it always looked" (opaque).
   p.appearance = appearancePrefs(stored.appearance);
+  p.mini = miniPrefs(stored.mini);
   return p;
 }
 

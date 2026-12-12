@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.fn();
+const store: { prefs: { mini?: { alwaysOnTop: boolean; allDesktops: boolean } } } = { prefs: {} };
 
 async function load(isTauri: boolean) {
   vi.resetModules();
   vi.doMock('@/config', () => ({ IS_TAURI: isTauri, APP_NAME: 'Test' }));
   vi.doMock('@tauri-apps/api/core', () => ({ invoke }));
+  vi.doMock('@/stores/app', () => ({ app: store }));
   vi.doMock('@/pages/MiniPage.vue', () => ({ default: { render: () => null } }));
   return import('@/mini');
 }
@@ -20,6 +22,7 @@ const w = window as unknown as Record<string, unknown>;
 beforeEach(() => {
   invoke.mockReset();
   invoke.mockResolvedValue(undefined);
+  store.prefs = {};
   setUserAgent(DESKTOP_UA);
   delete w.documentPictureInPicture;
 });
@@ -28,6 +31,7 @@ afterEach(() => {
   delete w.documentPictureInPicture;
   vi.doUnmock('@/config');
   vi.doUnmock('@tauri-apps/api/core');
+  vi.doUnmock('@/stores/app');
   vi.doUnmock('@/pages/MiniPage.vue');
 });
 
@@ -56,11 +60,18 @@ describe('miniSupported', () => {
 });
 
 describe('openMini / closeMini under Tauri', () => {
-  it('openMini calls mini_show', async () => {
+  it('openMini calls mini_show with the options from the prefs', async () => {
+    store.prefs.mini = { alwaysOnTop: false, allDesktops: true };
     const { openMini } = await load(true);
     await openMini();
     expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke).toHaveBeenCalledWith('mini_show');
+    expect(invoke).toHaveBeenCalledWith('mini_show', { options: { alwaysOnTop: false, allDesktops: true } });
+  });
+
+  it('openMini sends both options on when the prefs have none', async () => {
+    const { openMini } = await load(true);
+    await openMini();
+    expect(invoke).toHaveBeenCalledWith('mini_show', { options: { alwaysOnTop: true, allDesktops: true } });
   });
 
   it('closeMini calls mini_hide', async () => {
@@ -135,5 +146,39 @@ describe('openMini / closeMini in the browser', () => {
 
     style.remove();
     document.documentElement.removeAttribute('data-phase');
+  });
+});
+
+describe('miniWindowSupport', () => {
+  const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15';
+  const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36';
+  const ALL_ON = { alwaysOnTop: true, allDesktops: true, dock: true };
+
+  afterEach(() => {
+    Object.defineProperty(window.navigator, 'maxTouchPoints', { value: 0, configurable: true });
+  });
+
+  it('Windows: on top only', async () => {
+    const { miniWindowSupport } = await load(true);
+    expect(miniWindowSupport()).toEqual({ alwaysOnTop: true, allDesktops: false, dock: false });
+  });
+
+  it('macOS: everything', async () => {
+    setUserAgent(MAC_UA);
+    Object.defineProperty(window.navigator, 'maxTouchPoints', { value: 0, configurable: true });
+    const { miniWindowSupport } = await load(true);
+    expect(miniWindowSupport()).toEqual(ALL_ON);
+  });
+
+  it('Linux: no Dock', async () => {
+    setUserAgent(LINUX_UA);
+    const { miniWindowSupport } = await load(true);
+    expect(miniWindowSupport()).toEqual({ alwaysOnTop: true, allDesktops: true, dock: false });
+  });
+
+  it('browser build: nothing', async () => {
+    setUserAgent(MAC_UA);
+    const { miniWindowSupport } = await load(false);
+    expect(miniWindowSupport()).toEqual({ alwaysOnTop: false, allDesktops: false, dock: false });
   });
 });

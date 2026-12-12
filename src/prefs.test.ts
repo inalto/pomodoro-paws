@@ -255,3 +255,24 @@ describe('normalizePrefs: see-through windows', () => {
     expect(normalizePrefs({ appearance: { appOpacity: 50, miniOpacity: 'x' } }).appearance).toEqual({ appOpacity: 50, miniOpacity: 100 });
   });
 });
+
+describe('mini window options', () => {
+  const ON = { alwaysOnTop: true, allDesktops: true };
+
+  it('are both on by default', () => {
+    expect(defaultPrefs().mini).toEqual(ON);
+    expect(normalizePrefs({ theme: 'dark' }).mini).toEqual(ON);
+  });
+
+  it('keep stored booleans, field by field', () => {
+    expect(normalizePrefs({ mini: { alwaysOnTop: false, allDesktops: false } }).mini)
+      .toEqual({ alwaysOnTop: false, allDesktops: false });
+    expect(normalizePrefs({ mini: { alwaysOnTop: false } }).mini).toEqual({ alwaysOnTop: false, allDesktops: true });
+  });
+
+  it('read damaged values as on', () => {
+    for (const raw of [null, [], 'x', { alwaysOnTop: 'no', allDesktops: 0 }]) {
+      expect(normalizePrefs({ mini: raw }).mini).toEqual(ON);
+    }
+  });
+});
