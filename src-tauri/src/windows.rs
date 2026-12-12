@@ -15,7 +15,8 @@
 //!   main back;
 //! - the page sends [`MiniOptions`] with every `mini_show` and they are applied each time; on
 //!   macOS "every desktop" also lets the mini cover full-screen apps, which needs the app to be
-//!   Accessory (no Dock icon) while the mini is shown, and every way back to main restores it.
+//!   Accessory (no Dock icon) while the mini is shown — only with both options on
+//!   ([`hides_dock_icon`]) — and every way back to main restores it.
 //!
 //! Phones have no floating windows: there the two commands exist but answer with an error.
 
@@ -146,6 +147,14 @@ impl Default for MiniOptions {
     }
 }
 
+/// Whether the app gives up its Dock icon (macOS, Accessory) while the mini is shown: only
+/// when the mini is both on top and on every desktop. A mini that other windows can cover,
+/// with main hidden and no Dock icon nor Cmd+Tab entry, would be nearly unreachable.
+#[cfg(any(desktop, test))]
+fn hides_dock_icon(options: MiniOptions) -> bool {
+    options.always_on_top && options.all_desktops
+}
+
 /// The `NSWindowCollectionBehavior` bits of the mini window. On every desktop it joins all
 /// Spaces (`canJoinAllSpaces`), does not slide away with them in Mission Control
 /// (`stationary`) and may sit in the Space of a full-screen app (`fullScreenAuxiliary`).
@@ -227,7 +236,7 @@ mod desktop {
 
     use super::geometry::{self, Point, Rect};
     use super::tracking::{Settled, Tracker, SETTLE};
-    use super::{frontmost_label, window_config, MiniOptions, MAIN, MINI};
+    use super::{frontmost_label, hides_dock_icon, window_config, MiniOptions, MAIN, MINI};
     use crate::host::Host;
     use crate::messages as msg;
 
@@ -271,6 +280,8 @@ mod desktop {
         // Every time, not only when built: the options may have changed since, and some
         // window managers drop the flag while a window is hidden.
         mini.set_always_on_top(options.always_on_top)?;
+        // A mini that can be buried needs a task bar button to be found again (Windows, Linux).
+        let _ = mini.set_skip_taskbar(options.always_on_top);
         // Best effort: not every window manager has virtual desktops.
         let _ = mini.set_visible_on_all_workspaces(options.all_desktops);
         // After Tauri's own call above, so the full-screen bit is not overwritten.
@@ -282,12 +293,13 @@ mod desktop {
         }
         // Last: the Dock icon goes only once nothing can fail any more, so an error never
         // leaves the app Accessory with main still on screen.
-        set_dock_presence(app, !options.all_desktops);
+        set_dock_presence(app, !hides_dock_icon(options));
         Ok(())
     }
 
     /// macOS: with the Dock icon (Regular) or without it (Accessory). An Accessory app's
-    /// windows may sit over a full-screen app; a Regular one's may not. Best effort.
+    /// windows may sit over a full-screen app; a Regular one's may not. Best effort. When it
+    /// goes: [`hides_dock_icon`].
     #[cfg(target_os = "macos")]
     fn set_dock_presence(app: &AppHandle, present: bool) {
         let policy = if present {
@@ -905,6 +917,22 @@ mod tests {
         // NSWindowCollectionBehavior: canJoinAllSpaces 1<<0, stationary 1<<4, fullScreenAuxiliary 1<<8.
         assert_eq!(collection_behaviour(true), (1 << 0) | (1 << 4) | (1 << 8));
         assert_eq!(collection_behaviour(false), 0);
+    }
+
+    #[test]
+    fn the_dock_icon_goes_only_when_the_mini_is_on_top_on_every_desktop() {
+        use super::{hides_dock_icon, MiniOptions};
+        let options = |always_on_top, all_desktops| MiniOptions {
+            always_on_top,
+            all_desktops,
+        };
+        assert!(hides_dock_icon(options(true, true)));
+        assert!(
+            !hides_dock_icon(options(false, true)),
+            "a mini others can cover would be unreachable without the Dock icon"
+        );
+        assert!(!hides_dock_icon(options(true, false)));
+        assert!(!hides_dock_icon(options(false, false)));
     }
 
     #[test]
