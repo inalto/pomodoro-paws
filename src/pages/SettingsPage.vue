@@ -13,10 +13,12 @@ import { commitPrefs, commitSettings } from '@/commit';
 import { useNotifications } from '@/composables/useNotifications';
 import { APP_VERSION, LIMITS, RELEASES_URL, type Preset } from '@/config';
 import { t } from '@/i18n';
+import { miniWindowSupport } from '@/mini';
+import { defaultMiniPrefs } from '@/prefs';
 import { app, call, refresh } from '@/stores/app';
 import { toast } from '@/toast';
 import { exportHistory, pickImportFile } from '@/transfer';
-import type { AmbientId, MotionChoice, Prefs, Settings, SoundPrefs, ThemeChoice } from '@/types';
+import type { AmbientId, MiniPrefs, MotionChoice, Prefs, Settings, SoundPrefs, ThemeChoice } from '@/types';
 import { updates, updatesSupported, updateState } from '@/updates';
 
 const s = t.settings;
@@ -142,6 +144,16 @@ const notificationsSwitch = ref<HTMLInputElement | null>(null);
 
 const themes: ThemeChoice[] = ['system', 'light', 'dark'];
 const motions: MotionChoice[] = ['system', 'reduced', 'full'];
+
+// --- Mini window (desktop app only) -----------------------------------------
+
+const miniSupport = miniWindowSupport();
+/** Prefs saved by an older version have no `mini`: both options read as on. */
+const miniPrefs = computed(() => app.prefs.mini ?? defaultMiniPrefs());
+
+function saveMini(patch: Partial<MiniPrefs>) {
+  savePref({ mini: { ...miniPrefs.value, ...patch } });
+}
 
 // --- Updates (desktop app only) ---------------------------------------------
 
@@ -480,6 +492,46 @@ async function clearHistory() {
           :aria-labelledby="labelId"
           :aria-describedby="hintId"
           @change="savePref({ shortcuts: isChecked($event) })"
+        />
+      </SettingRow>
+    </section>
+
+    <section
+      v-if="miniSupport.alwaysOnTop"
+      class="card section"
+      aria-labelledby="set-mini"
+      data-testid="mini-section"
+    >
+      <h2 id="set-mini" class="section-title">{{ s.mini.title }}</h2>
+
+      <SettingRow v-slot="{ labelId, hintId }" :label="s.mini.onTop" :hint="s.mini.onTopHint">
+        <input
+          class="pk-switch"
+          type="checkbox"
+          role="switch"
+          data-testid="switch-mini-on-top"
+          :checked="miniPrefs.alwaysOnTop"
+          :aria-labelledby="labelId"
+          :aria-describedby="hintId"
+          @change="saveMini({ alwaysOnTop: isChecked($event) })"
+        />
+      </SettingRow>
+
+      <SettingRow
+        v-if="miniSupport.allDesktops"
+        v-slot="{ labelId, hintId }"
+        :label="miniSupport.dock ? s.mini.allDesktopsMac : s.mini.allDesktops"
+        :hint="miniSupport.dock ? s.mini.allDesktopsMacHint : undefined"
+      >
+        <input
+          class="pk-switch"
+          type="checkbox"
+          role="switch"
+          data-testid="switch-mini-all-desktops"
+          :checked="miniPrefs.allDesktops"
+          :aria-labelledby="labelId"
+          :aria-describedby="hintId"
+          @change="saveMini({ allDesktops: isChecked($event) })"
         />
       </SettingRow>
     </section>

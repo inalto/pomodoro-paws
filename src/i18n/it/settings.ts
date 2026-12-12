@@ -73,6 +73,16 @@ export const settings = {
     shortcutsHint: 'Spazio, R, S e M comandano il timer dalla pagina Timer; «?» mostra l’elenco.',
   },
 
+  mini: {
+    title: 'Mini finestra',
+    onTop: 'Sempre in primo piano',
+    onTopHint: 'La mini finestra resta sopra le altre finestre.',
+    allDesktops: 'Su tutte le scrivanie',
+    /** macOS, where it also covers apps in full screen. */
+    allDesktopsMac: 'Su tutte le scrivanie e sopra le app a schermo intero',
+    allDesktopsMacHint: 'Mentre la mini finestra è aperta, l’icona dell’app non compare nel Dock.',
+  },
+
   data: {
     title: 'Dati e privacy',
     privacy:

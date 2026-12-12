@@ -14,7 +14,9 @@ const mocks = vi.hoisted(() => ({
     fileHasSettings: vi.fn((_text: string) => false),
   },
   requestPermission: vi.fn(async (): Promise<string> => 'granted'),
+  miniSupport: vi.fn(() => ({ alwaysOnTop: true, allDesktops: true, dock: true })),
 }));
+vi.mock('@/mini', () => ({ miniWindowSupport: mocks.miniSupport }));
 
 vi.mock('@/stores/app', async () => {
   const { reactive } = await import('vue');
@@ -91,6 +93,7 @@ beforeEach(() => {
   mocks.requestPermission.mockImplementation(async () => 'granted');
   mocks.transfer.pickImportFile.mockResolvedValue(null);
   mocks.transfer.fileHasSettings.mockReturnValue(false);
+  mocks.miniSupport.mockReturnValue({ alwaysOnTop: true, allDesktops: true, dock: true });
   state.timer.status = 'idle';
   Object.assign(state.settings, {
     focus_min: 25, short_break_min: 5, long_break_min: 15, cycles_before_long: 4,
@@ -212,6 +215,49 @@ describe('SettingsPage — goal, sounds, appearance', () => {
     expect(savePrefs).toHaveBeenLastCalledWith({ theme: 'dark' });
     await wrapper.find('input[name="pk-motion"][value="reduced"]').setValue(true);
     expect(savePrefs).toHaveBeenLastCalledWith({ motion: 'reduced' });
+  });
+
+  describe('mini window section', () => {
+    const s = t.settings.mini;
+
+    it('is not shown where the mini window cannot stay on top', () => {
+      mocks.miniSupport.mockReturnValue({ alwaysOnTop: false, allDesktops: false, dock: false });
+      const wrapper = mount(SettingsPage);
+      expect(wrapper.find(tid('mini-section')).exists()).toBe(false);
+    });
+
+    it('shows only the first switch where all desktops is not supported', () => {
+      mocks.miniSupport.mockReturnValue({ alwaysOnTop: true, allDesktops: false, dock: false });
+      const wrapper = mount(SettingsPage);
+      expect(wrapper.find(tid('mini-section')).exists()).toBe(true);
+      expect((wrapper.find(tid('switch-mini-on-top')).element as HTMLInputElement).checked).toBe(true);
+      expect(wrapper.find(tid('switch-mini-all-desktops')).exists()).toBe(false);
+    });
+
+    it('words the second switch for macOS, with the Dock hint', () => {
+      const wrapper = mount(SettingsPage);
+      const text = wrapper.find(tid('mini-section')).text();
+      expect(text).toContain(s.allDesktopsMac);
+      expect(text).toContain(s.allDesktopsMacHint);
+    });
+
+    it('words the second switch plainly, without a Dock hint, off macOS', () => {
+      mocks.miniSupport.mockReturnValue({ alwaysOnTop: true, allDesktops: true, dock: false });
+      const wrapper = mount(SettingsPage);
+      const text = wrapper.find(tid('mini-section')).text();
+      expect(text).toContain(s.allDesktops);
+      expect(text).not.toContain(s.allDesktopsMac);
+      expect(text).not.toContain(s.allDesktopsMacHint);
+    });
+
+    it('saves each switch together with the other one', async () => {
+      const wrapper = mount(SettingsPage);
+      await wrapper.find(tid('switch-mini-on-top')).setValue(false);
+      expect(savePrefs).toHaveBeenLastCalledWith({ mini: { alwaysOnTop: false, allDesktops: true } });
+      Object.assign(state.prefs, defaultPrefs());
+      await wrapper.find(tid('switch-mini-all-desktops')).setValue(false);
+      expect(savePrefs).toHaveBeenLastCalledWith({ mini: { alwaysOnTop: true, allDesktops: false } });
+    });
   });
 
   it('gives every control an accessible name', () => {

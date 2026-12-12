@@ -9,7 +9,11 @@ vi.mock('@/updates', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/updates')>();
   return { ...actual, updatesSupported: () => platform.desktop };
 });
-vi.mock('@/mini', () => ({ miniSupported: () => false, openMini: vi.fn(async () => {}) }));
+vi.mock('@/mini', () => ({
+  miniSupported: () => false,
+  miniWindowSupport: () => ({ alwaysOnTop: false, allDesktops: false, dock: false }),
+  openMini: vi.fn(async () => {}),
+}));
 vi.mock('@/components/CharacterView.vue', () => ({
   default: { name: 'CharacterView', props: ['config', 'state', 'size', 'interactive', 'label', 'still', 'pip'], template: '<div />' },
 }));
