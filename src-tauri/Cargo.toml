@@ -41,6 +41,12 @@ tauri-plugin-updater = "2.14.1"
 # The versions the updater compares (stable releases only, never a downgrade).
 semver = "1"
 
+# macOS only: the collection behaviour of the mini window (over full-screen apps), which Tauri
+# cannot set. Already in the tree through Tauri: same versions.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSResponder", "NSWindow"] }
+
 [dev-dependencies]
 pk-core = { path = "../crates/pk-core", features = ["test-util"] }
 tempfile = "3"

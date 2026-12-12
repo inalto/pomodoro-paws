@@ -12,7 +12,10 @@
 //! - its position is remembered in kv `mini_pos` and reused only if it is still on a
 //!   connected monitor;
 //! - the app never survives without a window: closing main quits, closing the mini brings
-//!   main back.
+//!   main back;
+//! - the page sends [`MiniOptions`] with every `mini_show` and they are applied each time; on
+//!   macOS "every desktop" also lets the mini cover full-screen apps, which needs the app to be
+//!   Accessory (no Dock icon) while the mini is shown, and every way back to main restores it.
 //!
 //! Phones have no floating windows: there the two commands exist but answer with an error.
 
@@ -121,16 +124,53 @@ pub fn reveal(app: &AppHandle) {
     desktop::reveal(app);
 }
 
+/// How the mini window behaves while it is shown (Impostazioni → Mini finestra). Sent by the
+/// page with every `mini_show`; a missing field, or no options at all (a page cached from an
+/// older version), means on. Not desktop-only: the phone variant of `mini_show` takes it too.
+#[cfg_attr(mobile, allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MiniOptions {
+    /// Above every other window.
+    pub always_on_top: bool,
+    /// On every virtual desktop and, on macOS, over full-screen apps too.
+    pub all_desktops: bool,
+}
+
+impl Default for MiniOptions {
+    fn default() -> Self {
+        Self {
+            always_on_top: true,
+            all_desktops: true,
+        }
+    }
+}
+
+/// The `NSWindowCollectionBehavior` bits of the mini window. On every desktop it joins all
+/// Spaces (`canJoinAllSpaces`), does not slide away with them in Mission Control
+/// (`stationary`) and may sit in the Space of a full-screen app (`fullScreenAuxiliary`).
+#[cfg(any(target_os = "macos", test))]
+fn collection_behaviour(all_desktops: bool) -> usize {
+    const CAN_JOIN_ALL_SPACES: usize = 1 << 0;
+    const STATIONARY: usize = 1 << 4;
+    const FULL_SCREEN_AUXILIARY: usize = 1 << 8;
+    if all_desktops {
+        CAN_JOIN_ALL_SPACES | STATIONARY | FULL_SCREEN_AUXILIARY
+    } else {
+        0
+    }
+}
+
 /// Shows the mini window (creating it the first time) and hides the main one.
 #[tauri::command(async)]
-pub fn mini_show(app: AppHandle) -> Result<(), String> {
+pub fn mini_show(app: AppHandle, options: Option<MiniOptions>) -> Result<(), String> {
     #[cfg(desktop)]
     {
-        desktop::show_mini(&app).map_err(desktop::failed)
+        desktop::show_mini(&app, options.unwrap_or_default()).map_err(desktop::failed)
     }
     #[cfg(mobile)]
     {
-        let _ = app;
+        let _ = (app, options);
         Err(crate::messages::MINI_UNSUPPORTED.to_string())
     }
 }
@@ -187,7 +227,7 @@ mod desktop {
 
     use super::geometry::{self, Point, Rect};
     use super::tracking::{Settled, Tracker, SETTLE};
-    use super::{frontmost_label, window_config, MAIN, MINI};
+    use super::{frontmost_label, window_config, MiniOptions, MAIN, MINI};
     use crate::host::Host;
     use crate::messages as msg;
 
@@ -202,6 +242,9 @@ mod desktop {
         /// run on the main thread, which the commands wait on.
         gate: Mutex<()>,
         position: Mutex<Tracker>,
+        /// The options of the last `mini_show`, for [`reveal`]. Held only to copy them in or
+        /// out, so the main thread may take it.
+        options: Mutex<MiniOptions>,
     }
 
     fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -212,9 +255,10 @@ mod desktop {
         format!("{}: {error}", msg::MINI_FAILED)
     }
 
-    pub fn show_mini(app: &AppHandle) -> tauri::Result<()> {
+    pub fn show_mini(app: &AppHandle, options: MiniOptions) -> tauri::Result<()> {
         let state = app.state::<MiniState>();
         let _gate = lock(&state.gate);
+        *lock(&state.options) = options;
         let (mini, created) = match app.get_webview_window(MINI) {
             Some(mini) => (mini, false),
             None => (
@@ -224,14 +268,75 @@ mod desktop {
         };
         place(app, &mini, created);
         mini.show()?;
-        // Some window managers drop the flag while a window is hidden.
-        mini.set_always_on_top(true)?;
+        // Every time, not only when built: the options may have changed since, and some
+        // window managers drop the flag while a window is hidden.
+        mini.set_always_on_top(options.always_on_top)?;
+        // Best effort: not every window manager has virtual desktops.
+        let _ = mini.set_visible_on_all_workspaces(options.all_desktops);
+        // After Tauri's own call above, so the full-screen bit is not overwritten.
+        apply_native(&mini, options);
         let _ = mini.set_focus();
         // Main goes away only once the mini is really there.
         if let Some(main) = app.get_webview_window(MAIN) {
             main.hide()?;
         }
+        // Last: the Dock icon goes only once nothing can fail any more, so an error never
+        // leaves the app Accessory with main still on screen.
+        set_dock_presence(app, !options.all_desktops);
         Ok(())
+    }
+
+    /// macOS: with the Dock icon (Regular) or without it (Accessory). An Accessory app's
+    /// windows may sit over a full-screen app; a Regular one's may not. Best effort.
+    #[cfg(target_os = "macos")]
+    fn set_dock_presence(app: &AppHandle, present: bool) {
+        let policy = if present {
+            tauri::ActivationPolicy::Regular
+        } else {
+            tauri::ActivationPolicy::Accessory
+        };
+        if let Err(error) = app.set_activation_policy(policy) {
+            eprintln!("[pk] could not change the Dock presence: {error}");
+        }
+    }
+
+    /// Only macOS has a Dock presence to change.
+    #[cfg(not(target_os = "macos"))]
+    fn set_dock_presence(app: &AppHandle, present: bool) {
+        let _ = (app, present);
+    }
+
+    /// macOS: the collection behaviour of the mini ([`super::collection_behaviour`]), which
+    /// Tauri cannot set whole (it has no full-screen bit). AppKit wants it on the main thread.
+    /// The window level is left to `set_always_on_top`.
+    #[cfg(target_os = "macos")]
+    fn apply_native(mini: &WebviewWindow, options: MiniOptions) {
+        let window = mini.clone();
+        let scheduled = mini.run_on_main_thread(move || {
+            let ns_window = match window.ns_window() {
+                Ok(pointer) if !pointer.is_null() => pointer,
+                Ok(_) => return,
+                Err(error) => {
+                    eprintln!("[pk] no native mini window: {error}");
+                    return;
+                }
+            };
+            // SAFETY: `ns_window` is the live NSWindow of `window`, which this closure keeps
+            // alive, and we are on the main thread as AppKit requires.
+            let ns_window = unsafe { &*ns_window.cast::<objc2_app_kit::NSWindow>() };
+            ns_window.setCollectionBehavior(objc2_app_kit::NSWindowCollectionBehavior(
+                super::collection_behaviour(options.all_desktops),
+            ));
+        });
+        if let Err(error) = scheduled {
+            eprintln!("[pk] could not set the mini window behaviour: {error}");
+        }
+    }
+
+    /// Elsewhere [`WebviewWindow::set_visible_on_all_workspaces`] already does it all.
+    #[cfg(not(target_os = "macos"))]
+    fn apply_native(mini: &WebviewWindow, options: MiniOptions) {
+        let _ = (mini, options);
     }
 
     pub fn hide_mini(app: &AppHandle) -> tauri::Result<()> {
@@ -241,7 +346,9 @@ mod desktop {
     }
 
     /// Main first, then the mini: there is never a moment with no window on screen.
+    /// The Dock icon comes back first, whichever way the mini is closed.
     fn swap_back_to_main(app: &AppHandle) -> tauri::Result<()> {
+        set_dock_presence(app, true);
         save_position_now(app);
         if let Some(main) = app.get_webview_window(MAIN) {
             main.show()?;
@@ -271,8 +378,10 @@ mod desktop {
         let _ = window.show();
         let _ = window.unminimize();
         if label == MINI {
-            // Some window managers drop the flag while a window is hidden.
-            let _ = window.set_always_on_top(true);
+            // Some window managers drop the flag while a window is hidden; reapply the
+            // user's choice, never more than it.
+            let options = *lock(&app.state::<MiniState>().options);
+            let _ = window.set_always_on_top(options.always_on_top);
         }
         let _ = window.set_focus();
     }
@@ -709,14 +818,17 @@ mod tests {
         );
     }
 
-    /// The source of the function that starts with `signature`, up to its closing brace.
+    /// The source of the function that starts with `signature`, up to its closing brace (the
+    /// first one indented like the line the signature is on, so it works inside a module too).
     fn function_body<'a>(source: &'a str, signature: &str) -> &'a str {
         let start = source
             .find(signature)
             .unwrap_or_else(|| panic!("no `{signature}` in windows.rs"));
+        let line = &source[source[..start].rfind('\n').map_or(0, |at| at + 1)..];
+        let indent = &line[..line.len() - line.trim_start().len()];
         let len = source[start..]
-            .find("\n}\n")
-            .expect("the function ends with a closing brace at column 0");
+            .find(&format!("\n{indent}}}\n"))
+            .expect("the function ends with a closing brace indented like its signature");
         &source[start..start + len]
     }
 
@@ -766,6 +878,62 @@ mod tests {
         assert_ne!(
             super::startup_background(false),
             super::startup_background(true)
+        );
+    }
+
+    #[test]
+    fn the_mini_options_default_to_on_top_on_every_desktop() {
+        use super::MiniOptions;
+        let on = MiniOptions {
+            always_on_top: true,
+            all_desktops: true,
+        };
+        assert_eq!(MiniOptions::default(), on);
+        assert_eq!(serde_json::from_str::<MiniOptions>("{}").unwrap(), on);
+        assert_eq!(
+            serde_json::from_str::<MiniOptions>(r#"{"alwaysOnTop":false}"#).unwrap(),
+            MiniOptions {
+                always_on_top: false,
+                all_desktops: true
+            }
+        );
+    }
+
+    #[test]
+    fn on_every_desktop_the_mini_also_joins_full_screen_spaces() {
+        use super::collection_behaviour;
+        // NSWindowCollectionBehavior: canJoinAllSpaces 1<<0, stationary 1<<4, fullScreenAuxiliary 1<<8.
+        assert_eq!(collection_behaviour(true), (1 << 0) | (1 << 4) | (1 << 8));
+        assert_eq!(collection_behaviour(false), 0);
+    }
+
+    #[test]
+    fn closing_the_mini_in_any_way_brings_the_dock_icon_back_before_main() {
+        // Every way back to main (the expand button, Cmd+W / a close request) goes through
+        // `swap_back_to_main`: the app must never be left Accessory without the mini.
+        let source = include_str!("windows.rs");
+        let swap = function_body(source, "fn swap_back_to_main(");
+        let dock = swap
+            .find("set_dock_presence(app, true)")
+            .unwrap_or_else(|| panic!("no Dock icon restored in:\n{swap}"));
+        let main = swap
+            .find("main.show()?")
+            .unwrap_or_else(|| panic!("main not shown in:\n{swap}"));
+        assert!(dock < main, "the Dock icon first, then main:\n{swap}");
+    }
+
+    #[test]
+    fn a_second_launch_keeps_the_always_on_top_choice() {
+        let source = include_str!("windows.rs");
+        // Indented: the one in `mod desktop`, not the wrapper at the top of the file.
+        let reveal = function_body(source, "    pub fn reveal(");
+        assert!(
+            !reveal.contains("set_always_on_top(true)"),
+            "reveal must not force the mini on top:\n{reveal}"
+        );
+        assert!(
+            reveal.contains("set_always_on_top(options.always_on_top)"),
+            "reveal must reapply the stored choice:\n{reveal}"
         );
     }
 
