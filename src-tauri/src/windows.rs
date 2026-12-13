@@ -47,7 +47,7 @@ fn window_config<'a>(app: &'a AppHandle, label: &str) -> tauri::Result<&'a Windo
 pub fn open_main(app: &AppHandle) -> tauri::Result<()> {
     let configured = window_config(app, MAIN)?;
     let config = main_window_config(configured);
-    let builder = WebviewWindowBuilder::from_config(app, &config)?;
+    let builder = WebviewWindowBuilder::from_config(app, &config)?.on_navigation(stays_in_app(app));
     #[cfg(desktop)]
     let builder = builder.on_document_title_changed(|window, document_title| {
         use tauri::Manager;
@@ -69,6 +69,32 @@ pub fn open_main(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(not(desktop))]
     let _ = window;
     Ok(())
+}
+
+/// Only the app's own pages may be shown in its windows: a link dropped on main (whose webview's
+/// own drop handler is off, `dragDropEnabled` in tauri.conf.json; src/dropGuard.ts refuses drops
+/// too) or any other way of loading another page is refused, so the app can never be replaced by
+/// an outside page with no way back.
+fn stays_in_app(app: &AppHandle) -> impl Fn(&tauri::Url) -> bool + Send + 'static {
+    let dev = tauri::is_dev()
+        .then(|| app.config().build.dev_url.clone())
+        .flatten();
+    move |url| is_app_page(url, dev.as_ref())
+}
+
+/// The app's own origin: `tauri://localhost` (macOS, iOS, Linux), `http(s)://tauri.localhost`
+/// (Windows, Android), or the dev server in a development build.
+fn is_app_page(url: &tauri::Url, dev: Option<&tauri::Url>) -> bool {
+    if dev.is_some_and(|dev| dev.origin() == url.origin()) {
+        return true;
+    }
+    match url.scheme() {
+        "tauri" => url.host_str() == Some("localhost"),
+        "http" | "https" => url.host_str() == Some("tauri.localhost") && url.port().is_none(),
+        // The blank page a webview may load first, or inside a frame: it holds nothing.
+        "about" => url.as_str() == "about:blank",
+        _ => false,
+    }
 }
 
 /// The main window as [`open_main`] builds it: its description in `tauri.conf.json`, plus what
@@ -271,7 +297,9 @@ mod desktop {
         let (mini, created) = match app.get_webview_window(MINI) {
             Some(mini) => (mini, false),
             None => (
-                WebviewWindowBuilder::from_config(app, window_config(app, MINI)?)?.build()?,
+                WebviewWindowBuilder::from_config(app, window_config(app, MINI)?)?
+                    .on_navigation(super::stays_in_app(app))
+                    .build()?,
                 true,
             ),
         };
@@ -701,6 +729,43 @@ mod geometry {
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn the_windows_show_only_the_app_itself() {
+        let url = |text: &str| tauri::Url::parse(text).unwrap();
+        for own in [
+            "tauri://localhost",
+            "tauri://localhost/index.html#/settings",
+            "http://tauri.localhost/",
+            "https://tauri.localhost/settings",
+        ] {
+            assert!(super::is_app_page(&url(own), None), "{own}");
+        }
+        for other in [
+            "https://example.com/",
+            "http://localhost:1420/",
+            "http://tauri.localhost.example.com/",
+            "http://tauri.localhost:8080/",
+            "tauri://example.com/",
+            "file:///C:/Users/ada/storico.json",
+            "about:srcdoc",
+            "data:text/html,<p>x</p>",
+            "javascript:alert(1)",
+        ] {
+            assert!(!super::is_app_page(&url(other), None), "{other}");
+        }
+        // A development build also loads from its dev server, and only from there.
+        let dev = url("http://localhost:1420");
+        assert!(super::is_app_page(
+            &url("http://localhost:1420/settings"),
+            Some(&dev)
+        ));
+        assert!(!super::is_app_page(
+            &url("http://localhost:1421/"),
+            Some(&dev)
+        ));
+        assert!(super::is_app_page(&url("tauri://localhost/"), Some(&dev)));
+    }
 
     use super::geometry::{bottom_right, is_minimized_sentinel, is_on_screen, Point, Rect};
     use super::tracking::{Settled, Tracker, SETTLE};

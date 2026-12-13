@@ -1,7 +1,7 @@
 # Piano: suoni personalizzati (miagolii dell'utente)
 
-Stato: **Fase 1 fatta** (dicembre 2026; vedi §10 per le differenze da questo piano). Fasi 2 e 3
-da fare. Parte dai 15 miagolii inclusi estratti da
+Stato: **Fasi 1 e 2 fatte** (dicembre 2026; vedi §10 e §11 per le differenze da questo piano).
+Fase 3 da fare. Parte dai 15 miagolii inclusi estratti da
 `audio/miaows.wav` (mp3 nell'app, alla stessa intensità, scelti a caso a fine sessione al posto
 del miao sintetizzato). Obiettivo: l'utente aggiunge i propri suoni, che entrano nell'estrazione a
 caso insieme ai nostri (Fase 1); più avanti può anche scegliere quali usare (Fase 2).
@@ -183,7 +183,7 @@ nei componenti; durate con `Intl.NumberFormat('it')`.
 | Fase | Contenuto | File | Stima |
 | --- | --- | --- | --- |
 | 1 ✔ fatta | Aggiungi (selettore file) / ascolta / elimina; i propri suoni entrano nell'estrazione con gli inclusi; taglio automatico dei silenzi, rifiuto oltre 5 s, gain, limiti; desktop + browser | `src/audio/library.ts` (+ `library-idb.ts`, `library-tauri.ts`), `src/audio/process.ts` (trim, gain, WAV), `engine.ts`, `meows.ts`, `SettingsPage.vue` (+ componente `CustomSounds.vue`), `i18n/it/settings.ts`, `src-tauri/src/sounds.rs`, `lib.rs`, `build.rs`, `capabilities/main.json`, test | 2-3 giorni |
-| 2 | "Inclusi e miei / Solo i miei" e interruttori (con `meowSet` in `src/prefs.ts`, `src/types.ts`), rinomina, trascinamento, taglio con anteprima, cursore volume per suono, pacchetto `.pks.json`, verifica Android/iOS, wiki Suoni/Sounds | sopra + `src/audio/pack.ts`, wiki | 3-4 giorni |
+| 2 ✔ fatta | "Inclusi e miei / Solo i miei" e interruttori (con `meowSet` in `src/prefs.ts`, `src/types.ts`), rinomina, trascinamento, taglio con anteprima, cursore volume per suono, pacchetto `.pks.json`, verifica Android/iOS, wiki Suoni/Sounds | sopra + `src/audio/pack.ts`, wiki | 3-4 giorni |
 | 3 | Suoni per evento (inizio sessione, fine pausa), condivisione con la comunità | `types.ts`, `prefs.ts`, `engine.ts`, Impostazioni, repo personaggi | 3-4 giorni |
 
 ## 9. Domande per il proprietario
@@ -259,3 +259,80 @@ Differenze, e perché:
   sessione (che resta, come da domanda 5).
 - **Wiki** Suoni/Sounds aggiornata già in Fase 1.
 
+## 11. Fase 2: com'è stata fatta, e dove differisce dal piano
+
+File nuovi: `src/audio/meow-ids.ts` (id `meow-01`…`meow-15`), `src/audio/trim.ts` (finestra di
+taglio: calcoli e tasti), `src/audio/pack.ts` (pacchetto), `src/audio/sound-files.ts` (selettori e
+salvataggio per piattaforma), `src/dropGuard.ts`, `src/components/{OwnSoundRow,BundledMeows,
+SoundPack,TrimDialog}.vue`. Cambiati: `types.ts` e `prefs.ts` (`meowSet`), `meows.ts`
+(`allowedSlots`, `setChoice`, `getBundled`), `engine.ts` (`previewBundledMeow`, `previewSamples`),
+`library*.ts` (`update`), `process.ts` (`cleanName`, candidato al taglio, `FileTooLarge`),
+`CustomSounds.vue`, `main.ts` (una riga), `i18n/it/settings.ts`; Rust: `sounds.rs`
+(`sound_update`, `sound_pick_read`), `files.rs` (`export_sound_pack_to_file`,
+`sound_pack_read_file`, `read_picked`, `json_target`), `windows.rs` (`stays_in_app`),
+`sounds.ts` (`startRecording`), `messages.rs`, `lib.rs`, `build.rs`, `capabilities/main.json`,
+`capabilities/sounds-mobile.json` (nuovo), `tauri.conf.json`. Test:
+`src/audio/__tests__/{phase2,sound-files}.test.ts`, `src/components/__tests__/CustomSoundsPhase2.test.ts`,
+`src/__tests__/dropGuard.test.ts`, aggiunte in `own-meows`, `prefs`, test Rust, e2e
+`custom-sounds.spec.ts`. `index.ts` non è cambiato.
+
+Differenze, e perché:
+
+- **Acceso/spento dei suoni propri** sta nella libreria (`enabled` nell'indice / nel record), non
+  in `meowSet`: nasce e muore con il suono. `meowSet` porta solo `source` e `bundledOff`, come da §3.
+  La regola "l'ultimo acceso non si spegne" vale per i 15 inclusi (la stessa del sanificatore); i
+  propri si possono spegnere tutti.
+- **"Solo i miei"** è disattivata finché nessun suono proprio è acceso; se poi li spegni tutti (o
+  mancano i file), la scelta resta salvata ma si pesca fra tutti quelli permessi, e la pagina mostra
+  scelta **Inclusi e miei** con la nota *Per usare solo i tuoi, accendi almeno un suono tuo.*
+- **Spenti**: non si caricano né si pescano, ma **Ascolta** li suona lo stesso.
+- **Cursore volume**: modifica direttamente il `gain` salvato (10–400 %, 100 % = il file così
+  com'è), confermato al rilascio (`change`), non a ogni passo.
+- **Taglio**: non "i primi 5 s" ma una finestra di 5 s spostabile (trascinando sulla forma d'onda o
+  col cursore *Inizio della selezione*: frecce 0,1 s, Pagina su/giù 1 s, Home/Fine). Testo quindi
+  *Il suono dura {n} s: verranno usati 5 secondi. Sposta la selezione per scegliere quali.* Dentro
+  la finestra si tolgono di nuovo i silenzi ai bordi. Si apre per file che senza silenzi durano più
+  di 5 s e fino a 60 s (oltre, rifiuto come prima). Più file lunghi insieme: un dialogo alla volta.
+  Il rifiuto "Troppo lungo" della Fase 1 non c'è più.
+- **Pacchetto, importazione**: i WAV non passano da `decodeAudioData` ma dal parser WAV rigoroso
+  (lo stesso formato di Rust) e vengono ricodificati da noi: stesso hash, nessun decoder di
+  piattaforma su dati non fidati, e si può fare anche senza `AudioContext`. Il file si rifiuta intero
+  oltre 6,5 MB (prima di `JSON.parse`), se non è un pacchetto, se è di una versione più nuova o se ha
+  più di 20 voci; le voci rovinate si scartano una per una. I doppioni dentro lo stesso pacchetto
+  contano come "già presenti". Il resoconto: *Importazione finita: N aggiunti, M già presenti,
+  K scartati.* più, se serve, quanti sono rimasti fuori e perché (limite, spazio, errore).
+  Esportazione: il pacchetto contiene solo `name`, `gain`, `wav` (non `enabled`): chi importa li
+  trova accesi.
+- **Pacchetto nell'app**: salvataggio con il dialogo di sistema e un comando dedicato
+  `export_sound_pack_to_file`, che controlla la forma (solo `pks` 1 e `sounds`, al massimo 20 voci
+  fatte solo di `name`/`gain`/`wav`, tetto di byte) e scrive solo un file `.json`: il nome si
+  controlla sul percorso vero anche quando arriva come URL `file://` (iOS); `content://` solo su
+  Android; un nome senza `.json` si rifiuta (*Il nome del file deve finire con .json…*), non si
+  corregge. Lo stesso controllo vale ora per `export_character_to_file`. L'importazione usa
+  `sound_pack_read_file`, che rifiuta senza leggerlo un file oltre 6,5 MB (`sound:large` → *pesa più
+  di 6,5 MB*), come fa il browser dalla dimensione. Nel browser: download di un Blob e
+  `<input type="file">`.
+- **Trascinamento**: la finestra principale ha `dragDropEnabled: false`, così WebView2 consegna alla
+  pagina i normali eventi HTML5 con i `File`; una guardia globale (`dropGuard.ts`) rifiuta tutto
+  ciò che cade fuori dal gruppo (file, link, testo; il testo solo fuori dai campi di testo), perché
+  la webview non navighi verso un file o un indirizzo trascinato. In più le due finestre accettano
+  solo le pagine dell'app (`on_navigation` in `windows.rs`: `tauri://localhost`,
+  `http(s)://tauri.localhost`, il dev server in sviluppo); ogni altra navigazione si annulla. I file
+  non audio (per tipo o estensione) si rifiutano con il messaggio "non decodificabile". Sui
+  telefoni il riquadro non c'è. **Non provato con un vero trascinamento dal sistema operativo**
+  (solo test con eventi sintetici e test unitari della regola sulle origini).
+- **Mobile**: `sound_pick_read` e il selettore di sistema (`plugin-dialog`) si usano solo su
+  Android/iOS; altrove resta `<input type="file">`. Il comando esiste solo nelle build per
+  telefono (`#[cfg(mobile)]`), il permesso sta in `capabilities/sounds-mobile.json` (finestra
+  `main`, piattaforme `android`/`iOS`) e legge solo indirizzi `content://` (Android) o `file://`
+  (iOS), mai un percorso semplice. **Non verificato su un dispositivo.**
+- **Anteprima del taglio**: *Ascolta la selezione* ferma l'anteprima precedente prima di
+  ripartire, e chiudere il dialogo (*Taglia e aggiungi*, *Annulla*, Esc, uscita dalla pagina) la
+  ferma (`audio.stopPreview()`).
+- **Salvataggio fallito** di un interruttore o del volume di un suono proprio: avviso *Non sono
+  riuscito a cambiare il suono. Riprova.* e il controllo torna al valore salvato.
+- **Testi aggiunti** oltre a quelli del piano: rinomina (*Nuovo nome per «{nome}»*, *Rinominato in
+  «{nome}».*, *Scrivi un nome.*), *Oppure trascina qui i file.*, i testi del dialogo di taglio
+  (*Inizio della selezione*, *Selezione: da … a …*, *Ascolta la selezione*), quelli del pacchetto
+  (rifiuti e resoconto) e *Non sono riuscito a cambiare il suono. Riprova.* per un salvataggio fallito.
+- **Interruttori**: lo stile globale `.switch` di `components.css`, come nelle altre impostazioni.

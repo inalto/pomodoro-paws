@@ -17,12 +17,14 @@
 // The user's own meows (library.ts) join the same pick, under the same rule: their list is asked
 // for when the meows are first needed, and again whenever the library changes; each file is read
 // and decoded with the others, played at its own gain. One that cannot be loaded is skipped.
+// Which of them may be picked follows `sound.meowSet` (applyPrefs) and each own sound's switch
+// (the library): a change counts from the next meow, without reloading anything.
 import type { AmbientId, SoundPrefs } from '@/types';
-import { defaultPrefs } from '@/prefs';
+import { defaultMeowSet, defaultPrefs } from '@/prefs';
 import { AMBIENT_IDS, BEDS, type Bed, type BedContext } from './ambient';
 import { ownMeowSources, onSoundsChanged } from './library';
-import { createMeowBank, fetchSound, MEOW_URLS, type LoadSound, type MeowBank, type MeowSource } from './meows';
-import { playBell, playMeow, playRecordedMeow, playRecording, playTick, renderTick, TICK_LEVEL } from './sounds';
+import { createMeowBank, fetchSound, MEOW_URLS, type LoadSound, type MeowBank, type MeowSource, type PickedMeow } from './meows';
+import { playBell, playMeow, playRecordedMeow, playRecording, playTick, renderTick, startRecording, TICK_LEVEL } from './sounds';
 import { approach, brownNoise, crackleNoise, volumeCurve, whiteNoise, type Rand } from './util';
 
 export type SoundId = 'bell' | 'meow' | 'tick';
@@ -41,6 +43,13 @@ export interface AudioApi {
   /** Ascolta on one of the user's own meows: loads it if needed and plays it once, through the
    *  volume like everything else. False when it could not be played (no context, file gone). */
   previewOwnMeow(id: string): Promise<boolean>;
+  /** Ascolta on one of the bundled meows ("meow-01"…), switched on or not. */
+  previewBundledMeow(id: string): Promise<boolean>;
+  /** Ascolta in the trim dialog: mono samples at `rate`, played once at `gain`. Stops the
+   *  previous one if it is still playing. */
+  previewSamples(samples: Float32Array, rate: number, gain: number): Promise<boolean>;
+  /** Stops the trim dialog's preview, if one is playing (the dialog closes). */
+  stopPreview(): void;
   stopAll(): void;
 }
 
@@ -222,6 +231,19 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
     preview = null;
   }
 
+  /** The trim dialog's preview while it may still be playing. */
+  let samplePreview: AudioBufferSourceNode | null = null;
+
+  function stopSamplePreview(): void {
+    const source = samplePreview;
+    samplePreview = null;
+    try {
+      source?.stop();
+    } catch {
+      // Already ended.
+    }
+  }
+
   // --- tick -------------------------------------------------------------------------------
 
   function cancelTicks(): void {
@@ -293,6 +315,7 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
   function bank(): MeowBank {
     if (!meows) {
       meows = createMeowBank(deps.meowUrls, deps.loadSound, deps.rand, deps.now);
+      meows.setChoice(prefs.meowSet);
       try {
         deps.onOwnMeowsChanged(() => { void refreshOwnMeows(); });
       } catch {
@@ -313,6 +336,17 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
         prepareMeows();
       });
     return ownList;
+  }
+
+  /** One recording, alone (no chime), through the volume. */
+  function playPreview(c: AudioContext, picked: PickedMeow | null): boolean {
+    if (!picked || !sfx || !canSchedule(c)) return false;
+    try {
+      playRecording(c, sfx, picked.buffer, c.currentTime + 0.02, picked.gain);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function playAnyMeow(c: AudioContext, dest: AudioNode, at: number): void {
@@ -363,7 +397,9 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
     },
 
     applyPrefs(sound) {
-      prefs = { ...sound, ambient: { ...sound.ambient } };
+      const meowSet = sound.meowSet ?? defaultMeowSet();
+      prefs = { ...sound, ambient: { ...sound.ambient }, meowSet: { ...meowSet, bundledOff: [...meowSet.bundledOff] } };
+      meows?.setChoice(prefs.meowSet);
       if (!ctx || !master) return;
       approach(master.gain, volumeCurve(prefs.master), ctx.currentTime, MASTER_TAU);
       sync();
@@ -424,13 +460,35 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
         await refreshOwnMeows();
         picked = await bank().get(c, id);
       }
-      if (!picked || !sfx || !canSchedule(c)) return false;
+      return playPreview(c, picked);
+    },
+
+    async previewBundledMeow(id) {
+      const c = ctx;
+      if (!c || c.state === 'closed') return false;
+      return playPreview(c, await bank().getBundled(c, id));
+    },
+
+    async previewSamples(samples, rate, gain) {
+      stopSamplePreview();
+      const c = ctx;
+      if (!c || c.state === 'closed' || samples.length === 0 || !sfx || !canSchedule(c)) return false;
       try {
-        playRecording(c, sfx, picked.buffer, c.currentTime + 0.02, picked.gain);
+        const buffer = c.createBuffer(1, samples.length, rate);
+        buffer.getChannelData(0).set(samples);
+        const source = startRecording(c, sfx, buffer, c.currentTime + 0.02, gain);
+        samplePreview = source;
+        source.addEventListener?.('ended', () => {
+          if (samplePreview === source) samplePreview = null;
+        });
         return true;
       } catch {
         return false;
       }
+    },
+
+    stopPreview() {
+      stopSamplePreview();
     },
 
     setTickTarget(endsAtMs) {
@@ -445,6 +503,7 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
       meowDoneAt = 0;
       tickTarget = null;
       clearPreview();
+      stopSamplePreview();
       syncTick();
       const c = ctx;
       if (!c || !sfx) return;

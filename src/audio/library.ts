@@ -6,7 +6,7 @@
 // The UI and the audio engine only see `SoundLibrary`, from `getSoundLibrary()`.
 import { IS_TAURI } from '@/config';
 import { FORBIDDEN_TEXT_RE } from '@/characters/transfer';
-import { MAX_GAIN, MAX_NAME_LENGTH, MAX_SAMPLES, MIN_GAIN, MIN_SAMPLES, parseWav, SOUND_RATE } from './process';
+import { cleanName, MAX_GAIN, MAX_NAME_LENGTH, MAX_SAMPLES, MIN_GAIN, MIN_SAMPLES, parseWav, SOUND_RATE } from './process';
 
 export interface CustomSound {
   /** First 16 hex characters of the SHA-256 of the stored WAV. */
@@ -16,7 +16,7 @@ export interface CustomSound {
   /** Plays at this gain so it is as loud as the bundled meows (0.1-4). */
   gain: number;
   addedAt: number;
-  /** Always true in Phase 1 (the switches come in Phase 2). */
+  /** Joins the random pick (its switch in Settings). */
   enabled: boolean;
   /** The app only: the index names a file that is no longer there. */
   missing?: boolean;
@@ -25,6 +25,13 @@ export interface CustomSound {
 export interface NewSound {
   name: string;
   gain: number;
+}
+
+/** What `update` may change. A name is cleaned (`cleanName`) before it is stored. */
+export interface SoundPatch {
+  name?: string;
+  enabled?: boolean;
+  gain?: number;
 }
 
 export interface AddResult {
@@ -49,6 +56,9 @@ export interface SoundLibrary {
   read(id: string): Promise<ArrayBuffer | null>;
   /** Adds a WAV made by `encodeWav` (process.ts). Deduplicated by id. */
   add(wav: ArrayBuffer, meta: NewSound): Promise<AddResult>;
+  /** Rename, switch on or off, change the gain. Returns the sound as stored. Throws `invalid`
+   *  for a name that cleans to nothing, a gain out of range or an id the library does not know. */
+  update(id: string, patch: SoundPatch): Promise<CustomSound>;
   remove(id: string): Promise<void>;
 }
 
@@ -58,6 +68,27 @@ export const SOUND_ID_RE = /^[0-9a-f]{16}$/;
 export function isValidName(name: string): boolean {
   const length = Array.from(name).length;
   return length >= 1 && length <= MAX_NAME_LENGTH && name.trim() === name && !FORBIDDEN_TEXT_RE.test(name);
+}
+
+/** A patch as it will be stored: the name cleaned, everything checked. Throws `invalid`. */
+export function checkPatch(patch: SoundPatch): SoundPatch {
+  const out: SoundPatch = {};
+  if (patch.name !== undefined) {
+    const name = typeof patch.name === 'string' ? cleanName(patch.name) : '';
+    if (!name) throw new SoundLibraryError('invalid', 'empty name');
+    out.name = name;
+  }
+  if (patch.enabled !== undefined) {
+    if (typeof patch.enabled !== 'boolean') throw new SoundLibraryError('invalid', 'bad switch');
+    out.enabled = patch.enabled;
+  }
+  if (patch.gain !== undefined) {
+    if (typeof patch.gain !== 'number' || !Number.isFinite(patch.gain) || patch.gain < MIN_GAIN || patch.gain > MAX_GAIN) {
+      throw new SoundLibraryError('invalid', 'bad gain');
+    }
+    out.gain = patch.gain;
+  }
+  return out;
 }
 
 /** Checks what is about to be stored; returns its duration. Throws `invalid`. */
@@ -137,6 +168,13 @@ function announcing(library: SoundLibrary): SoundLibrary {
       if (!result.duplicate) changed();
       return result;
     },
+    async update(id, patch) {
+      try {
+        return await library.update(id, patch);
+      } finally {
+        changed();
+      }
+    },
     async remove(id) {
       try {
         await library.remove(id);
@@ -171,19 +209,20 @@ export function setSoundLibraryForTests(library: SoundLibrary | null): void {
   cached = null;
 }
 
-/** The user's meows as sources of the audio engine's pick. */
-export async function ownMeowSources(): Promise<{ key: string; gain: number; load: () => Promise<ArrayBuffer | null> }[]> {
+/** The user's meows as sources of the audio engine's pick, switched off ones too (they can be
+ *  previewed; the bank does not pick them). */
+export async function ownMeowSources(): Promise<{ key: string; gain: number; enabled: boolean; load: () => Promise<ArrayBuffer | null> }[]> {
   const sounds = await playableSounds();
-  return sounds.map(({ sound, read }) => ({ key: sound.id, gain: sound.gain, load: read }));
+  return sounds.map(({ sound, read }) => ({ key: sound.id, gain: sound.gain, enabled: sound.enabled, load: read }));
 }
 
-/** The sounds that can join the random pick; [] when the library cannot be reached. */
+/** The sounds whose file is there, on or off; [] when the library cannot be reached. */
 export async function playableSounds(): Promise<{ sound: CustomSound; read: () => Promise<ArrayBuffer | null> }[]> {
   try {
     const library = await getSoundLibrary();
     const sounds = await library.list();
     return sounds
-      .filter((sound) => sound.enabled && !sound.missing)
+      .filter((sound) => !sound.missing)
       .map((sound) => ({ sound, read: () => library.read(sound.id) }));
   } catch {
     return [];

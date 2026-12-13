@@ -84,10 +84,15 @@ pub fn run() {
             files::export_to_file,
             files::import_read_file,
             files::export_character_to_file,
+            files::export_sound_pack_to_file,
+            files::sound_pack_read_file,
             sounds::sound_list,
             sounds::sound_read,
             sounds::sound_add,
+            sounds::sound_update,
             sounds::sound_remove,
+            #[cfg(mobile)]
+            sounds::sound_pick_read,
             #[cfg(desktop)]
             updates::update_check,
             #[cfg(desktop)]
@@ -320,6 +325,7 @@ mod tests {
             include_str!("../capabilities/mini.json"),
             include_str!("../capabilities/updates.json"),
             include_str!("../capabilities/translucency.json"),
+            include_str!("../capabilities/sounds-mobile.json"),
         ]
         .iter()
         .flat_map(|file| {

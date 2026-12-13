@@ -20,6 +20,8 @@ function expectValid(p: Prefs): void {
     expect(p.sound.ambient[id]).toBeGreaterThanOrEqual(0);
     expect(p.sound.ambient[id]).toBeLessThanOrEqual(1);
   }
+  expect(['all', 'mine']).toContain(p.sound.meowSet.source);
+  expect(Array.isArray(p.sound.meowSet.bundledOff)).toBe(true);
   expect(typeof p.character.id).toBe('string');
   expect(p.character.id).not.toBe('');
   for (const map of [p.character.colors, p.character.variants]) {
@@ -66,7 +68,7 @@ describe('normalizePrefs', () => {
       ...defaultPrefs(),
       theme: 'dark',
       motion: 'reduced',
-      sound: { enabled: false, master: 0.2, bell: false, meow: true, tick: true, ambient: { rain: 0.5, cafe: 0, lofi: 1 } },
+      sound: { enabled: false, master: 0.2, bell: false, meow: true, tick: true, ambient: { rain: 0.5, cafe: 0, lofi: 1 }, meowSet: { source: 'mine', bundledOff: ['meow-02'] } },
       character: { id: 'fox', colors: { fur: '#112233' }, variants: { tail: 'fluffy' } },
       characterMemory: { cat: { id: 'cat', colors: { fur: '#abcdef' }, variants: {} } },
       background: { id: 'night', color: '#8f86c9' },
@@ -274,5 +276,44 @@ describe('mini window options', () => {
     for (const raw of [null, [], 'x', { alwaysOnTop: 'no', allDesktops: 0 }]) {
       expect(normalizePrefs({ mini: raw }).mini).toEqual(ON);
     }
+  });
+});
+
+describe('normalizePrefs: which meows play (meowSet)', () => {
+  const ALL = { source: 'all', bundledOff: [] };
+
+  it('is every meow, bundled and own, when nothing was stored (prefs from before the choice)', () => {
+    expect(defaultPrefs().sound.meowSet).toEqual(ALL);
+    expect(normalizePrefs(null).sound.meowSet).toEqual(ALL);
+    expect(normalizePrefs({ sound: { enabled: true, master: 0.4 } }).sound.meowSet).toEqual(ALL);
+    // The rest of the sound prefs are untouched by the new key.
+    expect(normalizePrefs({ sound: { master: 0.4 } }).sound.master).toBe(0.4);
+  });
+
+  it('keeps a valid choice', () => {
+    const meowSet = { source: 'mine', bundledOff: ['meow-03', 'meow-15'] };
+    expect(normalizePrefs({ sound: { meowSet } }).sound.meowSet).toEqual(meowSet);
+  });
+
+  it('drops unknown ids and repeats, keeping file order', () => {
+    const bundledOff = ['meow-15', 'meow-99', 'meow-15', 'own:aaaaaaaaaaaaaaaa', 7, null, '__proto__', 'meow-02'];
+    expect(normalizePrefs({ sound: { meowSet: { source: 'all', bundledOff } } }).sound.meowSet.bundledOff)
+      .toEqual(['meow-02', 'meow-15']);
+  });
+
+  it('reads wrong types as the defaults, field by field', () => {
+    for (const raw of [null, 'mine', 3, [], { source: 'yours', bundledOff: 'meow-01' }, { source: 1, bundledOff: { 0: 'meow-01' } }]) {
+      expect(normalizePrefs({ sound: { meowSet: raw } }).sound.meowSet).toEqual(ALL);
+    }
+    expect(normalizePrefs({ sound: { meowSet: { source: 'mine', bundledOff: 'x' } } }).sound.meowSet)
+      .toEqual({ source: 'mine', bundledOff: [] });
+  });
+
+  it('repairs a choice that switches every bundled meow off: something must be able to play', () => {
+    const every = Array.from({ length: 15 }, (_, i) => `meow-${String(i + 1).padStart(2, '0')}`);
+    expect(normalizePrefs({ sound: { meowSet: { source: 'all', bundledOff: every } } }).sound.meowSet).toEqual(ALL);
+    expect(normalizePrefs({ sound: { meowSet: { source: 'mine', bundledOff: [...every, 'meow-01'] } } }).sound.meowSet)
+      .toEqual({ source: 'mine', bundledOff: [] });
+    expect(normalizePrefs({ sound: { meowSet: { bundledOff: every.slice(1) } } }).sound.meowSet.bundledOff).toHaveLength(14);
   });
 });

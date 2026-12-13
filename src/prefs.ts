@@ -1,6 +1,7 @@
 // Defaults and normalization for UI preferences (stored by the core as an opaque blob).
+import { BUNDLED_MEOW_IDS } from '@/audio/meow-ids';
 import { normalizeImportedCharacters } from '@/characters/transfer';
-import type { AppearancePrefs, CharacterConfig, MiniPrefs, Prefs, UpdatePrefs } from '@/types';
+import type { AppearancePrefs, CharacterConfig, MeowSet, MiniPrefs, Prefs, UpdatePrefs } from '@/types';
 import { parseVersion } from '@/updates/version';
 
 export const DEFAULT_CHARACTER: CharacterConfig = { id: 'cat', colors: {}, variants: {} };
@@ -16,6 +17,7 @@ export function defaultPrefs(): Prefs {
       meow: true,
       tick: false,
       ambient: { rain: 0, cafe: 0, lofi: 0 },
+      meowSet: defaultMeowSet(),
     },
     character: { ...DEFAULT_CHARACTER },
     characterMemory: {},
@@ -27,6 +29,25 @@ export function defaultPrefs(): Prefs {
     updates: defaultUpdatePrefs(),
     appearance: defaultAppearancePrefs(),
     mini: defaultMiniPrefs(),
+  };
+}
+
+/** Every recorded meow, bundled and the user's own: what the app did before the choice existed. */
+export function defaultMeowSet(): MeowSet {
+  return { source: 'all', bundledOff: [] };
+}
+
+/** The stored choice of meows. `source` outside its two values is 'all'; `bundledOff` keeps only
+ *  the ids of bundled meows, once each; one that switches them all off is ignored (a meow must be
+ *  able to play). Anything that is not an object is the default. */
+export function meowSetPrefs(raw: unknown): MeowSet {
+  const stored = isObject(raw) ? raw : {};
+  const off = Array.isArray(stored.bundledOff)
+    ? BUNDLED_MEOW_IDS.filter((id) => (stored.bundledOff as unknown[]).includes(id))
+    : [];
+  return {
+    source: stored.source === 'mine' ? 'mine' : 'all',
+    bundledOff: off.length >= BUNDLED_MEOW_IDS.length ? [] : off,
   };
 }
 
@@ -151,6 +172,8 @@ function normalize(raw: unknown): Prefs {
   if (!['system', 'reduced', 'full'].includes(p.motion)) p.motion = 'system';
   p.sound.master = clamp01(p.sound.master);
   for (const id of ['rain', 'cafe', 'lofi'] as const) p.sound.ambient[id] = clamp01(p.sound.ambient[id]);
+  // An array inside: the generic merge cannot check it.
+  p.sound.meowSet = meowSetPrefs(isObject(stored.sound) ? stored.sound.meowSet : undefined);
 
   // Free-form leaves (ids, colours, maps keyed by the user's choices) are read from the stored
   // value one by one: the generic merge cannot know what a valid one looks like.

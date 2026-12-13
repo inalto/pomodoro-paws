@@ -15,6 +15,10 @@ La casella **Includi impostazioni** decide se il file porta con sé anche le imp
 preferenze d'aspetto: durate, suoni, tema, personaggio e sfondo scelti, e i personaggi che hai
 aggiunto. Senza, il file contiene solo sessioni e obiettivi.
 
+I tuoi miagolii non sono in questo file (con le impostazioni viaggia solo quali miagolii usi): si
+spostano con un pacchetto di suoni a parte, da **Impostazioni → Suoni** (vedi
+[Suoni](Suoni#pacchetto-di-suoni)).
+
 Il file è JSON semplice, leggibile con qualsiasi editor di testo:
 
 - `format` è `"pomodoro-paws"` e `version` è `1`: così l'app riconosce i propri file;

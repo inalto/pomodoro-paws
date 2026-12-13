@@ -217,6 +217,16 @@ export interface SoundPrefs {
   tick: boolean;
   /** 0..1 each; 0 = off. Ambient plays only while a focus session is running. */
   ambient: Record<AmbientId, number>;
+  /** Which recorded meows the end of a session picks from (docs/custom-sounds-plan.md, §3). */
+  meowSet: MeowSet;
+}
+
+/** The user's own sounds are switched on and off in their library (`CustomSound.enabled`). */
+export interface MeowSet {
+  /** 'mine': only the user's own sounds; with none of them on, the same as 'all'. */
+  source: 'all' | 'mine';
+  /** Ids of the bundled meows switched off ("meow-01"…). Never all of them. */
+  bundledOff: string[];
 }
 
 /** How one character is customized. Slot and group names come from its manifest. */

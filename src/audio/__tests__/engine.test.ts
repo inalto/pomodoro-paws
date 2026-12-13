@@ -11,7 +11,7 @@ const T0 = 1_700_000_000_000;
 function prefs(patch: Partial<SoundPrefs> = {}): SoundPrefs {
   return {
     enabled: true, master: 0.7, bell: true, meow: true, tick: false,
-    ambient: { rain: 0, cafe: 0, lofi: 0 },
+    ambient: { rain: 0, cafe: 0, lofi: 0 }, meowSet: { source: 'all', bundledOff: [] },
     ...patch,
   };
 }

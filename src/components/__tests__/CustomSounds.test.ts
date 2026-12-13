@@ -11,7 +11,7 @@ import CustomSounds from '../CustomSounds.vue';
 const c = t.settings.sound.custom;
 
 const mocks = vi.hoisted(() => ({
-  audio: { unlock: vi.fn(async () => {}), previewOwnMeow: vi.fn(async (_id: string) => true) },
+  audio: { unlock: vi.fn(async () => {}), previewOwnMeow: vi.fn(async (_id: string) => true), stopPreview: vi.fn() },
   toast: vi.fn(),
   tauri: false,
 }));
@@ -166,14 +166,13 @@ describe('CustomSounds', () => {
       audioFile('strano.ogg', 'bad'),
       audioFile('muto.wav', 'silence'),
       audioFile('corto.wav', 'tone:0.1'),
-      audioFile('lungo.mp3', 'tone:6.04'),
     ]);
+    // (Longer than 5 s is no longer refused: it opens the trim dialog, CustomSoundsPhase2.test.ts.)
     expect(toasts()).toEqual([
       [c.tooLarge('enorme.wav'), 'error'],
       [c.undecodable('strano.ogg'), 'error'],
       [c.tooShort('muto.wav'), 'error'],
       [c.tooShort('corto.wav'), 'error'],
-      ['«lungo.mp3» dura 6,1 s anche senza i silenzi: il massimo è 5 secondi.', 'error'],
     ]);
     expect(rows(w)).toHaveLength(0);
   });
@@ -266,7 +265,7 @@ describe('CustomSounds', () => {
     const w = await mountIt({
       list: async () => listed,
       read: async () => null,
-      add: async () => { throw new Error('no'); },
+      add: async () => { throw new Error('no'); }, update: async () => { throw new Error('no'); },
       remove: async () => { listed = []; },
     });
     const row = rows(w)[0];
@@ -282,7 +281,7 @@ describe('CustomSounds', () => {
     const sound: CustomSound = { id: 'aaaaaaaaaaaaaaaa', name: 'Uno', durationMs: 900, gain: 1, addedAt: 1, enabled: true };
     const w = await mountIt({
       list: async () => [sound], read: async () => null,
-      add: async () => { throw new Error('no'); },
+      add: async () => { throw new Error('no'); }, update: async () => { throw new Error('no'); },
       remove: async () => { throw new SoundLibraryError('io'); },
     });
     await rows(w)[0].get('[data-testid="own-sound-remove"]').trigger('click');
@@ -295,7 +294,7 @@ describe('CustomSounds', () => {
   it('where nothing can be stored it says so and offers no button', async () => {
     const w = await mountIt({
       list: async () => { throw new SoundLibraryError('unavailable'); },
-      read: async () => null, add: async () => { throw new Error('no'); }, remove: async () => {},
+      read: async () => null, add: async () => { throw new Error('no'); }, update: async () => { throw new Error('no'); }, remove: async () => {},
     });
     expect(w.get('[data-testid="own-sounds-unavailable"]').text()).toBe(c.unavailable);
     expect(w.find('[data-testid="own-sounds-add"]').exists()).toBe(false);
@@ -307,7 +306,7 @@ describe('CustomSounds', () => {
     let fail: SoundLibraryError | null = new SoundLibraryError('unavailable');
     const w = await mountIt({
       list: async () => { if (fail) throw fail; return [sound]; },
-      read: async () => null, add: async () => { throw new Error('no'); }, remove: async () => {},
+      read: async () => null, add: async () => { throw new Error('no'); }, update: async () => { throw new Error('no'); }, remove: async () => {},
     });
     expect(w.find('[data-testid="own-sounds-unavailable"]').exists()).toBe(false);
     expect(w.find('[data-testid="own-sounds-empty"]').exists()).toBe(false);
@@ -323,7 +322,7 @@ describe('CustomSounds', () => {
   it('in the browser an I/O failure of the list is a retry too, not "unavailable"', async () => {
     const w = await mountIt({
       list: async () => { throw new SoundLibraryError('io'); },
-      read: async () => null, add: async () => { throw new Error('no'); }, remove: async () => {},
+      read: async () => null, add: async () => { throw new Error('no'); }, update: async () => { throw new Error('no'); }, remove: async () => {},
     });
     expect(w.find('[data-testid="own-sounds-unavailable"]').exists()).toBe(false);
     expect(w.find('[data-testid="own-sounds-load-failed"]').exists()).toBe(true);

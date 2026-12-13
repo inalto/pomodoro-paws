@@ -181,7 +181,7 @@ describe('the library of this window', () => {
 
     setSoundLibraryForTests({
       list: async () => { throw new SoundLibraryError('unavailable'); },
-      read: async () => null, add: async () => { throw new Error(); }, remove: async () => {},
+      read: async () => null, add: async () => { throw new Error(); }, update: async () => { throw new Error(); }, remove: async () => {},
     });
     expect(await ownMeowSources()).toEqual([]);
   });

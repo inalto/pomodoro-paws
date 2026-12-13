@@ -17,7 +17,11 @@
 //! user removes a sound the index names.
 //!
 //! Errors reach the UI as `sound:<code>` (`limit`, `space`, `invalid`, `missing`, `io`,
-//! `unavailable`); the UI owns the words.
+//! `unavailable`, `large`); the UI owns the words.
+//!
+//! Phase 2: `sound_update` renames a sound, switches it on or off and changes its gain (the
+//! name cleaned here as the UI cleans it, `clean_name`); `sound_pick_read` (phones only) reads a
+//! file the system picker returned there, where the webview's file input is not used.
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -89,6 +93,19 @@ struct Meta {
     gain: f64,
 }
 
+/// What `sound_update` may change; any other key is refused.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Patch {
+    pub name: Option<String>,
+    pub enabled: Option<bool>,
+    pub gain: Option<f64>,
+}
+
+/// Larger picked files are refused before they are read (the UI's `MAX_FILE_BYTES`).
+#[cfg_attr(not(mobile), allow(dead_code))]
+pub const MAX_PICKED_BYTES: u64 = 10 * 1024 * 1024;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fault {
     Limit,
@@ -97,6 +114,9 @@ pub enum Fault {
     Missing,
     Io,
     Unavailable,
+    /// A picked file over `MAX_PICKED_BYTES` (phones only).
+    #[cfg_attr(not(mobile), allow(dead_code))]
+    Large,
 }
 
 impl Fault {
@@ -108,6 +128,7 @@ impl Fault {
             Fault::Missing => "sound:missing",
             Fault::Io => "sound:io",
             Fault::Unavailable => "sound:unavailable",
+            Fault::Large => "sound:large",
         }
     }
 }
@@ -142,6 +163,27 @@ pub fn is_valid_name(name: &str) -> bool {
     (1..=MAX_NAME_CHARS).contains(&count)
         && name.trim() == name
         && !name.chars().any(is_forbidden_char)
+}
+
+/// A name as the library keeps it, exactly as the UI's `cleanName` (process.ts) makes it:
+/// control and direction characters become spaces, every run of white space (U+FEFF too, as in
+/// JavaScript's `\s`) one space, none at the ends, at most 40 characters. Empty when nothing is left.
+pub fn clean_name(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut space = false;
+    for c in text.chars() {
+        if is_forbidden_char(c) || c.is_whitespace() || c == '\u{feff}' {
+            space = true;
+        } else {
+            if space && !out.is_empty() {
+                out.push(' ');
+            }
+            space = false;
+            out.push(c);
+        }
+    }
+    let cut: String = out.chars().take(MAX_NAME_CHARS).collect();
+    cut.trim_end().to_string()
 }
 
 fn is_valid_gain(gain: f64) -> bool {
@@ -508,6 +550,45 @@ impl Library {
         })
     }
 
+    /// Renames, switches on or off, changes the gain of a sound the index names. The index is
+    /// written atomically (temporary file + rename); the WAV is not touched.
+    pub fn update(&self, id: &str, patch: &Patch) -> Result<Sound, Fault> {
+        if !is_valid_id(id) {
+            return Err(Fault::Invalid);
+        }
+        let name = match &patch.name {
+            Some(name) => {
+                let clean = clean_name(name);
+                if clean.is_empty() {
+                    return Err(Fault::Invalid);
+                }
+                Some(clean)
+            }
+            None => None,
+        };
+        if patch.gain.is_some_and(|gain| !is_valid_gain(gain)) {
+            return Err(Fault::Invalid);
+        }
+        let _guard = self.guard();
+        let mut sounds = self.load(false)?;
+        let sound = sounds
+            .iter_mut()
+            .find(|s| s.id == id)
+            .ok_or(Fault::Invalid)?;
+        if let Some(name) = name {
+            sound.name = name;
+        }
+        if let Some(enabled) = patch.enabled {
+            sound.enabled = enabled;
+        }
+        if let Some(gain) = patch.gain {
+            sound.gain = gain;
+        }
+        let updated = sound.clone();
+        self.write_index(&sounds)?;
+        Ok(updated)
+    }
+
     pub fn remove(&self, id: &str) -> Result<(), Fault> {
         if !is_valid_id(id) {
             return Err(Fault::Invalid);
@@ -569,6 +650,29 @@ pub fn sound_add(app: AppHandle, request: Request<'_>) -> Result<Added, String> 
     library(&app)?
         .add(&wav, meta)
         .map_err(|fault| fault.code().to_string())
+}
+
+#[tauri::command(async)]
+pub fn sound_update(app: AppHandle, id: String, patch: Patch) -> Result<Sound, String> {
+    library(&app)?
+        .update(&id, &patch)
+        .map_err(|fault| fault.code().to_string())
+}
+
+/// The bytes of an audio file the system picker returned, refused unread past 10 MB. Phones only
+/// (registered and granted there only: lib.rs, capabilities/sounds-mobile.json), and only a
+/// location of the kind the picker returns there (`content://` on Android, `file://` on iOS),
+/// never a plain path. Only reading: what the file holds is decoded by the webview and checked
+/// again before anything is stored.
+#[cfg(mobile)]
+#[tauri::command(async)]
+pub fn sound_pick_read(app: AppHandle, path: String) -> Result<Response, String> {
+    crate::files::read_picked(&app, &path, MAX_PICKED_BYTES)
+        .map(Response::new)
+        .map_err(|error| match error {
+            crate::files::ReadError::TooLarge => Fault::Large.code().to_string(),
+            crate::files::ReadError::Io => Fault::Io.code().to_string(),
+        })
 }
 
 #[tauri::command(async)]
@@ -957,6 +1061,103 @@ mod tests {
         assert!(!lib.dir.exists());
     }
 
+    #[test]
+    fn names_are_cleaned_as_the_ui_cleans_them() {
+        assert_eq!(clean_name("  Micio   felice  "), "Micio felice");
+        assert_eq!(clean_name("a\u{202e}b\tc\u{0}d"), "a b c d");
+        assert_eq!(clean_name("\u{feff}x\u{feff}"), "x");
+        assert_eq!(clean_name("\u{85}\u{a0}"), "");
+        assert_eq!(clean_name(""), "");
+        let long = "è".repeat(45);
+        assert_eq!(clean_name(&long).chars().count(), MAX_NAME_CHARS);
+        // A space left at the cut goes too.
+        assert_eq!(clean_name(&format!("{} b", "a".repeat(39))), "a".repeat(39));
+        for name in ["Uno", "Micio è qui", "a b"] {
+            assert!(is_valid_name(&clean_name(name)));
+        }
+    }
+
+    #[test]
+    fn update_renames_switches_and_changes_the_gain() {
+        let (_dir, lib) = library();
+        let w = wav(12_000, 1);
+        let id = lib.add(&w, Some(&meta("Uno", 1.0))).unwrap().sound.id;
+        let renamed = lib
+            .update(
+                &id,
+                &Patch {
+                    name: Some("  Nuovo\u{202e}  nome ".into()),
+                    ..Patch::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(renamed.name, "Nuovo nome");
+        assert!(renamed.enabled);
+        let off = lib
+            .update(
+                &id,
+                &Patch {
+                    enabled: Some(false),
+                    gain: Some(2.5),
+                    ..Patch::default()
+                },
+            )
+            .unwrap();
+        assert!(!off.enabled);
+        assert_eq!(off.gain, 2.5);
+        assert_eq!(off.name, "Nuovo nome");
+        // Kept on disk (atomic write: no temporary file left behind).
+        let listed = lib.list().unwrap();
+        assert_eq!(listed[0].sound, off);
+        assert!(!lib.dir.join("index.json.tmp").exists());
+        assert_eq!(lib.read(&id).unwrap(), w);
+    }
+
+    #[test]
+    fn update_refuses_bad_input_and_changes_nothing() {
+        let (_dir, lib) = library();
+        let id = lib
+            .add(&wav(12_000, 1), Some(&meta("Uno", 1.0)))
+            .unwrap()
+            .sound
+            .id;
+        let before = fs::read(lib.index_path()).unwrap();
+        let name = |n: &str| Patch {
+            name: Some(n.into()),
+            ..Patch::default()
+        };
+        let gain = |g: f64| Patch {
+            gain: Some(g),
+            ..Patch::default()
+        };
+        for (label, target, patch) in [
+            ("empty name", id.as_str(), name("")),
+            ("only spaces", id.as_str(), name(" \u{202e}\t ")),
+            ("gain too high", id.as_str(), gain(9.0)),
+            ("gain zero", id.as_str(), gain(0.0)),
+            ("gain NaN", id.as_str(), gain(f64::NAN)),
+            ("a path", "../index.json", name("x")),
+            ("unknown id", "dddddddddddddddd", name("x")),
+        ] {
+            assert_eq!(lib.update(target, &patch), Err(Fault::Invalid), "{label}");
+        }
+        assert_eq!(fs::read(lib.index_path()).unwrap(), before);
+        // Keys other than the three are refused by the command's argument itself.
+        assert!(serde_json::from_value::<Patch>(serde_json::json!({ "id": "x" })).is_err());
+        assert!(serde_json::from_value::<Patch>(serde_json::json!({ "name": 5 })).is_err());
+        assert!(serde_json::from_value::<Patch>(serde_json::json!({ "enabled": true })).is_ok());
+    }
+
+    #[test]
+    fn files_dropped_on_the_main_window_reach_the_page() {
+        // With Tauri's own drop handler on, WebView2 never fires the page's `drop` event: the
+        // sound section takes files dropped on it as HTML5 drops, so the handler is off there.
+        let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let windows = config["app"]["windows"].as_array().unwrap();
+        let main = windows.iter().find(|w| w["label"] == "main").unwrap();
+        assert_eq!(main["dragDropEnabled"], Value::Bool(false));
+    }
+
     fn permissions(capability: &str) -> Vec<String> {
         let capability: Value = serde_json::from_str(capability).unwrap();
         capability["permissions"]
@@ -976,9 +1177,22 @@ mod tests {
                 "allow-sound-list",
                 "allow-sound-read",
                 "allow-sound-add",
-                "allow-sound-remove"
+                "allow-sound-update",
+                "allow-sound-remove",
+                "allow-sound-pack-read-file"
             ]
         );
+        // Reading a file the system picker returned: phones only, main only.
+        let mobile: Value =
+            serde_json::from_str(include_str!("../capabilities/sounds-mobile.json")).unwrap();
+        assert_eq!(mobile["windows"], serde_json::json!(["main"]));
+        assert_eq!(mobile["platforms"], serde_json::json!(["android", "iOS"]));
+        assert_eq!(
+            permissions(include_str!("../capabilities/sounds-mobile.json")),
+            ["allow-sound-pick-read"]
+        );
+        let lib = include_str!("lib.rs");
+        assert!(lib.contains("#[cfg(mobile)]\n            sounds::sound_pick_read,"));
         for other in [
             include_str!("../capabilities/mini.json"),
             include_str!("../capabilities/updates.json"),
@@ -987,7 +1201,15 @@ mod tests {
             assert!(permissions(other).is_empty());
         }
         let build = include_str!("../build.rs");
-        for command in ["sound_list", "sound_read", "sound_add", "sound_remove"] {
+        for command in [
+            "sound_list",
+            "sound_read",
+            "sound_add",
+            "sound_update",
+            "sound_remove",
+            "sound_pick_read",
+            "sound_pack_read_file",
+        ] {
             assert!(build.contains(&format!("\"{command}\"")), "{command}");
         }
     }

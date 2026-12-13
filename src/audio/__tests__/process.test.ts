@@ -1,7 +1,7 @@
 // Cleaning a user's sound: trim, limits, loudness, the WAV written and read back, the id.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  applyFades, CEILING_DBFS, cleanSound, decodeFile, downmix, encodeWav, FADE_MS, isProcessError, loudness,
+  applyFades, CEILING_DBFS, cleanSound, decodeFile, downmix, encodeWav, FADE_MS, isProcessError, isTrimCandidate, loudness,
   MAX_DECODED_MS, MAX_FILE_BYTES, MAX_GAIN, MAX_SAMPLES, MAX_WAV_BYTES, matchGain, MIN_GAIN, MIN_SAMPLES, parseWav,
   prepareFile, resample, SOUND_RATE, soundBounds, soundId, soundName, TARGET_RMS_DBFS, TRIM_PAD_MS,
   WAV_HEADER_BYTES, type CleanSound,
@@ -255,7 +255,7 @@ describe('prepareFile', () => {
   it('gives the cleaned WAV, its id, name, duration and gain', async () => {
     const decoded = { channels: [tone(1, 0.1, 0.5, 0.5, 48_000)], rate: 48_000 };
     const result = await prepareFile(file('Fufi.mp3'), 'Suono', async () => decoded);
-    if (isProcessError(result)) throw new Error(result.kind);
+    if (isProcessError(result) || isTrimCandidate(result)) throw new Error('not prepared');
     expect(result.name).toBe('Fufi');
     expect(parseWav(result.wav)).not.toBeNull();
     expect(result.id).toBe(await soundId(result.wav));

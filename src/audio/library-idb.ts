@@ -5,7 +5,8 @@
 // The logic (checks, deduplication, the limit, errors) works on a small `RecordStore`; the
 // IndexedDB one is at the bottom. Tests use the in-memory one.
 import {
-  checkNewSound, SOUND_ID_RE, SoundLibraryError, type AddResult, type CustomSound, type SoundLibrary,
+  checkNewSound, checkPatch, SOUND_ID_RE, SoundLibraryError, type AddResult, type CustomSound, type SoundLibrary,
+  type SoundPatch,
 } from './library';
 import { MAX_SOUNDS, soundId } from './process';
 
@@ -23,6 +24,8 @@ export interface RecordStore {
   all(): Promise<CustomSound[]>;
   wav(id: string): Promise<ArrayBuffer | null>;
   insert(record: SoundRecord, max: number): Promise<InsertOutcome>;
+  /** Changes the metadata of one record in one transaction; null when there is no such record. */
+  patch(id: string, patch: SoundPatch): Promise<CustomSound | null>;
   delete(id: string): Promise<void>;
 }
 
@@ -65,12 +68,28 @@ export function createRecordLibrary(store: RecordStore, options: IdbLibraryOptio
       return { sound, duplicate: false };
     },
 
+    async update(id, patch) {
+      const clean = checkPatch(patch);
+      if (!SOUND_ID_RE.test(id)) throw new SoundLibraryError('invalid', 'bad id');
+      const updated = await store.patch(id, clean);
+      if (!updated) throw new SoundLibraryError('invalid', 'unknown id');
+      return meta(updated);
+    },
+
     async remove(id) {
       if (!SOUND_ID_RE.test(id)) return;
       await store.delete(id);
     },
   };
 }
+
+/** Only the fields a patch may change. */
+const patched = (record: SoundRecord, patch: SoundPatch): SoundRecord => ({
+  ...record,
+  ...(patch.name !== undefined ? { name: patch.name } : {}),
+  ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+  ...(patch.gain !== undefined ? { gain: patch.gain } : {}),
+});
 
 function defaultPersist(): Promise<unknown> {
   const storage = typeof navigator === 'undefined' ? undefined : navigator.storage;
@@ -100,6 +119,18 @@ export function memoryRecordStore(): RecordStore & { records: Map<string, SoundR
       if (records.size >= max) return { status: 'limit' };
       records.set(record.id, record);
       return { status: 'added' };
+    },
+    async patch(id: string, patch: SoundPatch) {
+      if (store.failNext) {
+        const error = store.failNext;
+        store.failNext = undefined;
+        throw error;
+      }
+      const record = records.get(id);
+      if (!record) return null;
+      const next = patched(record, patch);
+      records.set(id, next);
+      return meta(next);
     },
     async delete(id: string) {
       records.delete(id);
@@ -204,6 +235,27 @@ export function idbRecordStore(factory: IDBFactory | undefined = globalThis.inde
       }
       await finished;
       return outcome;
+    },
+
+    async patch(id, patch) {
+      const tx = (await open()).transaction(STORE, 'readwrite');
+      const finished = done(tx);
+      const store = tx.objectStore(STORE);
+      let result: CustomSound | null = null;
+      try {
+        const record = await request(store.get(id) as IDBRequest<SoundRecord | undefined>);
+        if (record && record.wav instanceof ArrayBuffer) {
+          const next = patched(record, patch);
+          store.put(next);
+          result = meta(next);
+        }
+      } catch (error) {
+        try { tx.abort(); } catch { /* already over */ }
+        await finished.catch(() => undefined);
+        throw storageError(error);
+      }
+      await finished;
+      return result;
     },
 
     async delete(id) {

@@ -20,6 +20,10 @@ const MAX_IMPORT_BYTES: u64 = 50 * 1024 * 1024;
 /// A character file (`<id>.pkc.json`) weighs at most this much (docs/character-format.md).
 const MAX_CHARACTER_BYTES: usize = 80 * 1024;
 
+/// A sound pack (`.pks.json`, docs/custom-sounds-plan.md §5): 20 sounds of at most 240 044
+/// bytes each, in base64, plus their names. The UI's `MAX_PACK_BYTES` (src/audio/pack.ts).
+const MAX_SOUND_PACK_BYTES: usize = 6_815_744;
+
 fn location(path: &str) -> Result<FilePath, std::io::Error> {
     if path.trim().is_empty() {
         return Err(std::io::Error::new(
@@ -50,8 +54,8 @@ pub fn export_to_file(app: AppHandle, path: String, include_settings: bool) -> R
 }
 
 /// Writes a character the UI built (`{ "pkc": 1, "manifest": {…}, "svg": "…" }`) to `path`,
-/// a location the save dialog returned. Only that shape, only that size, and on a plain path
-/// only a `.json` file: the window cannot use this command to write anything else anywhere.
+/// a location the save dialog returned. Only that shape, only that size, and only a `.json` file
+/// ([`json_target`]): the window cannot use this command to write anything else anywhere.
 #[tauri::command(async)]
 pub fn export_character_to_file(
     app: AppHandle,
@@ -59,13 +63,137 @@ pub fn export_character_to_file(
     contents: String,
 ) -> Result<(), String> {
     check_character_file(&contents)?;
-    let target = location(&path).map_err(|error| format!("{}: {error}", msg::FILE_WRITE_FAILED))?;
-    if let FilePath::Path(plain) = &target {
-        if !has_json_extension(plain) {
-            return Err(msg::CHARACTER_FILE_NAME.to_string());
+    let target = json_target(&path, CONTENT_URIS).ok_or(msg::CHARACTER_FILE_NAME)?;
+    write_file(&app, target, &contents)
+}
+
+/// Writes a sound pack the UI built (`{ "pks": 1, "sounds": [ … ] }`) to `path`, a location the
+/// save dialog returned. Only that shape, only that size, and only a `.json` file, like
+/// `export_character_to_file`.
+#[tauri::command(async)]
+pub fn export_sound_pack_to_file(
+    app: AppHandle,
+    path: String,
+    contents: String,
+) -> Result<(), String> {
+    check_sound_pack(&contents)?;
+    let target = json_target(&path, CONTENT_URIS).ok_or(msg::SOUND_PACK_FILE_NAME)?;
+    write_file(&app, target, &contents)
+}
+
+/// Android's save dialog returns a `content://` document (it has no file name to check); no other
+/// platform's dialog does, so elsewhere such a location is refused.
+const CONTENT_URIS: bool = cfg!(target_os = "android");
+
+/// Where an export command may write a file whose text the window chose: a `.json` file, given
+/// as a plain path (desktop) or a `file://` URL (iOS), or, when `content_uris`, a `content://`
+/// document. The name is checked on the path the file is really opened at (a `file://` URL is
+/// opened as its path), so no other kind of file can be written, whatever form the location takes.
+fn json_target(path: &str, content_uris: bool) -> Option<FilePath> {
+    match location(path).ok()? {
+        FilePath::Path(plain) => has_json_extension(&plain).then_some(FilePath::Path(plain)),
+        FilePath::Url(url) => {
+            let allowed = match url.scheme() {
+                "file" => url
+                    .to_file_path()
+                    .is_ok_and(|plain| has_json_extension(&plain)),
+                "content" => content_uris,
+                _ => false,
+            };
+            allowed.then_some(FilePath::Url(url))
         }
     }
-    write_text(&app, &path, &contents)
+}
+
+/// The text is a sound pack as the UI builds it (src/audio/pack.ts, `encodePack`): a JSON object
+/// with only `pks` 1 and a `sounds` array of at most 20 objects with only a `name` string, a
+/// `gain` number and a `wav` string. Whether each sound is valid is checked by whoever imports
+/// it, never trusted.
+fn check_sound_pack(contents: &str) -> Result<(), String> {
+    use serde_json::Value;
+    if contents.len() > MAX_SOUND_PACK_BYTES {
+        return Err(msg::SOUND_PACK_TOO_LARGE.to_string());
+    }
+    let value: Value =
+        serde_json::from_str(contents).map_err(|_| msg::SOUND_PACK_NOT_VALID.to_string())?;
+    let sound_shaped = |sound: &Value| {
+        sound.as_object().is_some_and(|fields| {
+            fields.iter().all(|(key, field)| match key.as_str() {
+                "name" | "wav" => field.is_string(),
+                "gain" => field.is_number(),
+                _ => false,
+            })
+        })
+    };
+    let shaped = value.as_object().is_some_and(|fields| {
+        fields.keys().all(|key| key == "pks" || key == "sounds")
+            && fields.get("pks").and_then(Value::as_u64) == Some(1)
+            && fields
+                .get("sounds")
+                .and_then(Value::as_array)
+                .is_some_and(|sounds| {
+                    sounds.len() <= crate::sounds::MAX_SOUNDS && sounds.iter().all(sound_shaped)
+                })
+    });
+    if shaped {
+        Ok(())
+    } else {
+        Err(msg::SOUND_PACK_NOT_VALID.to_string())
+    }
+}
+
+/// Why `read_picked` failed.
+#[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(not(mobile), allow(dead_code))]
+pub(crate) enum ReadError {
+    TooLarge,
+    Io,
+}
+
+/// The scheme of the locations the system file picker returns on this phone.
+#[cfg(mobile)]
+const PICKER_SCHEME: &str = if cfg!(target_os = "android") {
+    "content"
+} else {
+    "file"
+};
+
+/// `path` if it is a location of the kind the phone's picker returns (`scheme`), never a plain
+/// path or another kind of URL.
+#[cfg_attr(not(mobile), allow(dead_code))]
+fn picker_location(path: &str, scheme: &str) -> Option<FilePath> {
+    match location(path).ok()? {
+        FilePath::Url(url) if url.scheme() == scheme => Some(FilePath::Url(url)),
+        _ => None,
+    }
+}
+
+/// The bytes of a file the phone's picker returned (`content://` on Android, `file://` on iOS),
+/// at most `limit`. Phones only: desktop reads audio files through the page's own file input.
+#[cfg(mobile)]
+pub(crate) fn read_picked(app: &AppHandle, path: &str, limit: u64) -> Result<Vec<u8>, ReadError> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    let source = picker_location(path, PICKER_SCHEME).ok_or(ReadError::Io)?;
+    let file = app.fs().open(source, options).map_err(|_| ReadError::Io)?;
+    if file.metadata().is_ok_and(|meta| meta.len() > limit) {
+        return Err(ReadError::TooLarge);
+    }
+    read_limited(file, limit)
+}
+
+/// Reads at most `limit` bytes; more is `TooLarge`, without reading the rest.
+#[cfg_attr(not(mobile), allow(dead_code))]
+fn read_limited(source: impl Read, limit: u64) -> Result<Vec<u8>, ReadError> {
+    let mut bytes = Vec::new();
+    source
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|_| ReadError::Io)?;
+    if bytes.len() as u64 > limit {
+        return Err(ReadError::TooLarge);
+    }
+    Ok(bytes)
 }
 
 /// True for `…\\gatto.pkc.json`, `…/gatto.JSON`.
@@ -95,10 +223,16 @@ fn check_character_file(contents: &str) -> Result<(), String> {
 
 /// Creates or replaces the file at `path` with `text`.
 fn write_text(app: &AppHandle, path: &str, text: &str) -> Result<(), String> {
+    let target = location(path).map_err(|error| format!("{}: {error}", msg::FILE_WRITE_FAILED))?;
+    write_file(app, target, text)
+}
+
+/// Creates or replaces the file at `target` with `text`.
+fn write_file(app: &AppHandle, target: FilePath, text: &str) -> Result<(), String> {
     let mut options = OpenOptions::new();
     options.read(false).write(true).create(true).truncate(true);
-    location(path)
-        .and_then(|target| app.fs().open(target, options))
+    app.fs()
+        .open(target, options)
         .and_then(|mut out| {
             out.write_all(text.as_bytes())?;
             out.flush()
@@ -109,19 +243,38 @@ fn write_text(app: &AppHandle, path: &str, text: &str) -> Result<(), String> {
 /// Returns the text of the file at `path`, for `preview_import` / `import`.
 #[tauri::command(async)]
 pub fn import_read_file(app: AppHandle, path: String) -> Result<String, String> {
+    read_text_file(&app, &path, MAX_IMPORT_BYTES)
+}
+
+/// Returns the text of a sound pack file (`.pks.json`) at `path`. A file over the pack's size is
+/// refused unread (`sound:large`, as the browser refuses it from its size), not read and sent
+/// to the page first.
+#[tauri::command(async)]
+pub fn sound_pack_read_file(app: AppHandle, path: String) -> Result<String, String> {
+    read_text_file(&app, &path, MAX_SOUND_PACK_BYTES as u64).map_err(|error| {
+        if error == msg::FILE_TOO_LARGE {
+            SOUND_PACK_LARGE.to_string()
+        } else {
+            error
+        }
+    })
+}
+
+/// What `sound_pack_read_file` answers for a file too large to be a pack (src/audio/sound-files.ts).
+const SOUND_PACK_LARGE: &str = "sound:large";
+
+/// The text of the file at `path`, at most `limit` bytes (more is `FILE_TOO_LARGE`).
+fn read_text_file(app: &AppHandle, path: &str, limit: u64) -> Result<String, String> {
     let mut options = OpenOptions::new();
     options.read(true);
-    let file = location(&path)
+    let file = location(path)
         .and_then(|source| app.fs().open(source, options))
         .map_err(|error| format!("{}: {error}", msg::FILE_READ_FAILED))?;
     // Refuse early when the size is known; `read_text` enforces the limit in any case.
-    if file
-        .metadata()
-        .is_ok_and(|meta| meta.len() > MAX_IMPORT_BYTES)
-    {
+    if file.metadata().is_ok_and(|meta| meta.len() > limit) {
         return Err(msg::FILE_TOO_LARGE.to_string());
     }
-    read_text(file, MAX_IMPORT_BYTES)
+    read_text(file, limit)
 }
 
 /// Reads at most `limit` bytes of UTF-8 text. A byte-order mark is dropped, as browsers do.
@@ -215,6 +368,135 @@ mod tests {
         assert_eq!(
             check_character_file(&huge),
             Err(msg::CHARACTER_TOO_LARGE.to_string())
+        );
+    }
+
+    #[test]
+    fn only_a_sound_pack_is_written_as_a_sound_pack() {
+        assert_eq!(check_sound_pack(r#"{"pks":1,"sounds":[]}"#), Ok(()));
+        assert_eq!(
+            check_sound_pack(r#"{"pks":1,"sounds":[{"name":"a","gain":1,"wav":"UklGRg=="}]}"#),
+            Ok(())
+        );
+        let many = format!(
+            r#"{{"pks":1,"sounds":[{}]}}"#,
+            vec!["{}"; crate::sounds::MAX_SOUNDS + 1].join(",")
+        );
+        for bad in [
+            "",
+            "non è json",
+            "[]",
+            r#"{"pks":2,"sounds":[]}"#,
+            r#"{"pks":"1","sounds":[]}"#,
+            r#"{"pks":1,"sounds":{}}"#,
+            r#"{"pks":1}"#,
+            r#"{"pkc":1,"manifest":{},"svg":"<svg/>"}"#,
+            many.as_str(),
+            // Only the shape the UI writes: no other key, no other kind of entry.
+            r#"{"pks":1,"sounds":[],"x":"echo"}"#,
+            r#"{"pks":1,"sounds":["UklGRg=="]}"#,
+            r#"{"pks":1,"sounds":[{"name":"a","wav":"UklGRg==","x":1}]}"#,
+            r#"{"pks":1,"sounds":[{"name":5}]}"#,
+            r#"{"pks":1,"sounds":[{"gain":"1"}]}"#,
+            r#"{"pks":1,"sounds":[{"wav":["U"]}]}"#,
+        ] {
+            assert_eq!(
+                check_sound_pack(bad),
+                Err(msg::SOUND_PACK_NOT_VALID.to_string()),
+                "{bad:.60}"
+            );
+        }
+        let huge = format!(
+            r#"{{"pks":1,"sounds":[{{"wav":"{}"}}]}}"#,
+            "A".repeat(MAX_SOUND_PACK_BYTES)
+        );
+        assert_eq!(
+            check_sound_pack(&huge),
+            Err(msg::SOUND_PACK_TOO_LARGE.to_string())
+        );
+    }
+
+    #[test]
+    fn exports_go_only_into_a_json_file_whatever_form_the_location_takes() {
+        let ok = |path: &str, content: bool| json_target(path, content).is_some();
+        for good in [
+            r"C:\Users\ada\micio.pkc.json",
+            "/home/ada/miagolii.pks.JSON",
+        ] {
+            assert!(ok(good, false), "{good}");
+        }
+        for bad in [
+            r"C:\Users\ada\avvio.bat",
+            "/home/ada/.bashrc",
+            "",
+            "https://example.com/x.json",
+            "content://com.android.providers.downloads.documents/document/42",
+        ] {
+            assert!(!ok(bad, false), "{bad}");
+        }
+        // A `file://` URL is opened as its path: its name is what is checked.
+        let (good_url, bad_urls) = if cfg!(windows) {
+            (
+                "file:///C:/Users/ada/miagolii.pks.json",
+                [
+                    "file:///C:/Users/ada/AppData/Roaming/Microsoft/Windows/Start%20Menu/Programs/Startup/x.bat",
+                    "file:///C:/Users/ada/x.bat?.json",
+                    "file:///C:/Users/ada/x.bat#.json",
+                ],
+            )
+        } else {
+            (
+                "file:///private/var/mobile/Containers/Shared/miagolii.pks.json",
+                [
+                    "file:///home/ada/.config/autostart/x.desktop",
+                    "file:///home/ada/x.sh?.json",
+                    "file:///home/ada/x.sh#.json",
+                ],
+            )
+        };
+        assert!(ok(good_url, false), "{good_url}");
+        for bad in bad_urls {
+            assert!(!ok(bad, false), "{bad}");
+            assert!(!ok(bad, true), "{bad}");
+        }
+        // Android's save dialog: a document with no name to check, there only.
+        assert!(ok(
+            "content://com.android.providers.downloads.documents/document/42",
+            true
+        ));
+        assert!(!ok("https://example.com/x.json", true));
+        assert_eq!(CONTENT_URIS, cfg!(target_os = "android"));
+    }
+
+    #[test]
+    fn a_picked_file_is_read_only_from_the_kind_of_location_the_picker_returns() {
+        let android = "content://com.android.providers.downloads.documents/document/42";
+        let ios = "file:///private/var/mobile/Containers/Shared/miao.m4a";
+        assert!(picker_location(android, "content").is_some());
+        assert!(picker_location(ios, "file").is_some());
+        for (path, scheme) in [
+            (ios, "content"),
+            (android, "file"),
+            (r"C:\Users\ada\Login Data", "file"),
+            ("/home/ada/.ssh/id_ed25519", "file"),
+            ("/home/ada/.ssh/id_ed25519", "content"),
+            ("https://example.com/miao.wav", "file"),
+            ("", "file"),
+        ] {
+            assert!(
+                picker_location(path, scheme).is_none(),
+                "{path} as {scheme}"
+            );
+        }
+    }
+
+    #[test]
+    fn picked_bytes_are_read_up_to_the_limit_only() {
+        assert_eq!(read_limited(&b"12345"[..], 5).unwrap(), b"12345");
+        assert_eq!(read_limited(&b"123456"[..], 5), Err(ReadError::TooLarge));
+        assert_eq!(
+            read_limited(std::io::repeat(0), 4_096),
+            Err(ReadError::TooLarge)
         );
     }
 

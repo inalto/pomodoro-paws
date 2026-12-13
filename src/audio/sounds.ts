@@ -146,6 +146,12 @@ export const MEOW_RECORDING_LEVEL = 0.5;
 /** One recording alone, no chime (Ascolta on one of the user's meows). `gain` is the sound's own
  *  (the user's meows are matched to the bundled ones by it). Returns when it ends. */
 export function playRecording(ctx: BaseAudioContext, dest: AudioNode, buffer: AudioBuffer, at: number, gain = 1): number {
+  startRecording(ctx, dest, buffer, at, gain);
+  return at + buffer.duration;
+}
+
+/** As playRecording, but returns the source, so the caller can stop it early (the trim preview). */
+export function startRecording(ctx: BaseAudioContext, dest: AudioNode, buffer: AudioBuffer, at: number, gain = 1): AudioBufferSourceNode {
   const source = ctx.createBufferSource();
   source.buffer = buffer;
   const out = ctx.createGain();
@@ -154,7 +160,7 @@ export function playRecording(ctx: BaseAudioContext, dest: AudioNode, buffer: Au
   out.connect(dest);
   source.start(at);
   releaseWhenDone(source, source, out);
-  return at + buffer.duration;
+  return source;
 }
 
 /** Returns the context time when the meow and its chime have died down (see playChime). */

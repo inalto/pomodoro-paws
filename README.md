@@ -36,8 +36,10 @@ Android e iOS, più una versione web statica.
   intero. Entrambe le cose si possono disattivare in Impostazioni.
 - **Suoni**: campana, tick, ambienti pioggia / caffè / lofi con mixer, sintetizzati; il miao di
   fine sessione è una di 15 registrazioni, scelta a caso (mai la stessa due volte di fila).
-- **I tuoi miagolii**: aggiungi suoni tuoi da file (fino a 20, max 5 s); silenzi tolti e volume
-  allineato in automatico, entrano nell'estrazione a caso insieme ai 15 inclusi.
+- **I tuoi miagolii**: aggiungi suoni tuoi da file o trascinandoli (fino a 20, max 5 s; quelli più
+  lunghi si tagliano con anteprima); silenzi tolti e volume allineato in automatico. Scegli quali
+  usare (inclusi e tuoi, o solo i tuoi; un interruttore per ognuno), rinominali, regola il volume, e
+  portali su un altro dispositivo con un pacchetto `.pks.json`.
 - **Esporta / importa** lo storico in JSON, con gestione delle collisioni.
 
 ## Avvio

@@ -90,6 +90,65 @@ export const settings = {
       loadFailed: 'Non riesco a leggere i tuoi suoni.',
       retry: 'Riprova',
       playFailed: (name: string) => `Non riesco a riprodurre «${name}».`,
+
+      // --- Phase 2 ---------------------------------------------------------------------------
+      sourceLabel: 'Quali usare',
+      sourceAll: 'Inclusi e miei',
+      sourceMine: 'Solo i miei',
+      /** Under the choice while "Solo i miei" cannot be picked. */
+      sourceMineHint: 'Per usare solo i tuoi, accendi almeno un suono tuo.',
+      bundledTitle: (n: number) => `Miagolii inclusi (${n})`,
+      bundledListLabel: 'Miagolii inclusi',
+      bundledName: (n: number) => `Miagolio ${n}`,
+      keepOne: 'Tieni acceso almeno un miagolio.',
+      switchFailed: 'Non sono riuscito a cambiare il suono. Riprova.',
+      rename: 'Rinomina',
+      renameLabel: (name: string) => `Rinomina: ${name}`,
+      renameField: (name: string) => `Nuovo nome per «${name}»`,
+      renameSave: 'Salva',
+      renameCancel: 'Annulla',
+      renamed: (name: string) => `Rinominato in «${name}».`,
+      nameEmpty: 'Scrivi un nome.',
+      renameFailed: 'Non sono riuscito a rinominare il suono. Riprova.',
+      volume: 'Volume',
+      volumeLabel: (name: string) => `Volume: ${name}`,
+      volumeValue: (percent: number) => `${percent}%`,
+      dropHint: 'Rilascia qui i file audio',
+      dropNote: 'Oppure trascina qui i file.',
+      trimTitle: (name: string) => `Taglia «${name}»`,
+      trimMessage: (ms: number) =>
+        `Il suono dura ${secondsText(ms)} s: verranno usati 5 secondi. Sposta la selezione per scegliere quali.`,
+      trimSlider: 'Inizio della selezione',
+      trimRange: (from: number, to: number) => `da ${secondsText(from)} s a ${secondsText(to)} s`,
+      trimKeys: 'Frecce: un decimo di secondo. Pagina su e giù: un secondo. Inizio e Fine: agli estremi.',
+      trimShown: (from: number, to: number) => `Selezione: da ${secondsText(from)} s a ${secondsText(to)} s`,
+      trimListen: 'Ascolta la selezione',
+      trimConfirm: 'Taglia e aggiungi',
+      trimCancel: 'Annulla',
+      packTitle: 'Pacchetto di suoni',
+      packNote: 'Per portare i tuoi suoni su un altro dispositivo: il backup dello storico non li contiene.',
+      packExport: 'Esporta i miei suoni',
+      packImport: 'Importa suoni…',
+      packExported: (n: number) => (n === 1 ? 'Esportato 1 suono.' : `Esportati ${n} suoni.`),
+      packExportFailed: 'Non sono riuscito a esportare i suoni. Riprova.',
+      packImportFailed: 'Non sono riuscito a leggere il pacchetto. Riprova.',
+      packTooLarge: (file: string) => `«${file}» pesa più di 6,5 MB: non è un pacchetto di suoni.`,
+      packNotPack: (file: string) => `«${file}» non è un pacchetto di suoni.`,
+      packNewer: (file: string) => `«${file}» viene da una versione più nuova dell’app: aggiornala per importarlo.`,
+      packTooMany: (file: string) => `«${file}» ha più di 20 suoni: non è un pacchetto valido.`,
+      packEmpty: (file: string) => `«${file}» non contiene suoni.`,
+      /** "N aggiunti, M già presenti, K scartati", then what stayed out and why. */
+      packReport: (r: { added: number; present: number; discarded: number; leftOut: number; failed: 'space' | 'io' | null }) => {
+        const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+        let text = `Importazione finita: ${n(r.added, 'aggiunto', 'aggiunti')}, ${n(r.present, 'già presente', 'già presenti')}, ${n(r.discarded, 'scartato', 'scartati')}.`;
+        if (r.leftOut > 0) {
+          const out = n(r.leftOut, 'rimasto fuori', 'rimasti fuori');
+          text += r.failed === 'space' ? ` ${out}: non c’è più spazio.`
+            : r.failed === 'io' ? ` ${out}: non sono riuscito a ${r.leftOut === 1 ? 'salvarlo' : 'salvarli'}.`
+            : ` ${out}: hai già 20 suoni.`;
+        }
+        return text;
+      },
     },
   },
 

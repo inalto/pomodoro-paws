@@ -15,6 +15,9 @@ The box **Includi impostazioni** (include settings) decides whether the file als
 settings and appearance preferences: durations, sounds, theme, the chosen character and
 background, and the characters you added. Without it the file has only sessions and goals.
 
+Your own meows are not in this file (only which meows play, with the settings): they travel in a
+separate sound pack, from **Impostazioni → Suoni** (see [Sounds](Sounds#sound-pack)).
+
 The file is plain JSON, readable in any text editor:
 
 - `format` is `"pomodoro-paws"` and `version` is `1`, which is how the app recognises its own files;

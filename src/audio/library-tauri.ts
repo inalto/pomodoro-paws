@@ -5,7 +5,7 @@
 // that too, and the answer of `sound_read` may then be an array.
 import { invoke } from '@tauri-apps/api/core';
 import {
-  checkNewSound, SOUND_ID_RE, SoundLibraryError, type AddResult, type CustomSound, type SoundLibrary,
+  checkNewSound, checkPatch, SOUND_ID_RE, SoundLibraryError, type AddResult, type CustomSound, type SoundLibrary,
   type SoundLibraryErrorCode,
 } from './library';
 
@@ -53,6 +53,16 @@ export function createTauriLibrary(call: Invoke = invoke as Invoke): SoundLibrar
       const header = encodeURIComponent(JSON.stringify({ name: meta.name, gain: meta.gain }));
       try {
         return (await call('sound_add', new Uint8Array(wav), { headers: { [META_HEADER]: header } })) as AddResult;
+      } catch (error) {
+        throw hostError(error);
+      }
+    },
+
+    async update(id, patch) {
+      const clean = checkPatch(patch);
+      if (!SOUND_ID_RE.test(id)) throw new SoundLibraryError('invalid', 'bad id');
+      try {
+        return (await call('sound_update', { id, patch: clean })) as CustomSound;
       } catch (error) {
         throw hostError(error);
       }

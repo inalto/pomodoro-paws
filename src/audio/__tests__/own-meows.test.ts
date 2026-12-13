@@ -1,7 +1,7 @@
 // The user's own meows in the random pick: one pool with the bundled ones, the same lazy rule,
 // their own gain, skipped when they cannot be loaded, and "Ascolta" on one of them.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SoundPrefs } from '@/types';
+import type { MeowSet, SoundPrefs } from '@/types';
 import { createAudioEngine, type AudioEngine } from '../engine';
 import { createMeowBank, type MeowSource } from '../meows';
 import { MEOW_RECORDING_LEVEL } from '../sounds';
@@ -41,7 +41,7 @@ async function flush(): Promise<void> {
 }
 
 function prefs(patch: Partial<SoundPrefs> = {}): SoundPrefs {
-  return { enabled: true, master: 0.7, bell: true, meow: true, tick: false, ambient: { rain: 0, cafe: 0, lofi: 0 }, ...patch };
+  return { enabled: true, master: 0.7, bell: true, meow: true, tick: false, ambient: { rain: 0, cafe: 0, lofi: 0 }, meowSet: { source: 'all', bundledOff: [] }, ...patch };
 }
 
 describe('bank with the user\'s meows', () => {
@@ -201,5 +201,149 @@ describe('engine with the user\'s meows', () => {
     expect(await engine.previewOwnMeow('aaaaaaaaaaaaaaaa')).toBe(false);
     await engine.unlock();
     expect(await engine.previewOwnMeow('ffffffffffffffff')).toBe(false);
+  });
+});
+
+describe('which meows may be picked (meowSet and the switches)', () => {
+  const B = ['b/1.mp3', 'b/2.mp3', 'b/3.mp3'];
+  const tagOf = (picked: { buffer: AudioBuffer } | null) => (picked ? (picked.buffer as unknown as Tagged).tag : null);
+
+  async function bankWith(extra: MeowSource[], choice: MeowSet = { source: 'all', bundledOff: [] }) {
+    const ctx = new DecodingContext();
+    const bank = createMeowBank(B, loadBundled, seeded(11), () => 0);
+    bank.setChoice(choice);
+    bank.setExtra(extra);
+    bank.prepare(asContext(ctx));
+    await flush();
+    return { ctx, bank };
+  }
+
+  function picks(bank: ReturnType<typeof createMeowBank>, n = 300): string[] {
+    return Array.from({ length: n }, () => tagOf(bank.nextMeow())!);
+  }
+
+  it('leaves out the bundled meows switched off, and does not even load them', async () => {
+    const { ctx, bank } = await bankWith([], { source: 'all', bundledOff: ['meow-02'] });
+    expect(ctx.decoded).toEqual(['b/1.mp3', 'b/3.mp3']);
+    expect(new Set(picks(bank))).toEqual(new Set(['b/1.mp3', 'b/3.mp3']));
+  });
+
+  it('leaves out an own sound switched off, which still plays as a preview', async () => {
+    const { ctx, bank } = await bankWith([own('aaaaaaaaaaaaaaaa'), { ...own('bbbbbbbbbbbbbbbb'), enabled: false }]);
+    expect(ctx.decoded).not.toContain('bbbbbbbbbbbbbbbb');
+    expect(picks(bank)).not.toContain('bbbbbbbbbbbbbbbb');
+    expect(tagOf(await bank.get(asContext(ctx), 'bbbbbbbbbbbbbbbb'))).toBe('bbbbbbbbbbbbbbbb');
+    // Loaded for the preview, still not picked.
+    expect(picks(bank)).not.toContain('bbbbbbbbbbbbbbbb');
+  });
+
+  it('"Solo i miei" picks only the user\'s sounds that are on', async () => {
+    const { bank } = await bankWith(
+      [own('aaaaaaaaaaaaaaaa'), own('bbbbbbbbbbbbbbbb'), { ...own('cccccccccccccccc'), enabled: false }],
+      { source: 'mine', bundledOff: [] },
+    );
+    expect(new Set(picks(bank))).toEqual(new Set(['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb']));
+  });
+
+  it('"Solo i miei" with none of them on (or none loadable) is "Inclusi e miei"', async () => {
+    const off = await bankWith([{ ...own('aaaaaaaaaaaaaaaa'), enabled: false }], { source: 'mine', bundledOff: ['meow-01'] });
+    expect(new Set(picks(off.bank))).toEqual(new Set(['b/2.mp3', 'b/3.mp3']));
+    const broken = await bankWith([own('aaaaaaaaaaaaaaaa', 1, 'bad')], { source: 'mine', bundledOff: [] });
+    expect(new Set(picks(broken.bank))).toEqual(new Set(B));
+  });
+
+  it('never the same sound twice in a row, whatever the choice', async () => {
+    const { bank } = await bankWith([own('aaaaaaaaaaaaaaaa')], { source: 'all', bundledOff: ['meow-01', 'meow-03'] });
+    const seen = picks(bank, 200);
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).not.toBe(seen[i - 1]);
+    expect(new Set(seen)).toEqual(new Set(['b/2.mp3', 'aaaaaaaaaaaaaaaa']));
+  });
+
+  it('a single sound left plays every time (there is no other to alternate with)', async () => {
+    const { bank } = await bankWith([own('aaaaaaaaaaaaaaaa')], { source: 'mine', bundledOff: [] });
+    expect(new Set(picks(bank, 10))).toEqual(new Set(['aaaaaaaaaaaaaaaa']));
+  });
+
+  it('a change counts from the next pick, with nothing reloaded', async () => {
+    const { ctx, bank } = await bankWith([own('aaaaaaaaaaaaaaaa')]);
+    const decoded = ctx.decoded.length;
+    bank.setChoice({ source: 'mine', bundledOff: [] });
+    expect(tagOf(bank.nextMeow())).toBe('aaaaaaaaaaaaaaaa');
+    bank.setExtra([{ ...own('aaaaaaaaaaaaaaaa'), enabled: false }]);
+    expect(picks(bank, 20)).not.toContain('aaaaaaaaaaaaaaaa');
+    bank.setExtra([own('aaaaaaaaaaaaaaaa')]);
+    expect(tagOf(bank.nextMeow())).toBe('aaaaaaaaaaaaaaaa');
+    expect(ctx.decoded.length).toBe(decoded);
+  });
+
+  it('previews a bundled meow by id, switched off or not', async () => {
+    const { ctx, bank } = await bankWith([], { source: 'all', bundledOff: ['meow-03'] });
+    expect(tagOf(await bank.getBundled(asContext(ctx), 'meow-03'))).toBe('b/3.mp3');
+    expect(await bank.getBundled(asContext(ctx), 'meow-99')).toBeNull();
+  });
+
+  it('nothing allowed is ready: the synthesized meow plays (null)', async () => {
+    const { bank } = await bankWith([], { source: 'all', bundledOff: ['meow-01', 'meow-02', 'meow-03'] });
+    expect(bank.nextMeow()).toBeNull();
+  });
+});
+
+describe('engine: the choice from the preferences', () => {
+  it('applyPrefs changes the pick at the next meow; previews of bundled meows and of samples', async () => {
+    const fake = new DecodingContext();
+    const engine = createAudioEngine({
+      createContext: () => asContext(fake),
+      rand: seeded(9),
+      now: () => Date.now(),
+      meowUrls: ['b/1.mp3', 'b/2.mp3'],
+      loadSound: loadBundled,
+      ownMeows: async () => [own('aaaaaaaaaaaaaaaa', 2)],
+      onOwnMeowsChanged: () => () => {},
+    });
+    await engine.unlock();
+    engine.applyPrefs(prefs());
+    engine.setTickTarget(Date.now() + 60_000);
+    await flush();
+    const playedTags = (n: number) => {
+      const tags: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const mark = fake.nodes.length;
+        engine.play('meow');
+        tags.push((fake.since(mark, 'bufferSource')[0].buffer as unknown as Tagged).tag);
+      }
+      return tags;
+    };
+    expect(new Set(playedTags(60)).size).toBe(3);
+    engine.applyPrefs(prefs({ meowSet: { source: 'mine', bundledOff: [] } }));
+    expect(new Set(playedTags(5))).toEqual(new Set(['aaaaaaaaaaaaaaaa']));
+    engine.applyPrefs(prefs({ meowSet: { source: 'all', bundledOff: ['meow-01'] } }));
+    expect(playedTags(40)).not.toContain('b/1.mp3');
+    // Prefs written before the choice existed (no meowSet): everything, as before.
+    engine.applyPrefs({ ...prefs(), meowSet: undefined } as unknown as SoundPrefs);
+    expect(new Set(playedTags(60)).size).toBe(3);
+
+    let mark = fake.nodes.length;
+    expect(await engine.previewBundledMeow('meow-02')).toBe(true);
+    expect((fake.since(mark, 'bufferSource')[0].buffer as unknown as Tagged).tag).toBe('b/2.mp3');
+    expect(fake.since(mark, 'oscillator')).toHaveLength(0);
+    expect(await engine.previewBundledMeow('meow-42')).toBe(false);
+
+    mark = fake.nodes.length;
+    expect(await engine.previewSamples(new Float32Array(2400).fill(0.1), 24_000, 1.5)).toBe(true);
+    const [source] = fake.since(mark, 'bufferSource');
+    expect((source.buffer as unknown as FakeBuffer).length).toBe(2400);
+    expect((source.outputs[0] as FakeNode).gain.value).toBeCloseTo(MEOW_RECORDING_LEVEL * 1.5);
+
+    // A new press stops the one still playing; stopPreview() stops the last one; only those.
+    expect(source.stoppedAt).toBeNull();
+    mark = fake.nodes.length;
+    expect(await engine.previewSamples(new Float32Array(2400).fill(0.1), 24_000, 1)).toBe(true);
+    const [second] = fake.since(mark, 'bufferSource');
+    expect(source.stoppedAt).not.toBeNull();
+    expect(second.stoppedAt).toBeNull();
+    engine.stopPreview();
+    expect(second.stoppedAt).not.toBeNull();
+    engine.stopPreview(); // nothing left: no error
+    expect(await engine.previewSamples(new Float32Array(0), 24_000, 1)).toBe(false);
   });
 });

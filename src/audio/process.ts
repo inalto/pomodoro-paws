@@ -153,6 +153,14 @@ export function matchGain(samples: Float32Array, rate: number): number {
   return Math.round(Math.min(MAX_GAIN, Math.max(MIN_GAIN, gain)) * 1000) / 1000;
 }
 
+/** The decoded channels as mono at SOUND_RATE, without the mean and without the silences around
+ *  the sound (no fades yet); null when it is all silence. */
+export function trimmedMono(channels: readonly Float32Array[], rate: number): Float32Array | null {
+  const mono = removeDc(resample(downmix(channels), rate, SOUND_RATE));
+  const bounds = soundBounds(mono, SOUND_RATE);
+  return bounds ? mono.slice(bounds.start, bounds.end) : null;
+}
+
 /** Decoded channels → the sound to keep, or why it is refused. */
 export function cleanSound(channels: readonly Float32Array[], rate: number): CleanSound | ProcessError {
   const mono = removeDc(resample(downmix(channels), rate, SOUND_RATE));
@@ -229,9 +237,15 @@ const FORBIDDEN_GLOBAL = new RegExp(FORBIDDEN_TEXT_RE.source, 'gu');
 /** The name shown for a file: without its extension, without control characters, at most 40 characters. */
 export function soundName(fileName: string, fallback: string): string {
   const base = fileName.replace(/\.[^./\\]{1,8}$/, '');
-  const clean = base.replace(FORBIDDEN_GLOBAL, ' ').replace(/[_\s]+/g, ' ').trim();
-  const chars = Array.from(clean).slice(0, MAX_NAME_LENGTH).join('').trim();
-  return chars || fallback;
+  return cleanName(base.replace(/_/g, ' ')) || fallback;
+}
+
+/** A name as the library keeps it: control and direction characters become spaces, runs of
+ *  white space one space, no space at the ends, at most 40 characters. '' when nothing is left.
+ *  The host cleans a new name the same way (sounds.rs, `clean_name`). */
+export function cleanName(text: string): string {
+  const clean = text.replace(FORBIDDEN_GLOBAL, ' ').replace(/\s+/g, ' ').trim();
+  return Array.from(clean).slice(0, MAX_NAME_LENGTH).join('').trim();
 }
 
 /** Decode with the platform, at SOUND_RATE where it can resample (all current engines). */
@@ -251,6 +265,15 @@ export async function decodeFile(data: ArrayBuffer): Promise<{ channels: Float32
   return { channels, rate: buffer.sampleRate };
 }
 
+/** Thrown by a file's `arrayBuffer()` when the host refused to read it past MAX_FILE_BYTES (a
+ *  file picked on a phone, whose size is not known before: sound-files.ts). */
+export class FileTooLarge extends Error {
+  constructor() {
+    super('file too large');
+    this.name = 'FileTooLarge';
+  }
+}
+
 /** Thrown by `decodeFile` for a file over MAX_DECODED_MS. */
 export class DecodedTooLong extends Error {
   constructor() {
@@ -258,6 +281,18 @@ export class DecodedTooLong extends Error {
     this.name = 'DecodedTooLong';
   }
 }
+
+/** A file whose sound lasts more than 5 s even without its silences (Phase 2): the user picks
+ *  which 5 s to keep in the trim dialog (trim.ts) instead of the file being refused. */
+export interface TrimCandidate {
+  needsTrim: true;
+  /** The sound without its silences: mono, SOUND_RATE, no fades. */
+  samples: Float32Array;
+  durationMs: number;
+  name: string;
+}
+
+export const isTrimCandidate = (value: object): value is TrimCandidate => 'needsTrim' in value;
 
 export interface PreparedSound {
   wav: ArrayBuffer;
@@ -267,22 +302,34 @@ export interface PreparedSound {
   gain: number;
 }
 
-/** A picked file → what goes into the library, or why not. `decode` is injectable for tests. */
+/** A picked file → what goes into the library, why not, or the 5 s to choose first (a sound
+ *  longer than that). `decode` is injectable for tests. */
 export async function prepareFile(
   file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> },
   fallbackName: string,
   decode: typeof decodeFile = decodeFile,
-): Promise<PreparedSound | ProcessError> {
+): Promise<PreparedSound | ProcessError | TrimCandidate> {
   if (file.size > MAX_FILE_BYTES) return { kind: 'tooLarge' };
   let decoded: { channels: Float32Array[]; rate: number };
   try {
     decoded = await decode(await file.arrayBuffer());
   } catch (error) {
+    if (error instanceof FileTooLarge) return { kind: 'tooLarge' };
     return error instanceof DecodedTooLong ? { kind: 'tooLongFile' } : { kind: 'undecodable' };
   }
   if (decoded.channels.length === 0 || !(decoded.rate > 0)) return { kind: 'undecodable' };
   const clean = cleanSound(decoded.channels, decoded.rate);
-  if (isProcessError(clean)) return clean;
+  const name = soundName(file.name, fallbackName);
+  if (isProcessError(clean)) {
+    if (clean.kind !== 'tooLong') return clean;
+    const samples = trimmedMono(decoded.channels, decoded.rate);
+    return samples ? { needsTrim: true, samples, durationMs: clean.durationMs, name } : clean;
+  }
+  return prepareClean(clean, name);
+}
+
+/** A cleaned sound → its WAV and id. */
+export async function prepareClean(clean: CleanSound, name: string): Promise<PreparedSound> {
   const wav = encodeWav(clean.samples);
-  return { wav, id: await soundId(wav), name: soundName(file.name, fallbackName), durationMs: clean.durationMs, gain: clean.gain };
+  return { wav, id: await soundId(wav), name, durationMs: clean.durationMs, gain: clean.gain };
 }

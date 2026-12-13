@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "sounds-mobile",
+  "description": "Phones only, main window only: reading an audio file the system picker returned (sound_pick_read, a content:// or file:// location only, 10 MB at most), for the user's own meows. On desktop the page reads audio files through its own file input and the command does not exist.",
+  "windows": ["main"],
+  "platforms": ["android", "iOS"],
+  "permissions": ["allow-sound-pick-read"]
+}

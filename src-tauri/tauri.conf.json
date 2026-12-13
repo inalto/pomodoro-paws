@@ -20,7 +20,8 @@
         "minWidth": 340,
         "minHeight": 560,
         "center": true,
-        "preventOverflow": { "width": 0, "height": 64 }
+        "preventOverflow": { "width": 0, "height": 64 },
+        "dragDropEnabled": false
       },
       {
         "label": "mini",

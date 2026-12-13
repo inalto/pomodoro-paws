@@ -38,6 +38,10 @@ pub const CHARACTER_TOO_LARGE: &str = "Il personaggio è troppo grande (massimo 
 pub const CHARACTER_NOT_VALID: &str = "Questo non è un personaggio da esportare.";
 pub const CHARACTER_FILE_NAME: &str =
     "Il nome del file deve finire con .json (per esempio gatto.pkc.json).";
+pub const SOUND_PACK_TOO_LARGE: &str = "Il pacchetto di suoni è troppo grande (massimo 6,5 MB).";
+pub const SOUND_PACK_NOT_VALID: &str = "Questo non è un pacchetto di suoni da esportare.";
+pub const SOUND_PACK_FILE_NAME: &str =
+    "Il nome del file deve finire con .json (per esempio miagolii.pks.json).";
 
 // --- Notifications ----------------------------------------------------------
 
