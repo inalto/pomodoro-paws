@@ -1,0 +1,196 @@
+# Piano: suoni personalizzati (miagolii dell'utente)
+
+Stato: proposta, nessun codice scritto. Parte dai 15 miagolii inclusi estratti da
+`audio/miaows.wav` (mp3 nell'app, alla stessa intensità, scelti a caso a fine sessione al posto
+del miao sintetizzato). Obiettivo: l'utente aggiunge i propri suoni, che entrano nell'estrazione a
+caso insieme ai nostri (Fase 1); più avanti può anche scegliere quali usare (Fase 2).
+
+## 1. Esperienza utente (Impostazioni → Suoni)
+
+Sotto la riga **Miao a fine sessione** (interruttore + **Prova**, che già suona un miagolio a caso)
+si apre il gruppo **I tuoi miagolii**.
+
+Fase 1, il minimo utile (aggiungi, ascolta, elimina):
+
+- Per ogni suono: nome (il nome del file senza estensione, ripulito, max 40 caratteri), durata
+  ("1,2 s"), **Ascolta**, **Elimina** (conferma: *Eliminare "{nome}"? Non si può annullare.*).
+- **Aggiungi suono…**: un `<input type="file">` (funziona anche nella webview dell'app desktop,
+  senza plugin). Più file insieme: ognuno è un'aggiunta separata, con il suo esito.
+- Il suono si aggiunge subito, senza passaggi di conferma: silenzi iniziali e finali tolti in
+  automatico, volume allineato ai nostri; se dura più di 5 s anche senza i silenzi si rifiuta.
+  Si può sempre ascoltare ed eliminare.
+- I suoni aggiunti entrano nell'estrazione a caso insieme ai 15 inclusi (mai lo stesso due volte
+  di fila).
+
+Fase 2:
+
+- **Quali usare**: due opzioni radio, **Inclusi e miei** (predefinita) · **Solo i miei**.
+  "Solo i miei" è disattivata finché non c'è almeno un suono tuo attivo.
+- **Inclusi** (15 righe, compresse in un `<details>` "Miagolii inclusi (15)"): nome
+  ("Miagolio 1"…), **Ascolta**, interruttore. L'ultimo attivo non si può spegnere
+  (nota: *Tieni acceso almeno un miagolio.*). Interruttore anche su ogni suono tuo.
+- Rinomina; trascinamento dei file sul gruppo (riquadro tratteggiato con *Rilascia qui i file
+  audio*; il pulsante resta l'alternativa da tastiera).
+- File più lungo del limite: invece del rifiuto, anteprima del taglio (*Il suono dura {n} s:
+  verranno usati i primi 5 secondi.* con **Ascolta**, **Taglia e aggiungi** / **Annulla**).
+
+Messaggi (in `src/i18n/it/settings.ts`, gruppo `sound.custom`):
+
+| Caso | Testo |
+| --- | --- |
+| Nessun suono tuo | *Non hai ancora aggiunto suoni. Puoi usare file mp3, wav, ogg o m4a fino a 5 secondi.* |
+| File troppo grande | *"{file}" pesa più di 10 MB: non è un miagolio.* |
+| Non decodificabile | *"{file}" non è un audio che questo dispositivo sa leggere.* |
+| Troppo corto / muto | *"{file}" è troppo corto o silenzioso.* |
+| Troppo lungo (Fase 1) | *"{file}" dura {n} s anche senza i silenzi: il massimo è 5 secondi.* |
+| Limite raggiunto | *Hai già 20 suoni: eliminane uno per aggiungerne altri.* |
+| Doppione | *Questo suono c'è già: "{nome}".* |
+| Spazio finito | *Non c'è spazio per salvare il suono.* |
+| File sparito | riga con *File mancante* e solo **Elimina** |
+| Fatto | *Aggiunto "{nome}".* (annuncio `aria-live`) |
+
+Suoni per evento (inizio sessione, fine pausa) non in Fase 1: vedi Fase 3.
+
+## 2. Formati, limiti, elaborazione
+
+- **Accettati**: tutto ciò che `AudioContext.decodeAudioData` decodifica. In pratica wav e mp3
+  ovunque; m4a/AAC e ogg dipendono dalla piattaforma (WebKitGTK su Linux senza i plugin
+  GStreamer, Safari/WKWebView per ogg): il vero controllo è la decodifica, non l'estensione.
+  Il selettore propone `.mp3,.wav,.ogg,.oga,.m4a,.aac`.
+- **Peso file**: max 10 MB, controllato *prima* di leggere (`File.size` nel browser, metadati nel
+  comando Rust). Un miagolio di 5 s pesa al massimo poche centinaia di KB anche in wav 48 kHz.
+- **Durata**: si tolgono silenzi iniziali e finali (soglia −45 dBFS); poi min 0,15 s, max 5 s.
+  Più lungo: in Fase 1 si rifiuta (il caso più comune, un miao seguito da silenzio, è già risolto
+  dal taglio dei silenzi); in Fase 2 si propone il taglio ai primi 5 s, da ascoltare prima di
+  confermare.
+- **Numero**: max 20 suoni propri. Con il formato sotto sono al massimo ~4,8 MB in tutto.
+- **Volume**: all'importazione si misura l'RMS dei 100 ms più forti e si calcola un `gain` che lo
+  porta al livello dei miagolii inclusi (−11,2 dBFS: `scripts/split-meows.mjs` li allinea così),
+  limitato perché il picco resti sotto −1 dBFS. Il `gain` è
+  salvato nei metadati, i campioni non vengono moltiplicati (così in Fase 2 c'è un cursore).
+- **Cosa si salva**: **non l'originale**, ma una copia ripulita: mono, 24 kHz, PCM 16 bit, WAV,
+  tagliata, con dissolvenze di 5 ms ai bordi. Perché: peso noto e piccolo (≤ 240 KB), si decodifica
+  ovunque, nessun encoder da portarsi dietro, e nessun metadato del file originale (tag ID3,
+  copertine, nomi) finisce nell'app. L'encoder WAV è 30 righe di TypeScript puro.
+
+## 3. Dove stanno i suoni
+
+Le immagini dei personaggi aggiunti vivono nel blob delle preferenze (80 KB × 24). I suoni no:
+sono 10 volte più grandi e le preferenze viaggiano con ogni salvataggio e con il backup.
+**Raccomandato: una "libreria suoni" separata (file + indice) per piattaforma; nelle preferenze
+solo le scelte.** Perché: file e metadati nascono e muoiono insieme, e le preferenze restano piccole.
+
+Modello (`src/audio/library.ts`):
+
+```ts
+interface CustomSound {
+  id: string;        // primi 16 caratteri esadecimali dello SHA-256 del WAV salvato (crypto.subtle.digest)
+  name: string;      // ripulito come i nomi dei personaggi (FORBIDDEN_TEXT_RE), 1-40 caratteri
+  durationMs: number;
+  gain: number;      // 0.1-4
+  addedAt: number;   // ms
+  enabled: boolean;
+}
+interface SoundLibrary {
+  list(): Promise<CustomSound[]>;
+  read(id: string): Promise<ArrayBuffer | null>;
+  add(wav: ArrayBuffer, meta: Omit<CustomSound, 'id'>): Promise<CustomSound>; // dedupe per id
+  update(id: string, patch: Partial<Pick<CustomSound, 'name' | 'enabled' | 'gain'>>): Promise<void>;
+  remove(id: string): Promise<void>;
+}
+```
+
+- **Desktop, Android, iOS (Tauri)**: cartella `<app_data_dir>/sounds/`, file `<id>.wav` e
+  `index.json`. Nuovi comandi Rust in `src-tauri/src/sounds.rs`: `sound_list`, `sound_read`,
+  `sound_add`, `sound_update`, `sound_remove`, `sound_pick_read(path)`. I byte passano senza JSON:
+  il comando riceve `tauri::ipc::Request` con corpo raw e restituisce `tauri::ipc::Response`.
+  Il lato Rust accetta solo id `^[0-9a-f]{16}$` (mai un percorso), controlla che il corpo sia un
+  WAV PCM 16 bit mono ≤ 300 KB e il limite di 20. I sei comandi vanno aggiunti all'elenco di
+  `tauri_build::AppManifest::new().commands(&[...])` in `src-tauri/build.rs`: è da lì che nascono
+  i permessi `allow-sound-list`, `allow-sound-read`, … (senza, `capabilities/main.json` non si
+  costruisce). Nessun permesso del plugin `fs` alla finestra: solo `allow-sound-*` in
+  `capabilities/main.json`. Nessun permesso in `mini.json`: la mini finestra non suona mai
+  (`installShell()` in `App.vue`, l'unico che chiama `connectAudio()`, non gira nella mini).
+- **Browser (wasm)**: IndexedDB, database `pk-sounds`, store `sounds` (blob + metadati nello
+  stesso record). Non `localStorage`: ha ~5 MB per tutto lo storico e solo testo. Errore
+  `QuotaExceededError` → *Non c'è spazio…*. Una volta sola, `navigator.storage.persist()` dopo la
+  prima aggiunta, per ridurre il rischio che il browser svuoti i dati.
+- **Mobile** (Fase 2): selettore già funzionante con `@tauri-apps/plugin-dialog` (percorsi `content://` e
+  `file://` aperti da Rust come in `files.rs`). Niente trascinamento. Su Android l'audio parte solo
+  a pagina attiva (docs/mobile.md): vale anche per i suoni propri.
+- Cambi tra schede/finestre: `BroadcastChannel('pk-sounds')`; chi ascolta ricarica la lista.
+
+Preferenze (Fase 2; `SoundPrefs`, in `src/types.ts` e `src/prefs.ts`):
+
+```ts
+meowSet: { source: 'all' | 'mine'; bundledOff: string[] }   // predefinito { source: 'all', bundledOff: [] }
+```
+
+Sanificazione in `normalize()` (il `merge` generico scarta gli array, quindi a mano): `source`
+fuori dall'insieme → `'all'`; `bundledOff` solo id inclusi noti, senza doppioni; se li spegne
+tutti → `[]`. A riproduzione: `'mine'` senza suoni propri attivi ricade su `'all'`.
+
+Motore: `index.ts` non cambia (`engine.play('meow')`). In `engine.ts` la voce `meow` pesca da
+un mazzo mescolato (mai lo stesso due volte di fila) che unisce inclusi attivi e propri attivi;
+i buffer si decodificano alla prima richiesta e restano in memoria (20 × 5 s a 24 kHz ≈ 19 MB
+float: accettabile, oppure solo i 4 prossimi del mazzo). Se nulla è pronto: miao sintetizzato.
+
+## 4. Sicurezza e robustezza
+
+- Il file è dato non fidato: peso controllato prima di leggerlo; si decodifica solo nella webview
+  con `decodeAudioData` (nessun decoder nativo nostro); ciò che si salva è PCM rigenerato da noi.
+- Nessun percorso dell'utente conservato; file chiamati con l'hash; mai eseguiti né aperti
+  con altre app. Il nome è testo puro, ripulito, mostrato con interpolazione Vue (mai `v-html`).
+- CSP: `media-src 'self' data: blob:` già consente i buffer; non serve aprire `connect-src`.
+- Guasti: indice illeggibile → ricostruito dai file `.wav` presenti (nome "Suono 1"…); file
+  mancante → riga *File mancante*; file senza voce nell'indice → cancellato all'avvio; scrittura
+  atomica di `index.json` (file temporaneo + rename).
+
+## 5. Backup ed esportazione
+
+- **Non** nel backup dello storico: resta piccolo e leggibile, e oggi il browser lo tiene in 5 MB.
+  Con "Includi impostazioni" viaggia solo `meowSet`.
+- **Pacchetto suoni** separato, `pomodoro-paws-suoni-AAAA-MM-GG.pks.json`:
+  `{ "pks": 1, "sounds": [{ "name", "gain", "wav": "<base64>" }] }` (JSON + base64 come
+  `.pkc.json`, nessuna dipendenza zip; max ~6,5 MB). Pulsanti **Esporta i miei suoni** /
+  **Importa suoni…**. All'importazione ogni suono ripassa da decodifica e controlli; i doppioni
+  (stesso hash) si saltano; ci si ferma a 20 e si dice quanti ne sono rimasti fuori.
+- **Comunità** (Fase 3, facoltativa): cartella `sounds/` nel repo dei personaggi, licenza
+  CC BY 4.0 come i personaggi, solo registrazioni proprie; il pacchetto porta `author`/`license`.
+
+## 6. Accessibilità e lingua
+
+Tutto da tastiera: **Aggiungi suono…** è l'alternativa al trascinamento; ogni pulsante ha
+`aria-label` col nome (*Ascolta: {nome}*, *Elimina: {nome}*); esiti in una regione `aria-live`;
+focus riportato sulla riga successiva dopo un'eliminazione; nessun suono parte senza un clic;
+tutto passa dal volume generale. Testi solo in `src/i18n/it` (unica lingua oggi), mai stringhe
+nei componenti; durate con `Intl.NumberFormat('it')`.
+
+## 7. Test
+
+- Unit (vitest): taglio silenzi, `gain`, encoder WAV (andata e ritorno), sanificazione di
+  `meowSet` e dei nomi, mazzo casuale (con `rand` iniettato), fallback a synth.
+- Libreria: un fake in memoria con la stessa interfaccia (come `src/backend/fake.ts`); per
+  IndexedDB test nel browser vero con Playwright.
+- Rust: id non validi, corpo non WAV, oltre 300 KB, oltre 20, indice rovinato.
+- E2E (Playwright + axe): aggiungi un wav di prova, ascolta, elimina (rinomina in Fase 2); file rifiutato col
+  messaggio giusto; nessuna violazione axe nella sezione.
+- A mano: Android e iOS (selettore, suono a pagina attiva), Linux (m4a rifiutato con garbo).
+
+## 8. Fasi
+
+| Fase | Contenuto | File | Stima |
+| --- | --- | --- | --- |
+| 1 | Aggiungi (selettore file) / ascolta / elimina; i propri suoni entrano nell'estrazione con gli inclusi; taglio automatico dei silenzi, rifiuto oltre 5 s, gain, limiti; desktop + browser | `src/audio/library.ts` (+ `library-idb.ts`, `library-tauri.ts`), `src/audio/process.ts` (trim, gain, WAV), `engine.ts`, `meows.ts`, `SettingsPage.vue` (+ componente `CustomSounds.vue`), `i18n/it/settings.ts`, `src-tauri/src/sounds.rs`, `lib.rs`, `build.rs`, `capabilities/main.json`, test | 2-3 giorni |
+| 2 | "Inclusi e miei / Solo i miei" e interruttori (con `meowSet` in `src/prefs.ts`, `src/types.ts`), rinomina, trascinamento, taglio con anteprima, cursore volume per suono, pacchetto `.pks.json`, verifica Android/iOS, wiki Suoni/Sounds | sopra + `src/audio/pack.ts`, wiki | 3-4 giorni |
+| 3 | Suoni per evento (inizio sessione, fine pausa), condivisione con la comunità | `types.ts`, `prefs.ts`, `engine.ts`, Impostazioni, repo personaggi | 3-4 giorni |
+
+## 9. Domande per il proprietario
+
+1. **File più lunghi di 5 s: tagliare o rifiutare?** Consiglio: rifiutare in Fase 1 (dopo aver
+   tolto i silenzi), proporre il taglio con anteprima in Fase 2.
+2. **Limite di 5 s e 20 suoni vanno bene?** Consiglio: sì; un miao dura 1-2 s.
+3. **Salvare l'originale o la copia ripulita?** Consiglio: solo la copia WAV 24 kHz mono.
+4. **Suoni propri nel backup dello storico?** Consiglio: no, pacchetto separato in Fase 2.
+5. **Il campanello dopo il miao (chime) resta anche con i suoni registrati?** Consiglio: sì,
+   sempre: è ciò che fa notare la fine anche quando il miagolio è quasi inudibile.

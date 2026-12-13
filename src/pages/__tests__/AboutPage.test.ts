@@ -40,7 +40,7 @@ describe('AboutPage', () => {
     const wrapper = mount(AboutPage);
     const text = wrapper.text();
     expect(text).toContain(
-      'Tutti i personaggi inclusi, le illustrazioni e i suoni sono originali, disegnati e sintetizzati per questo progetto. Licenza MIT.',
+      'Tutti i personaggi inclusi, le illustrazioni e i suoni sono originali, creati per questo progetto: i miagolii sono registrazioni fornite dall’autore, gli altri suoni sono sintetizzati. Licenza MIT.',
     );
     expect(text).toContain(AUTHOR);
     const credits = wrapper.findAll(`${tid('character-credits')} li`).map((li) => li.text());

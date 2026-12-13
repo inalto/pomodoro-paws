@@ -59,7 +59,13 @@ export default defineConfig({
     watch: { ignored: ['**/src-tauri/**', '**/target/**'] },
   },
   preview: { port: 4173, strictPort: true },
-  build: { target: 'es2022', outDir: 'dist' },
+  build: {
+    target: 'es2022',
+    outDir: 'dist',
+    // The recorded meows (src/audio/meows.ts) stay separate files, fetched when needed: never
+    // inlined into the bundle as data URLs, whatever their size.
+    assetsInlineLimit: (file) => (file.endsWith('.mp3') ? false : undefined),
+  },
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.ts'],

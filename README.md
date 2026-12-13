@@ -34,7 +34,8 @@ Android e iOS, più una versione web statica.
 - **Mini-finestra** (desktop): un quadratino con personaggio e tempo, trascinabile ovunque;
   resta in primo piano e, su macOS, ti segue su tutte le scrivanie e sopra le app a schermo
   intero. Entrambe le cose si possono disattivare in Impostazioni.
-- **Suoni sintetizzati**: campana, miao, tick, ambienti pioggia / caffè / lofi con mixer.
+- **Suoni**: campana, tick, ambienti pioggia / caffè / lofi con mixer, sintetizzati; il miao di
+  fine sessione è una di 15 registrazioni, scelta a caso (mai la stessa due volte di fila).
 - **Esporta / importa** lo storico in JSON, con gestione delle collisioni.
 
 ## Avvio
@@ -155,8 +156,8 @@ ancora con il suo primo nome) · [formato dei personaggi](docs/character-format.
 | Altro | `MiniPage`, `AboutPage` |
 
 Moduli: `src/stores/app.ts` (stato condiviso), `src/backend` (Tauri / WebAssembly),
-`src/audio` (sintesi Web Audio), `src/characters` (motore e validatore PKC, personaggi
-inclusi in `bundled.ts`, aggiunta ed esportazione in `transfer.ts` e `files.ts`),
+`src/audio` (Web Audio: sintesi e miagolii registrati), `src/characters` (motore e
+validatore PKC, personaggi inclusi in `bundled.ts`, aggiunta ed esportazione in `transfer.ts` e `files.ts`),
 `src/composables` (titolo della scheda, tema, notifiche, conto alla rovescia), `src/lib`
 (nomi dei colori, disegno a turni delle miniature).
 
@@ -260,7 +261,10 @@ Il progetto è predisposto ma non include nulla di tutto questo.
   Android e nel simulatore iOS).
 - La versione web conserva lo storico in `localStorage` (circa 5 MB): per anni di storico
   conviene l'app nativa, o un export periodico.
-- I suoni sono sintetizzati: il timbro si regola dalle costanti in `src/audio`.
+- I suoni sono sintetizzati (il timbro si regola dalle costanti in `src/audio`), tranne i miagolii:
+  `npm run sounds:meows` li ritaglia da `audio/miaows.wav` in `src/assets/sounds/meows/` (MP3 mono,
+  caricati dalla scheda che suona mentre una sessione è in corso, o al primo «Prova»; finché non sono
+  pronti, o se non si caricano, suona il miao sintetizzato).
 - Aggiungere ed esportare personaggi è provato nella versione web (test end-to-end); nell'app
   desktop i dialoghi di sistema e il comando `export_character_to_file` sono coperti solo da
   test unitari, non da una prova sull'app costruita.

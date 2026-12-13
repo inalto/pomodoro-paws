@@ -2,8 +2,11 @@
 
 # Suoni
 
-Tutti i suoni li produce l'app stessa, sul tuo dispositivo, con il Web Audio del browser. Nell'app
-non ci sono file audio e non si scarica nulla: così resta leggera e funziona anche senza rete.
+I suoni li produce l'app stessa, sul tuo dispositivo, con il Web Audio del browser. Fa eccezione il
+miao: è una di 15 brevi registrazioni fornite dall'autore, scelta a caso (mai la stessa due volte di
+fila). Sono incluse nell'app (circa 160 KB); nella versione per browser arrivano dallo stesso sito
+dell'app, mai da altri. Si caricano mentre una sessione è in corso, o quando premi **Prova** accanto al
+miao; prima di allora, o se il dispositivo non le riproduce, senti il miao sintetizzato.
 
 ## I suoni
 
@@ -25,7 +28,7 @@ Come si comportano:
 
 - La campana suona quando un focus parte da fermo. Non suona quando riprendi dopo una pausa. Se un
   focus parte da solo dopo una pausa (vedi [Il timer](Il-timer)), la campana arriva subito dopo il
-  miao della pausa finita.
+  miao della pausa finita e il suo piccolo rintocco.
 - Il miao suona quando una fase arriva a zero. Non suona quando salti o azzeri.
 - I suoni d'ambiente suonano solo mentre un focus è in corso. Si fermano quando metti in pausa e
   durante le pause. Porta un cursore a zero per spegnere quel suono. Si possono mescolare tutti e

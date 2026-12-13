@@ -1,5 +1,6 @@
-// One-shot sounds, synthesized. Each function schedules a self-contained voice on the context
-// clock and lets it clean itself up; nothing is kept alive after the sound has decayed.
+// One-shot sounds, synthesized (the meow also has recorded takes: playRecordedMeow, meows.ts).
+// Each function schedules a self-contained voice on the context clock and lets it clean itself
+// up; nothing is kept alive after the sound has decayed.
 import { releaseWhenDone, type Rand } from './util';
 
 const SILENT = 0.0001;
@@ -67,9 +68,12 @@ const CHIME_GAP_SEC = 0.15;
 const CHIME_NOTES_HZ = [783.99, 1046.5] as const; // G5 → C6, a rising fourth
 const CHIME_SPACING_SEC = 0.14;
 const CHIME_DECAY_SEC = 0.7;
+/** After its last note starts, the chime is quiet enough for another sound (the bell) after this. */
+const CHIME_SETTLE_SEC = 0.5;
 const CHIME_LEVEL = 0.11;
 
-export function playMeow(ctx: BaseAudioContext, dest: AudioNode, at: number, rand: Rand): void {
+/** Returns the context time when the meow and its chime have died down (see playChime). */
+export function playMeow(ctx: BaseAudioContext, dest: AudioNode, at: number, rand: Rand): number {
   const end = at + MEOW_SEC;
   // Every meow is a few cents different, so it does not sound like a recording on repeat.
   const tune = 2 ** ((rand() - 0.5) * 0.05);
@@ -130,11 +134,31 @@ export function playMeow(ctx: BaseAudioContext, dest: AudioNode, at: number, ran
   vibrato.stop(end + 0.03);
   releaseWhenDone(voice, vibratoDepth, ...formantNodes, soften, env, out);
 
-  playChime(ctx, dest, end + CHIME_GAP_SEC);
+  return playChime(ctx, dest, end + CHIME_GAP_SEC);
 }
 
-/** Two small glassy notes, so a completion is noticed even when the meow is barely audible. */
-function playChime(ctx: BaseAudioContext, dest: AudioNode, at: number): void {
+// --- Recorded meow ------------------------------------------------------------------------------
+// One of the author's recordings (meows.ts picks which). When they were cut they were all brought
+// to the same loudness (loudest 100 ms at about −11 dBFS RMS, peaks at −1 dBFS or below). This
+// gain brings them in line with the bell and the synthesized meow, then the same chime.
+export const MEOW_RECORDING_LEVEL = 0.5;
+
+/** Returns the context time when the meow and its chime have died down (see playChime). */
+export function playRecordedMeow(ctx: BaseAudioContext, dest: AudioNode, buffer: AudioBuffer, at: number): number {
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  const out = ctx.createGain();
+  out.gain.value = MEOW_RECORDING_LEVEL;
+  source.connect(out);
+  out.connect(dest);
+  source.start(at);
+  releaseWhenDone(source, source, out);
+  return playChime(ctx, dest, at + buffer.duration + CHIME_GAP_SEC);
+}
+
+/** Two small glassy notes, so a completion is noticed even when the meow is barely audible.
+ *  Returns the time from which another sound no longer lands on them. */
+function playChime(ctx: BaseAudioContext, dest: AudioNode, at: number): number {
   const out = ctx.createGain();
   out.gain.value = CHIME_LEVEL;
   out.connect(dest);
@@ -161,6 +185,7 @@ function playChime(ctx: BaseAudioContext, dest: AudioNode, at: number): void {
     }
   });
   if (last) releaseWhenDone(last, out);
+  return at + (CHIME_NOTES_HZ.length - 1) * CHIME_SPACING_SEC + CHIME_SETTLE_SEC;
 }
 
 // --- Tick -------------------------------------------------------------------------------------

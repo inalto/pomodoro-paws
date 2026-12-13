@@ -43,7 +43,7 @@ export const about = {
 
   creditsTitle: 'Crediti',
   credits:
-    'Tutti i personaggi inclusi, le illustrazioni e i suoni sono originali, disegnati e sintetizzati per questo progetto. Licenza MIT. Il nome e il logo dell’app sono riservati come marchio dell’autore.',
+    'Tutti i personaggi inclusi, le illustrazioni e i suoni sono originali, creati per questo progetto: i miagolii sono registrazioni fornite dall’autore, gli altri suoni sono sintetizzati. Licenza MIT. Il nome e il logo dell’app sono riservati come marchio dell’autore.',
   author: (name: string) => `Ideato e realizzato da ${name}.`,
   charactersTitle: 'Personaggi',
   importedCharactersTitle: 'Personaggi aggiunti da te',

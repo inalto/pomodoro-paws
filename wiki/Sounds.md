@@ -2,8 +2,12 @@
 
 # Sounds
 
-All the sounds are made by the app itself, on your device, with the browser's Web Audio. There are
-no audio files in the app and nothing is downloaded, which keeps it small and works offline.
+The sounds are made by the app itself, on your device, with the browser's Web Audio. The one
+exception is the meow: it is one of 15 short recordings supplied by the author, chosen at random
+(never the same one twice in a row). They are included with the app (about 160 KB); in the
+browser version they come from the same site as the app, never from anyone else. They are loaded
+while a session is running, or when you press **Prova** (try) next to the meow; until then, or if your device
+cannot play them, you hear the synthesized meow instead.
 
 ## The sounds
 
@@ -25,7 +29,7 @@ How they behave:
 
 - The bell rings when a focus session starts from idle. It does not ring when you resume after a
   pause. If a focus session starts by itself after a break (see [The timer](The-Timer)), the bell
-  comes just after the meow of the break that ended.
+  comes just after the meow of the break that ended, and its little chime.
 - The meow plays when a phase reaches zero. It does not play when you skip or reset.
 - Ambient sounds play only while a focus session is running. They stop when you pause and during
   breaks. Bring a slider to zero to turn that sound off. You can mix the three.

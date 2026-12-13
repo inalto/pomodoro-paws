@@ -7,10 +7,17 @@
 //
 // `sound.enabled` gates what is started (one-shots, ticks) and what is audible (beds); the master
 // gain is only the volume. Every level change is a short glide, so nothing clicks.
+//
+// The meow is one of the recorded takes (meows.ts), picked at random, once they are loaded. They
+// are fetched only by the tab that will play the meow: when it is given a countdown to tick to
+// (the owner of the sound, with a session running), if the meow is wanted; or on the first preview
+// from Settings. Until then, or if they cannot be loaded, it is the synthesized one. A bell asked
+// for while a meow's chime is still ringing waits for it (see BELL_WAIT_MAX_SEC).
 import type { AmbientId, SoundPrefs } from '@/types';
 import { defaultPrefs } from '@/prefs';
 import { AMBIENT_IDS, BEDS, type Bed, type BedContext } from './ambient';
-import { playBell, playMeow, playTick, renderTick, TICK_LEVEL } from './sounds';
+import { createMeowBank, fetchSound, MEOW_URLS, type LoadSound, type MeowBank } from './meows';
+import { playBell, playMeow, playRecordedMeow, playTick, renderTick, TICK_LEVEL } from './sounds';
 import { approach, brownNoise, crackleNoise, volumeCurve, whiteNoise, type Rand } from './util';
 
 export type SoundId = 'bell' | 'meow' | 'tick';
@@ -44,6 +51,10 @@ export interface EngineDeps {
   rand: Rand;
   /** Wall clock, ms. */
   now: () => number;
+  /** The recorded meows; an empty list keeps the synthesized one. */
+  meowUrls: readonly string[];
+  /** Fetches one of them. */
+  loadSound: LoadSound;
 }
 
 /** Time constant of ambient fades: ~96% of the way after 1.5 s. */
@@ -59,6 +70,10 @@ const TICK_HORIZON_MS = 1500;
 const TICK_EVERY_MS = 250;
 /** One-shots asked for while the context is still waking up are kept for this long. */
 const RESUME_GRACE_MS = 1000;
+/** A bell asked for while a meow and its chime are still sounding is moved to just after them, if
+ *  that is at most this far away (the recorded takes are longer than the synthesized meow, so the
+ *  bell of an auto-started session would otherwise land on the chime). Previews never wait. */
+export const BELL_WAIT_MAX_SEC = 1.5;
 
 function defaultContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -76,7 +91,10 @@ interface BedSlot {
 }
 
 export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEngine {
-  const deps: EngineDeps = { createContext: defaultContext, rand: Math.random, now: Date.now, ...overrides };
+  const deps: EngineDeps = {
+    createContext: defaultContext, rand: Math.random, now: Date.now, meowUrls: MEOW_URLS, loadSound: fetchSound,
+    ...overrides,
+  };
 
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
@@ -96,6 +114,9 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
   let pendingTicks: { source: AudioBufferSourceNode; at: number }[] = [];
   let tickBuffers: [AudioBuffer, AudioBuffer] | null = null;
   let previewTickKind: 0 | 1 = 0;
+  let meows: MeowBank | null = null;
+  /** Context time when the last meow and its chime have died down. */
+  let meowDoneAt = 0;
 
   function build(c: AudioContext): void {
     const limiter = c.createDynamicsCompressor();
@@ -242,6 +263,23 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
     syncTick();
   }
 
+  // --- meow -------------------------------------------------------------------------------
+
+  /** Load the recorded meows, if there is a context and this tab will play a meow that can be
+   *  heard (it has a countdown: it owns the sound and a session runs), or `force` (a preview). */
+  function prepareMeows(force = false): void {
+    const c = ctx;
+    if (!c || c.state === 'closed' || deps.meowUrls.length === 0) return;
+    if (!force && !(tickTarget !== null && prefs.enabled && prefs.meow)) return;
+    meows ??= createMeowBank(deps.meowUrls, deps.loadSound, deps.rand, deps.now);
+    meows.prepare(c);
+  }
+
+  function playAnyMeow(c: AudioContext, dest: AudioNode, at: number): void {
+    const buffer = meows?.next() ?? null;
+    meowDoneAt = buffer ? playRecordedMeow(c, dest, buffer, at) : playMeow(c, dest, at, deps.rand);
+  }
+
   // --- public -----------------------------------------------------------------------------
 
   return {
@@ -256,6 +294,7 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
           if (!created) return;
           ctx = created;
           build(created);
+          prepareMeows();
           created.onstatechange = () => {
             if (created.state === 'running') sync();
             else cancelTicks();
@@ -286,6 +325,7 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
       if (!ctx || !master) return;
       approach(master.gain, volumeCurve(prefs.master), ctx.currentTime, MASTER_TAU);
       sync();
+      prepareMeows();
     },
 
     play(id, force = false) {
@@ -294,8 +334,15 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
       if (!force && !(prefs.enabled && prefs[id])) return;
       const at = c.currentTime + 0.02;
       try {
-        if (id === 'bell') playBell(c, sfx, at);
-        else if (id === 'meow') playMeow(c, sfx, at, deps.rand);
+        if (id === 'bell') {
+          const wait = !force && meowDoneAt > at && meowDoneAt - c.currentTime <= BELL_WAIT_MAX_SEC;
+          playBell(c, sfx, wait ? meowDoneAt : at);
+        }
+        else if (id === 'meow') {
+          playAnyMeow(c, sfx, at);
+          // A preview from Settings with the meow switched off: load them now, for the next one.
+          prepareMeows(force);
+        }
         else {
           tickBuffers ??= [renderTick(c, 0, deps.rand), renderTick(c, 1, deps.rand)];
           playTick(c, tickBus, tickBuffers[previewTickKind], at);
@@ -328,10 +375,12 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
       if (endsAtMs !== tickTarget) cancelTicks();
       tickTarget = endsAtMs;
       syncTick();
+      prepareMeows();
     },
 
     stopAll() {
       ambientActive = false;
+      meowDoneAt = 0;
       tickTarget = null;
       clearPreview();
       syncTick();
