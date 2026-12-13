@@ -222,13 +222,13 @@ describe('the banner on the Timer page', () => {
     await flushPromises();
     expect(find('update-notice').exists()).toBe(false);
 
-    adapter.check.mockImplementation(async () => found({ version: '0.1.2' }));
+    adapter.check.mockImplementation(async () => found({ version: '99.1.0' }));
     await checkNow();
     expect(find('update-notice').exists()).toBe(true);
     await find('update-skip').trigger('click');
     await flushPromises();
     expect(find('update-notice').exists()).toBe(false);
-    expect(app.prefs.updates.skippedVersion).toBe('0.1.2');
+    expect(app.prefs.updates.skippedVersion).toBe('99.1.0');
   });
 });
 

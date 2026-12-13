@@ -35,6 +35,22 @@ How they behave:
   breaks. Bring a slider to zero to turn that sound off. You can mix the three.
 - The tick, when on, follows the running timer in any phase.
 
+## Your own meows
+
+Under the sound switches, **I tuoi miagolii** (your meows) lets you add meows of your own:
+**Aggiungi suono…** (add a sound) opens the file picker; you can pick several files at once.
+mp3 and wav work everywhere; ogg and m4a depend on your device.
+
+- Each sound is added straight away: the silence at the start and at the end is cut, and it is set to
+  play as loud as the included meows. If it is still longer than 5 seconds it is refused. Files over
+  10 MB are refused before they are read, files over a minute as soon as they are read. You can keep
+  up to 20 sounds.
+- Your sounds join the 15 included ones in the random pick at the end of a session (never the same one
+  twice in a row). **Ascolta** (listen) plays one; **Elimina** (delete) removes it, after a question.
+- What is kept is a cleaned copy (mono WAV, at most about 240 KB), never your original file, and it
+  stays on this device: in the app's data folder (desktop and phones), or in the browser's storage
+  (browser version). It is not part of the history export.
+
 ## Good to know
 
 - Browsers do not let a page make sound until you have interacted with it, with a click, a touch or

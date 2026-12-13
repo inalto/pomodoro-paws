@@ -143,17 +143,23 @@ export function playMeow(ctx: BaseAudioContext, dest: AudioNode, at: number, ran
 // gain brings them in line with the bell and the synthesized meow, then the same chime.
 export const MEOW_RECORDING_LEVEL = 0.5;
 
-/** Returns the context time when the meow and its chime have died down (see playChime). */
-export function playRecordedMeow(ctx: BaseAudioContext, dest: AudioNode, buffer: AudioBuffer, at: number): number {
+/** One recording alone, no chime (Ascolta on one of the user's meows). `gain` is the sound's own
+ *  (the user's meows are matched to the bundled ones by it). Returns when it ends. */
+export function playRecording(ctx: BaseAudioContext, dest: AudioNode, buffer: AudioBuffer, at: number, gain = 1): number {
   const source = ctx.createBufferSource();
   source.buffer = buffer;
   const out = ctx.createGain();
-  out.gain.value = MEOW_RECORDING_LEVEL;
+  out.gain.value = MEOW_RECORDING_LEVEL * gain;
   source.connect(out);
   out.connect(dest);
   source.start(at);
   releaseWhenDone(source, source, out);
-  return playChime(ctx, dest, at + buffer.duration + CHIME_GAP_SEC);
+  return at + buffer.duration;
+}
+
+/** Returns the context time when the meow and its chime have died down (see playChime). */
+export function playRecordedMeow(ctx: BaseAudioContext, dest: AudioNode, buffer: AudioBuffer, at: number, gain = 1): number {
+  return playChime(ctx, dest, playRecording(ctx, dest, buffer, at, gain) + CHIME_GAP_SEC);
 }
 
 /** Two small glassy notes, so a completion is noticed even when the meow is barely audible.

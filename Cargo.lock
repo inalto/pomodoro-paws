@@ -2733,7 +2733,7 @@ dependencies = [
 
 [[package]]
 name = "pk-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -2741,7 +2741,7 @@ dependencies = [
 
 [[package]]
 name = "pk-wasm"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "pk-core",
  "serde_json",
@@ -2796,7 +2796,7 @@ dependencies = [
 
 [[package]]
 name = "pomodoro-paws"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "objc2",
  "objc2-app-kit",
@@ -2805,6 +2805,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

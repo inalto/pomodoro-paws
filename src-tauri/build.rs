@@ -9,6 +9,11 @@ fn main() {
         "export_to_file",
         "import_read_file",
         "export_character_to_file",
+        // The user's own meows (see `src/sounds.rs`); granted by `capabilities/main.json`.
+        "sound_list",
+        "sound_read",
+        "sound_add",
+        "sound_remove",
         // Desktop only (see `src/updates.rs`); granted by `capabilities/updates.json`.
         "update_check",
         "update_download",

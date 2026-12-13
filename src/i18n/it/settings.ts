@@ -1,6 +1,9 @@
 import type { AmbientId, ImportReport, MotionChoice, ThemeChoice } from '@/types';
 
 const sessions = (n: number) => (n === 1 ? '1 sessione' : `${n} sessioni`);
+/** Milliseconds as Italian seconds with one decimal: 1200 → "1,2". */
+const secondsText = (ms: number) =>
+  new Intl.NumberFormat('it', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(ms / 1000);
 
 export const settings = {
   title: 'Impostazioni',
@@ -50,6 +53,44 @@ export const settings = {
     preview: 'Ascolta',
     previewLabel: (name: string) => `Ascolta un’anteprima: ${name}`,
     volumeValue: (percent: number) => (percent === 0 ? 'Spento' : `${percent}%`),
+
+    /** The user's own meows (docs/custom-sounds-plan.md). */
+    custom: {
+      title: 'I tuoi miagolii',
+      listLabel: 'I tuoi miagolii',
+      empty: 'Non hai ancora aggiunto suoni. Puoi usare file mp3, wav, ogg o m4a fino a 5 secondi.',
+      add: 'Aggiungi suono…',
+      adding: 'Aggiungo…',
+      /** Name of a sound whose file name leaves nothing usable. */
+      fallbackName: 'Suono',
+      duration: (ms: number) => `${secondsText(ms)} s`,
+      listen: 'Ascolta',
+      listenLabel: (name: string) => `Ascolta: ${name}`,
+      remove: 'Elimina',
+      removeLabel: (name: string) => `Elimina: ${name}`,
+      removeTitle: (name: string) => `Eliminare «${name}»?`,
+      removeMessage: 'Non si può annullare.',
+      missing: 'File mancante',
+      tooLarge: (file: string) => `«${file}» pesa più di 10 MB: non è un miagolio.`,
+      undecodable: (file: string) => `«${file}» non è un audio che questo dispositivo sa leggere.`,
+      tooShort: (file: string) => `«${file}» è troppo corto o silenzioso.`,
+      tooLong: (file: string, ms: number) => `«${file}» dura ${secondsText(ms)} s anche senza i silenzi: il massimo è 5 secondi.`,
+      /** Over a minute before any trimming: refused without looking for the sound in it. */
+      tooLongFile: (file: string) => `«${file}» dura più di un minuto: scegli un file con al massimo 5 secondi di suono.`,
+      limit: 'Hai già 20 suoni: eliminane uno per aggiungerne altri.',
+      duplicate: (name: string) => `Questo suono c’è già: «${name}».`,
+      noSpace: 'Non c’è spazio per salvare il suono.',
+      added: (name: string) => `Aggiunto «${name}».`,
+      removed: (name: string) => `Eliminato «${name}».`,
+      /** Not in the plan's table: the storage refused for another reason. */
+      saveFailed: (file: string) => `Non sono riuscito a salvare «${file}». Riprova.`,
+      removeFailed: 'Non sono riuscito a eliminare il suono. Riprova.',
+      unavailable: 'Qui non posso conservare suoni tuoi: il browser non lo permette.',
+      /** The app could not read its list (an I/O error): the add button stays. */
+      loadFailed: 'Non riesco a leggere i tuoi suoni.',
+      retry: 'Riprova',
+      playFailed: (name: string) => `Non riesco a riprodurre «${name}».`,
+    },
   },
 
   notifications: {

@@ -35,6 +35,22 @@ Come si comportano:
   tre.
 - Il tick, se acceso, segue il timer in corso in qualsiasi fase.
 
+## I tuoi miagolii
+
+Sotto gli interruttori dei suoni, **I tuoi miagolii** ti lascia aggiungere miagolii tuoi:
+**Aggiungi suono…** apre la scelta dei file; puoi sceglierne più di uno insieme. mp3 e wav vanno
+ovunque; ogg e m4a dipendono dal dispositivo.
+
+- Ogni suono si aggiunge subito: i silenzi all'inizio e alla fine vengono tolti, e il volume viene
+  allineato a quello dei miagolii inclusi. Se dura ancora più di 5 secondi, viene rifiutato. I file
+  oltre 10 MB si rifiutano prima di leggerli, quelli di più di un minuto appena letti. Puoi tenere
+  fino a 20 suoni.
+- I tuoi suoni entrano nell'estrazione a caso di fine sessione insieme ai 15 inclusi (mai lo stesso
+  due volte di fila). **Ascolta** ne suona uno; **Elimina** lo toglie, dopo una domanda.
+- Si conserva una copia ripulita (WAV mono, al massimo circa 240 KB), mai il file originale, e resta
+  su questo dispositivo: nella cartella dei dati dell'app (desktop e telefoni) o nello spazio del
+  browser (versione per browser). Non fa parte dell'esportazione dello storico.
+
 ## Da sapere
 
 - I browser non lasciano che una pagina faccia rumore finché non hai interagito con essa, con un

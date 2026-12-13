@@ -13,11 +13,16 @@
 // (the owner of the sound, with a session running), if the meow is wanted; or on the first preview
 // from Settings. Until then, or if they cannot be loaded, it is the synthesized one. A bell asked
 // for while a meow's chime is still ringing waits for it (see BELL_WAIT_MAX_SEC).
+//
+// The user's own meows (library.ts) join the same pick, under the same rule: their list is asked
+// for when the meows are first needed, and again whenever the library changes; each file is read
+// and decoded with the others, played at its own gain. One that cannot be loaded is skipped.
 import type { AmbientId, SoundPrefs } from '@/types';
 import { defaultPrefs } from '@/prefs';
 import { AMBIENT_IDS, BEDS, type Bed, type BedContext } from './ambient';
-import { createMeowBank, fetchSound, MEOW_URLS, type LoadSound, type MeowBank } from './meows';
-import { playBell, playMeow, playRecordedMeow, playTick, renderTick, TICK_LEVEL } from './sounds';
+import { ownMeowSources, onSoundsChanged } from './library';
+import { createMeowBank, fetchSound, MEOW_URLS, type LoadSound, type MeowBank, type MeowSource } from './meows';
+import { playBell, playMeow, playRecordedMeow, playRecording, playTick, renderTick, TICK_LEVEL } from './sounds';
 import { approach, brownNoise, crackleNoise, volumeCurve, whiteNoise, type Rand } from './util';
 
 export type SoundId = 'bell' | 'meow' | 'tick';
@@ -33,6 +38,9 @@ export interface AudioApi {
   setAmbientActive(active: boolean): void;
   /** Preview one ambient bed for a few seconds from the settings page. */
   previewAmbient(id: AmbientId): void;
+  /** Ascolta on one of the user's own meows: loads it if needed and plays it once, through the
+   *  volume like everything else. False when it could not be played (no context, file gone). */
+  previewOwnMeow(id: string): Promise<boolean>;
   stopAll(): void;
 }
 
@@ -55,6 +63,10 @@ export interface EngineDeps {
   meowUrls: readonly string[];
   /** Fetches one of them. */
   loadSound: LoadSound;
+  /** The user's own meows that may join the pick ([] when there are none or no library). */
+  ownMeows: () => Promise<MeowSource[]>;
+  /** Called when the user's meows change (here or in another tab); returns an unsubscribe. */
+  onOwnMeowsChanged: (listener: () => void) => () => void;
 }
 
 /** Time constant of ambient fades: ~96% of the way after 1.5 s. */
@@ -93,6 +105,7 @@ interface BedSlot {
 export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEngine {
   const deps: EngineDeps = {
     createContext: defaultContext, rand: Math.random, now: Date.now, meowUrls: MEOW_URLS, loadSound: fetchSound,
+    ownMeows: ownMeowSources, onOwnMeowsChanged: onSoundsChanged,
     ...overrides,
   };
 
@@ -115,6 +128,8 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
   let tickBuffers: [AudioBuffer, AudioBuffer] | null = null;
   let previewTickKind: 0 | 1 = 0;
   let meows: MeowBank | null = null;
+  /** The last request for the list of the user's meows (they are applied in order). */
+  let ownList: Promise<void> = Promise.resolve();
   /** Context time when the last meow and its chime have died down. */
   let meowDoneAt = 0;
 
@@ -269,15 +284,42 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
    *  heard (it has a countdown: it owns the sound and a session runs), or `force` (a preview). */
   function prepareMeows(force = false): void {
     const c = ctx;
-    if (!c || c.state === 'closed' || deps.meowUrls.length === 0) return;
+    if (!c || c.state === 'closed') return;
     if (!force && !(tickTarget !== null && prefs.enabled && prefs.meow)) return;
-    meows ??= createMeowBank(deps.meowUrls, deps.loadSound, deps.rand, deps.now);
-    meows.prepare(c);
+    bank().prepare(c);
+  }
+
+  /** The bank; made the first time the meows may be needed, with the user's list asked for then. */
+  function bank(): MeowBank {
+    if (!meows) {
+      meows = createMeowBank(deps.meowUrls, deps.loadSound, deps.rand, deps.now);
+      try {
+        deps.onOwnMeowsChanged(() => { void refreshOwnMeows(); });
+      } catch {
+        // Without notifications the list is still read once.
+      }
+      void refreshOwnMeows();
+    }
+    return meows;
+  }
+
+  /** Ask for the user's meows again; the new ones load under the usual rule. */
+  function refreshOwnMeows(): Promise<void> {
+    ownList = ownList
+      .then(() => deps.ownMeows())
+      .catch((): MeowSource[] => [])
+      .then((sources) => {
+        meows?.setExtra(sources);
+        prepareMeows();
+      });
+    return ownList;
   }
 
   function playAnyMeow(c: AudioContext, dest: AudioNode, at: number): void {
-    const buffer = meows?.next() ?? null;
-    meowDoneAt = buffer ? playRecordedMeow(c, dest, buffer, at) : playMeow(c, dest, at, deps.rand);
+    const picked = meows?.nextMeow() ?? null;
+    meowDoneAt = picked
+      ? playRecordedMeow(c, dest, picked.buffer, at, picked.gain)
+      : playMeow(c, dest, at, deps.rand);
   }
 
   // --- public -----------------------------------------------------------------------------
@@ -369,6 +411,26 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
         }, AMBIENT_PREVIEW_MS),
       };
       syncAmbient();
+    },
+
+    async previewOwnMeow(id) {
+      const c = ctx;
+      if (!c || c.state === 'closed') return false;
+      bank();
+      await ownList;
+      let picked = await bank().get(c, id);
+      if (!picked) {
+        // Added a moment ago, or brought back: read the list once more.
+        await refreshOwnMeows();
+        picked = await bank().get(c, id);
+      }
+      if (!picked || !sfx || !canSchedule(c)) return false;
+      try {
+        playRecording(c, sfx, picked.buffer, c.currentTime + 0.02, picked.gain);
+        return true;
+      } catch {
+        return false;
+      }
     },
 
     setTickTarget(endsAtMs) {

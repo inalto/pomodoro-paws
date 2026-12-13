@@ -36,6 +36,8 @@ Android e iOS, più una versione web statica.
   intero. Entrambe le cose si possono disattivare in Impostazioni.
 - **Suoni**: campana, tick, ambienti pioggia / caffè / lofi con mixer, sintetizzati; il miao di
   fine sessione è una di 15 registrazioni, scelta a caso (mai la stessa due volte di fila).
+- **I tuoi miagolii**: aggiungi suoni tuoi da file (fino a 20, max 5 s); silenzi tolti e volume
+  allineato in automatico, entrano nell'estrazione a caso insieme ai 15 inclusi.
 - **Esporta / importa** lo storico in JSON, con gestione delle collisioni.
 
 ## Avvio

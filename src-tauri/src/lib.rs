@@ -12,6 +12,7 @@ mod host;
 #[cfg(any(desktop, test))]
 mod instance;
 mod messages;
+mod sounds;
 pub mod sqlite_store;
 #[cfg(desktop)]
 mod updates;
@@ -83,6 +84,10 @@ pub fn run() {
             files::export_to_file,
             files::import_read_file,
             files::export_character_to_file,
+            sounds::sound_list,
+            sounds::sound_read,
+            sounds::sound_add,
+            sounds::sound_remove,
             #[cfg(desktop)]
             updates::update_check,
             #[cfg(desktop)]
@@ -161,6 +166,9 @@ fn open_data(app: &AppHandle) -> Result<(Host, Receiver<Outgoing>), String> {
             );
         }
     }
+
+    // The user's own meows live beside the database (see `sounds`).
+    app.manage(sounds::Library::new(dir.join("sounds")));
 
     let path = dir.join(sqlite_store::DB_FILE_NAME);
     Host::open(&path).map_err(|error| {

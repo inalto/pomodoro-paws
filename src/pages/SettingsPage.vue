@@ -3,6 +3,7 @@
 import { computed, nextTick, ref, unref } from 'vue';
 import { audio, type SoundId } from '@/audio';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import CustomSounds from '@/components/CustomSounds.vue';
 import ImportDialog from '@/components/ImportDialog.vue';
 import NumberStepper from '@/components/NumberStepper.vue';
 import PresetPicker from '@/components/PresetPicker.vue';
@@ -378,6 +379,8 @@ async function clearHistory() {
           @change="saveSound({ [sound.id]: isChecked($event) })"
         />
       </SettingRow>
+
+      <CustomSounds />
 
       <h3 class="sub-title">{{ s.sound.ambientTitle }}</h3>
       <p class="note">{{ s.sound.ambientNote }}</p>

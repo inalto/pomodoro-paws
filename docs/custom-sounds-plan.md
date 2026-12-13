@@ -1,6 +1,7 @@
 # Piano: suoni personalizzati (miagolii dell'utente)
 
-Stato: proposta, nessun codice scritto. Parte dai 15 miagolii inclusi estratti da
+Stato: **Fase 1 fatta** (dicembre 2026; vedi §10 per le differenze da questo piano). Fasi 2 e 3
+da fare. Parte dai 15 miagolii inclusi estratti da
 `audio/miaows.wav` (mp3 nell'app, alla stessa intensità, scelti a caso a fine sessione al posto
 del miao sintetizzato). Obiettivo: l'utente aggiunge i propri suoni, che entrano nell'estrazione a
 caso insieme ai nostri (Fase 1); più avanti può anche scegliere quali usare (Fase 2).
@@ -181,7 +182,7 @@ nei componenti; durate con `Intl.NumberFormat('it')`.
 
 | Fase | Contenuto | File | Stima |
 | --- | --- | --- | --- |
-| 1 | Aggiungi (selettore file) / ascolta / elimina; i propri suoni entrano nell'estrazione con gli inclusi; taglio automatico dei silenzi, rifiuto oltre 5 s, gain, limiti; desktop + browser | `src/audio/library.ts` (+ `library-idb.ts`, `library-tauri.ts`), `src/audio/process.ts` (trim, gain, WAV), `engine.ts`, `meows.ts`, `SettingsPage.vue` (+ componente `CustomSounds.vue`), `i18n/it/settings.ts`, `src-tauri/src/sounds.rs`, `lib.rs`, `build.rs`, `capabilities/main.json`, test | 2-3 giorni |
+| 1 ✔ fatta | Aggiungi (selettore file) / ascolta / elimina; i propri suoni entrano nell'estrazione con gli inclusi; taglio automatico dei silenzi, rifiuto oltre 5 s, gain, limiti; desktop + browser | `src/audio/library.ts` (+ `library-idb.ts`, `library-tauri.ts`), `src/audio/process.ts` (trim, gain, WAV), `engine.ts`, `meows.ts`, `SettingsPage.vue` (+ componente `CustomSounds.vue`), `i18n/it/settings.ts`, `src-tauri/src/sounds.rs`, `lib.rs`, `build.rs`, `capabilities/main.json`, test | 2-3 giorni |
 | 2 | "Inclusi e miei / Solo i miei" e interruttori (con `meowSet` in `src/prefs.ts`, `src/types.ts`), rinomina, trascinamento, taglio con anteprima, cursore volume per suono, pacchetto `.pks.json`, verifica Android/iOS, wiki Suoni/Sounds | sopra + `src/audio/pack.ts`, wiki | 3-4 giorni |
 | 3 | Suoni per evento (inizio sessione, fine pausa), condivisione con la comunità | `types.ts`, `prefs.ts`, `engine.ts`, Impostazioni, repo personaggi | 3-4 giorni |
 
@@ -194,3 +195,67 @@ nei componenti; durate con `Intl.NumberFormat('it')`.
 4. **Suoni propri nel backup dello storico?** Consiglio: no, pacchetto separato in Fase 2.
 5. **Il campanello dopo il miao (chime) resta anche con i suoni registrati?** Consiglio: sì,
    sempre: è ciò che fa notare la fine anche quando il miagolio è quasi inudibile.
+
+## 10. Fase 1: com'è stata fatta, e dove differisce dal piano
+
+File: `src/audio/process.ts` (decodifica, mono, taglio, limiti, `gain`, WAV, id),
+`src/audio/library.ts` (interfaccia, scelta della piattaforma, avvisi di modifica con
+`BroadcastChannel('pk-sounds')`), `library-idb.ts`, `library-tauri.ts`, `meows.ts` (mazzo unico con
+i propri suoni), `engine.ts` (`previewOwnMeow`), `sounds.ts` (`playRecording`),
+`src/components/CustomSounds.vue`, `i18n/it/settings.ts` (`sound.custom`),
+`src-tauri/src/sounds.rs`, `lib.rs`, `build.rs`, `capabilities/main.json`, `Cargo.toml` (`sha2`,
+già nell'albero tramite Tauri). Test: `src/audio/__tests__/{process,library,own-meows}.test.ts`,
+`src/components/__tests__/CustomSounds.test.ts`, test Rust in `sounds.rs`,
+`e2e/custom-sounds.spec.ts`. `index.ts` non è cambiato.
+
+Differenze, e perché:
+
+- **Comandi**: solo `sound_list`, `sound_read`, `sound_add`, `sound_remove`. `sound_update` (rinomina,
+  interruttori) e `sound_pick_read` (selettore su mobile) servono alla Fase 2: non esistono finché
+  nessuno li usa. Per lo stesso motivo l'interfaccia `SoundLibrary` non ha `update`.
+- **`add`** restituisce `{ sound, duplicate }` (non solo il suono): la UI dice *Questo suono c'è già*
+  anche quando il doppione lo scopre lo store. `list()` porta `missing` per la riga *File mancante*.
+  Nome e `gain` viaggiano nell'header `x-pk-sound` (JSON con percent-encoding: gli header sono ASCII);
+  `durationMs`, `addedAt` e l'id li calcola Rust dal WAV, senza fidarsi della webview.
+- **Corpo di `sound_add`**: grezzo dove Tauri lo permette; su Android (dove Tauri non ha corpi grezzi)
+  e dopo un ripiego su `postMessage` arriva come array JSON di byte, e Rust accetta anche quello
+  (rifiutato senza leggerlo se ha più elementi del tetto). Tutti e quattro i comandi girano fuori dal
+  thread principale (`async`).
+- **Formato controllato da Rust**: esattamente l'intestazione di 44 byte scritta da `encodeWav`
+  (RIFF/WAVE, PCM, mono, 24 kHz, 16 bit), 0,15–5 s; il tetto è quindi 240 044 byte, non 300 KB.
+- **File senza voce nell'indice**: non si cancellano all'avvio ma si riprendono ("Suono N", quando si
+  legge la lista), se sono WAV validi e il nome è il loro hash. Un file sparisce solo quando l'utente
+  elimina un suono che l'indice nomina: `sound_remove` con un id che l'indice non conosce non tocca
+  il disco. Indice che non si analizza (JSON rotto, senza versione): messo da parte come
+  `index.json.bad-<ms>` (mai sopra un backup precedente) e ricostruito dai WAV (con `gain` 1, che dal
+  file non si può ricavare); se non si riesce a spostarlo, non si scrive nulla. Indice che non si
+  riesce a leggere (errore di I/O, file occupato) o scritto da una versione più nuova: lasciato
+  com'è, e il comando risponde `io`. Una riga rovinata fa perdere solo quella riga. Anche il WAV si
+  scrive con file temporaneo + rename.
+- **Taglio**: si toglie prima la media (un offset DC non è suono né volume); poi finestre di 10 ms il
+  cui **RMS** supera −45 dBFS (non il campione più forte: i picchi del fruscio di un microfono stanno
+  ben sopra il suo RMS), più 20 ms di margine per lato (senza, gli attacchi morbidi e le code venivano
+  tagliati); poi le dissolvenze di 5 ms. I limiti 0,15–5 s si controllano in **campioni** (3 600–120 000,
+  gli stessi di Rust), non in millisecondi arrotondati.
+- **File decodificato oltre 1 minuto**: rifiutato subito dopo la decodifica, prima di copiarne i
+  campioni (*«{file}» dura più di un minuto: scegli un file con al massimo 5 secondi di suono.*). La
+  decodifica stessa la fa la piattaforma per intero: un mp3 da 10 MB occupa comunque ~130 MB per un
+  attimo.
+- **Decodifica** con un `OfflineAudioContext` a 24 kHz: il ricampionamento lo fa la piattaforma;
+  se un motore restituisce un'altra frequenza, c'è un ricampionatore lineare di riserva.
+- **IndexedDB** conserva un `ArrayBuffer`, non un `Blob` (più semplice, va ovunque, anche in Safari
+  in navigazione privata). La logica (controlli, doppioni, limite, errori) gira su un piccolo
+  `RecordStore`; nei test unitari uno in memoria, l'IndexedDB vero nel test Playwright.
+- **Posizione nella pagina**: il gruppo è dopo le tre righe campana / miao / tick, non subito sotto
+  il miao: le tre righe sono un solo `v-for` e `SettingsPage.vue` è condiviso, quindi la modifica lì
+  è di una riga.
+- **Testi**: i nomi tra «» come nel resto dell'app (non tra virgolette dritte). Aggiunti, perché
+  servivano: *Eliminato «{nome}».*, *Non sono riuscito a salvare «{file}». Riprova.*, *Non sono
+  riuscito a eliminare il suono. Riprova.*, *Qui non posso conservare suoni tuoi: il browser non lo
+  permette.* (solo nel browser senza IndexedDB), *Non riesco a leggere i tuoi suoni.* con **Riprova**
+(lista non leggibile; **Aggiungi suono…** resta), *Non riesco a riprodurre «{nome}».*, *Aggiungo…*. La durata di un
+  file rifiutato è arrotondata per eccesso al decimo ("5,04 s" diventa "5,1").
+- **Ascolta** su un suono proprio lo suona da solo, senza il rintocco che segue il miao di fine
+  sessione (che resta, come da domanda 5).
+- **Wiki** Suoni/Sounds aggiornata già in Fase 1.
+
