@@ -87,7 +87,10 @@ chiave-valore (impostazioni, snapshot del timer, device id). Implementazioni: `S
 
 Stato: `phase` (focus | short_break | long_break), `status` (idle | running | paused),
 `ends_at_ms` (se running), `remaining_ms` (se paused/idle), `cycle_index` (focus completati
-nel ciclo corrente), `task`, `session_id`, `started_at_ms`.
+nel ciclo corrente), `task`, `session_id`, `started_at_ms`. Il ciclo riparte da zero a ogni nuovo
+giorno locale: a timer fermo, se l'ultima attività (salvata nel timer persistito) è di un giorno
+precedente, `cycle_index` torna a 0 e un'eventuale pausa proposta diventa un focus; una sessione
+in corso o in pausa non viene toccata, ma azzerarla o saltarla il giorno dopo applica il cambio di giorno.
 
 Comandi: `Start`, `Pause`, `Resume`, `Reset`, `Skip`, `SetTask`, `SelectPhase`, `Tick`.
 Il tempo rimanente è sempre `ends_at_ms - now`; la UI ridisegna a ogni frame/secondo ma non

@@ -15,6 +15,9 @@ focus sessions: focus, short break, focus, short break, focus, short break, focu
 After the long break a new cycle starts.
 
 The row of dots under the countdown shows how many focus sessions of the current cycle are done.
+Each new day starts a new cycle: if the timer is idle and was last used on an earlier day, the dots
+reset and a break left waiting goes back to a focus. A session in progress or paused is never touched,
+but if you reset or skip it the next day, the cycle starts from zero.
 
 You can pick the phase with the three tabs at the top of the page, but only while the timer is
 idle. While a session is running or paused the tabs are locked, with the hint **Per cambiare fase,

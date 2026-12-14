@@ -9,7 +9,7 @@ use crate::model::{
     Phase, Session, Settings, TimerState, TimerStatus, MAX_CYCLES, MAX_MINUTES, MAX_TASK_CHARS,
     MIN_CYCLES, MIN_MINUTES,
 };
-use crate::time::{timestamp_in_range, MAX_TZ_OFFSET_MIN, MS_PER_MINUTE};
+use crate::time::{local_day, timestamp_in_range, MAX_TZ_OFFSET_MIN, MS_PER_MINUTE};
 
 /// An interrupted session shorter than this is treated as an accidental start and not recorded.
 pub const MIN_RECORDED_MS: i64 = 5_000;
@@ -130,6 +130,14 @@ pub struct Timer {
     /// Local offset (minutes east of UTC) when the session in progress started.
     #[serde(default)]
     pub start_tz_offset_min: i32,
+    /// When the timer last did something the user did or waited for (a start, a pause, a
+    /// skip, a phase that ran out…), and the local offset then. `None` when unknown: a timer
+    /// stored by an older build, which [`Timer::roll_day`] therefore never touches until the
+    /// next activity stamps it.
+    #[serde(default)]
+    pub last_active_ms: Option<i64>,
+    #[serde(default)]
+    pub last_active_tz_offset_min: i32,
 }
 
 impl Timer {
@@ -138,6 +146,8 @@ impl Timer {
         Self {
             state: idle_state(settings, Phase::Focus, 0, String::new()),
             start_tz_offset_min: 0,
+            last_active_ms: None,
+            last_active_tz_offset_min: 0,
         }
     }
 
@@ -150,6 +160,11 @@ impl Timer {
         timer.start_tz_offset_min = timer
             .start_tz_offset_min
             .clamp(-MAX_TZ_OFFSET_MIN, MAX_TZ_OFFSET_MIN);
+        timer.last_active_tz_offset_min = timer
+            .last_active_tz_offset_min
+            .clamp(-MAX_TZ_OFFSET_MIN, MAX_TZ_OFFSET_MIN);
+        // A moment outside the calendar cannot be placed on a day: as good as unknown.
+        timer.last_active_ms = timer.last_active_ms.filter(|ms| timestamp_in_range(*ms));
         let state = &mut timer.state;
         state.task = normalize_task(&state.task);
         let in_progress_ok = state.session_id.as_deref().is_some_and(|id| !id.is_empty())
@@ -179,6 +194,41 @@ impl Timer {
             }
         }
         timer
+    }
+
+    /// Notes that the user (or the countdown) did something at `now_ms`.
+    pub fn touch(&mut self, now_ms: i64, tz_offset_min: i32) {
+        self.last_active_ms = Some(now_ms);
+        self.last_active_tz_offset_min = tz_offset_min;
+    }
+
+    /// A new local day starts a new cycle: the count of focus sessions, and a break that the
+    /// evening before had left proposed, mean nothing to someone coming back in the morning.
+    /// `true` if it changed anything.
+    ///
+    /// Only an idle timer is touched: a running or paused session belongs to whoever is in
+    /// the middle of it, midnight or not. The task text stays. The day of the last activity
+    /// is read with the offset it was stamped with, `now_ms` with `tz_offset_min`; a timer
+    /// with no stamp, or one whose last activity lies in the future (clock set back), is left
+    /// alone.
+    pub fn roll_day(&mut self, settings: &Settings, now_ms: i64, tz_offset_min: i32) -> bool {
+        if self.in_progress() || !timestamp_in_range(now_ms) {
+            return false;
+        }
+        let Some(last_ms) = self.last_active_ms else {
+            return false;
+        };
+        let last_day = local_day(last_ms, self.last_active_tz_offset_min);
+        if last_day >= local_day(now_ms, tz_offset_min) {
+            return false;
+        }
+        if self.state.cycle_index == 0 && self.state.phase == Phase::Focus {
+            return false;
+        }
+        let task = std::mem::take(&mut self.state.task);
+        self.state = idle_state(settings, Phase::Focus, 0, task);
+        self.touch(now_ms, tz_offset_min);
+        true
     }
 
     fn in_progress(&self) -> bool {
@@ -276,8 +326,12 @@ impl Timer {
         let task = std::mem::take(&mut self.state.task);
         self.state = idle_state(settings, next_phase, cycle_index, task);
         self.start_tz_offset_min = 0;
+        // The phase ended when it ended, not when someone noticed: a completion found the
+        // next morning still belongs to the evening before.
+        self.touch(ends_at, tz_offset_min);
         if auto_started {
             self.start(now_ms, tz_offset_min, new_id);
+            self.touch(now_ms, tz_offset_min);
         }
         Some(Completion {
             ended,
@@ -1105,5 +1159,210 @@ mod tests {
         }
         let padded = format!("{}{}", "\u{200B}".repeat(300), "a".repeat(MAX_TASK_CHARS));
         assert_eq!(normalize_task(&padded), "a".repeat(MAX_TASK_CHARS));
+    }
+    // --- the change of day -------------------------------------------------------------
+
+    use crate::time::{day_start_ms, MS_PER_HOUR};
+
+    const HOUR: i64 = MS_PER_HOUR;
+    /// Midnight UTC that opens an arbitrary day; the next one is `DAY + 24 * HOUR`.
+    fn day() -> i64 {
+        day_start_ms(20_000, 0)
+    }
+
+    /// An idle timer on `phase` with `cycle_index` focus sessions done, last used at `at`.
+    fn idle_since(phase: Phase, cycle_index: u32, at: i64, tz: i32) -> Timer {
+        let s = settings();
+        let mut timer = Timer::new(&s);
+        timer.state = idle_state(&s, phase, cycle_index, "tesi".to_string());
+        timer.touch(at, tz);
+        timer
+    }
+
+    #[test]
+    fn a_new_day_resets_the_cycle_of_an_idle_focus() {
+        let s = settings();
+        let mut timer = idle_since(Phase::Focus, 2, day() + 22 * HOUR, 0);
+        assert!(timer.roll_day(&s, day() + 24 * HOUR + 8 * HOUR, 0));
+        assert_eq!(
+            (
+                timer.state.phase,
+                timer.state.status,
+                timer.state.cycle_index
+            ),
+            (Phase::Focus, TimerStatus::Idle, 0)
+        );
+        assert_eq!(timer.state.task, "tesi", "the task stays");
+        assert_eq!(timer.state.remaining_ms, 25 * MIN);
+        assert_eq!(timer.last_active_ms, Some(day() + 32 * HOUR), "stamped");
+        // Done once: asking again changes nothing.
+        let rolled = timer.clone();
+        assert!(!timer.roll_day(&s, day() + 33 * HOUR, 0));
+        assert_eq!(timer, rolled);
+    }
+
+    #[test]
+    fn a_new_day_drops_the_break_proposed_the_evening_before() {
+        let s = settings();
+        for (phase, cycle_index) in [(Phase::ShortBreak, 1), (Phase::LongBreak, 4)] {
+            let mut timer = idle_since(phase, cycle_index, day() + 23 * HOUR, 0);
+            assert!(timer.roll_day(&s, day() + 25 * HOUR, 0), "{phase:?}");
+            assert_eq!(
+                (
+                    timer.state.phase,
+                    timer.state.status,
+                    timer.state.cycle_index
+                ),
+                (Phase::Focus, TimerStatus::Idle, 0),
+                "{phase:?}"
+            );
+            assert_eq!(timer.state.duration_ms, 25 * MIN);
+            assert_eq!(timer.state.remaining_ms, 25 * MIN);
+            assert_eq!(timer.state.task, "tesi");
+        }
+        // The length is the configured one, whatever the break had.
+        let long = Settings {
+            focus_min: 50,
+            ..settings()
+        };
+        let mut timer = idle_since(Phase::LongBreak, 4, day() + 23 * HOUR, 0);
+        assert!(timer.roll_day(&long, day() + 25 * HOUR, 0));
+        assert_eq!(timer.state.duration_ms, 50 * MIN);
+    }
+
+    #[test]
+    fn the_same_day_changes_nothing() {
+        let s = settings();
+        for (phase, cycle_index) in [
+            (Phase::Focus, 2),
+            (Phase::ShortBreak, 1),
+            (Phase::LongBreak, 4),
+        ] {
+            let mut timer = idle_since(phase, cycle_index, day() + HOUR, 0);
+            let before = timer.clone();
+            assert!(!timer.roll_day(&s, day() + 24 * HOUR - 1, 0));
+            assert_eq!(timer, before);
+        }
+        // A fresh start of the day has nothing to reset either, and nothing is written.
+        let mut fresh = idle_since(Phase::Focus, 0, day(), 0);
+        let before = fresh.clone();
+        assert!(!fresh.roll_day(&s, day() + 40 * HOUR, 0));
+        assert_eq!(fresh, before);
+    }
+
+    #[test]
+    fn a_running_or_paused_session_is_never_rolled_over() {
+        let s = settings();
+        let mut running = Timer::new(&s);
+        running.state.cycle_index = 3;
+        running.start(day() + 23 * HOUR + 50 * MIN, 0, "a");
+        running.touch(day() + 23 * HOUR + 50 * MIN, 0);
+        let before = running.clone();
+        assert!(!running.roll_day(&s, day() + 24 * HOUR + 5 * MIN, 0));
+        assert_eq!(running, before);
+
+        let mut paused = running.clone();
+        paused.pause(day() + 23 * HOUR + 55 * MIN);
+        let before = paused.clone();
+        assert!(!paused.roll_day(&s, day() + 48 * HOUR, 0));
+        assert_eq!(paused, before);
+        assert_eq!(paused.state.cycle_index, 3);
+    }
+
+    #[test]
+    fn the_day_boundary_follows_the_local_offset() {
+        let s = settings();
+        // 23:30 UTC is already tomorrow at +01:00.
+        let late = day() + 23 * HOUR + 30 * MIN;
+        let mut east = idle_since(Phase::Focus, 2, day() + 12 * HOUR, 60);
+        assert!(east.roll_day(&s, late, 60));
+        let mut utc = idle_since(Phase::Focus, 2, day() + 12 * HOUR, 0);
+        assert!(!utc.roll_day(&s, late, 0));
+        // The stamp keeps its own offset: 00:30 at +01:00 is 23:30 UTC the day before.
+        let mut stamped = idle_since(Phase::Focus, 2, day() + 23 * HOUR + 30 * MIN, 60);
+        assert!(!stamped.roll_day(&s, day() + 24 * HOUR + 10 * MIN, 60));
+        assert!(stamped.roll_day(&s, day() + 48 * HOUR - 40 * MIN, 60));
+        // Travelling west does not move yesterday into today.
+        let mut flown = idle_since(Phase::Focus, 2, day() + 22 * HOUR, 60);
+        assert!(!flown.roll_day(&s, day() + 24 * HOUR + 2 * HOUR, -300));
+    }
+
+    #[test]
+    fn a_clock_set_back_does_not_roll_the_day() {
+        let s = settings();
+        let mut timer = idle_since(Phase::Focus, 2, day() + 30 * HOUR, 0);
+        assert!(!timer.roll_day(&s, day() + HOUR, 0));
+        assert_eq!(timer.state.cycle_index, 2);
+    }
+
+    #[test]
+    fn a_timer_without_a_stamp_is_never_rolled_over() {
+        let s = settings();
+        let legacy = r#"{"phase":"short_break","status":"idle","ends_at_ms":null,"remaining_ms":300000,"duration_ms":300000,"cycle_index":2,"task":"","session_id":null,"started_at_ms":null}"#;
+        let mut timer = Timer::restore(legacy, &s);
+        assert_eq!(timer.last_active_ms, None);
+        assert_eq!(timer.state.cycle_index, 2);
+        assert!(!timer.roll_day(&s, day() + 400 * HOUR, 0));
+        assert_eq!(timer.state.phase, Phase::ShortBreak);
+        // The next activity stamps it.
+        timer.start(day() + 400 * HOUR, 0, "x");
+        timer.touch(day() + 400 * HOUR, 0);
+        assert_eq!(timer.last_active_ms, Some(day() + 400 * HOUR));
+    }
+
+    #[test]
+    fn the_stamp_survives_the_store_and_a_wild_one_is_dropped() {
+        let s = settings();
+        let timer = idle_since(Phase::ShortBreak, 1, day() + 5 * HOUR, 120);
+        let json = serde_json::to_string(&timer).unwrap();
+        assert_eq!(Timer::restore(&json, &s), timer);
+
+        let wild = json.replace(
+            &format!("\"last_active_ms\":{}", day() + 5 * HOUR),
+            "\"last_active_ms\":9223372036854775807",
+        );
+        assert_ne!(wild, json);
+        assert_eq!(Timer::restore(&wild, &s).last_active_ms, None);
+    }
+
+    #[test]
+    fn completing_a_phase_stamps_when_it_ended() {
+        let s = settings();
+        let mut timer = Timer::new(&s);
+        timer.start(day() + 21 * HOUR, 0, "a");
+        // Noticed the next morning: the activity was the evening before.
+        timer
+            .tick(&s, day() + 32 * HOUR, 0, "n")
+            .expect("completes");
+        assert_eq!(timer.last_active_ms, Some(day() + 21 * HOUR + 25 * MIN));
+        assert!(timer.roll_day(&s, day() + 32 * HOUR, 0));
+        assert_eq!(
+            (timer.state.phase, timer.state.cycle_index),
+            (Phase::Focus, 0)
+        );
+
+        // A phase that chains on its own is stamped at the start of the next one.
+        let auto = Settings {
+            auto_start_breaks: true,
+            ..settings()
+        };
+        let mut timer = Timer::new(&auto);
+        timer.start(day(), 0, "a");
+        let done = timer.tick(&auto, day() + 25 * MIN, 0, "b").unwrap();
+        assert!(done.auto_started);
+        assert_eq!(timer.last_active_ms, Some(day() + 25 * MIN));
+    }
+
+    #[test]
+    fn a_break_proposed_just_before_midnight_is_dropped_at_midnight() {
+        // The day is the unit, not the time idle: the cycle belongs to the day it was played in.
+        let s = settings();
+        let mut timer = idle_since(Phase::ShortBreak, 1, day() + 23 * HOUR + 58 * MIN, 0);
+        assert!(!timer.roll_day(&s, day() + 24 * HOUR - 1, 0));
+        assert!(timer.roll_day(&s, day() + 24 * HOUR, 0));
+        assert_eq!(
+            (timer.state.phase, timer.state.cycle_index),
+            (Phase::Focus, 0)
+        );
     }
 }

@@ -5,7 +5,9 @@
 //!
 //! Two rules hold for every call:
 //! - it starts with an implicit `Tick` at `ctx.now_ms`, so a countdown that ran out while
-//!   the app was closed or the machine asleep is completed before anything else happens;
+//!   the app was closed or the machine asleep is completed before anything else happens,
+//!   followed by the change of day: an idle timer left over from an earlier local day goes
+//!   back to the start of a cycle (see [`Timer::roll_day`]);
 //! - state changes only after the store accepted the write. If the store fails the call
 //!   returns `Response::Error`, memory is left as it was, and the next call retries. Where
 //!   one change takes two writes (settings and the timer that follows them) a failure of
@@ -89,6 +91,7 @@ impl<S: Store> Engine<S> {
         let mut events = Vec::new();
         let result = self
             .tick(ctx, &mut events)
+            .and_then(|()| self.roll_day(ctx, &mut events))
             .and_then(|()| self.dispatch(request, ctx, &mut events));
         let response = result.unwrap_or_else(|error| {
             self.last_error_detail = Some(error.to_string());
@@ -184,6 +187,19 @@ impl<S: Store> Engine<S> {
             timer: self.timer.state.clone(),
         });
         events.push(Event::DataChanged);
+        Ok(())
+    }
+
+    /// Starts a new cycle when the local day has changed since the timer was last used.
+    /// Runs before every request, so a window that wakes up at midnight (or the next
+    /// morning) and asks for the snapshot, or sends any command, finds the timer already new.
+    fn roll_day(&mut self, ctx: &Ctx, events: &mut Vec<Event>) -> StoreResult<()> {
+        let mut next = self.timer.clone();
+        if next.roll_day(&self.settings, ctx.now_ms, ctx.tz_offset_min) && self.save_timer(next)? {
+            events.push(Event::TimerChanged {
+                timer: self.timer.state.clone(),
+            });
+        }
         Ok(())
     }
 
@@ -313,6 +329,8 @@ impl<S: Store> Engine<S> {
         let now = ctx.now_ms;
         let mut next = self.timer.clone();
         let mut ended = None;
+        let writes_task = matches!(command, TimerCommand::SetTask { .. });
+        let ends_session = matches!(command, TimerCommand::Reset | TimerCommand::Skip);
         match command {
             TimerCommand::Start => {
                 if next.state.status == TimerStatus::Idle {
@@ -337,6 +355,20 @@ impl<S: Store> Engine<S> {
                     });
                 }
             }
+        }
+        // Only a command that changed something counts as activity: a pause with nothing
+        // running must not move the day of the last use. Writing a task does not either: it
+        // says nothing about the cycle, and stamping it would make a count left from an
+        // earlier day look fresh.
+        if !writes_task && next.state != self.timer.state {
+            // A session left paused overnight is still in progress when the request starts, so
+            // the change of day at the top of `handle` passed it by. Ending it now leaves an idle
+            // timer that still carries the stamp of the evening: roll it before the stamp moves
+            // to today, or yesterday's cycle would look fresh for the rest of the day.
+            if ends_session {
+                next.roll_day(&self.settings, now, ctx.tz_offset_min);
+            }
+            next.touch(now, ctx.tz_offset_min);
         }
         let recorded = match ended {
             Some(ended) => {

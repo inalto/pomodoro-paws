@@ -13,7 +13,11 @@ Le fasi sono tre: **Focus**, **Pausa breve** e **Pausa lunga**. Un ciclo è un c
 focus seguiti da una pausa lunga. Di base sono quattro focus: focus, pausa breve, focus, pausa
 breve, focus, pausa breve, focus, pausa lunga. Dopo la pausa lunga comincia un nuovo ciclo.
 
-I puntini sotto il conto alla rovescia mostrano quanti focus del ciclo in corso sono chiusi.
+I puntini sotto il conto alla rovescia mostrano quanti focus del ciclo in corso sono chiusi. A ogni
+nuovo giorno il ciclo riparte da zero: se il timer è fermo e l'ultimo uso è di un giorno
+precedente, i puntini si azzerano e una pausa rimasta in attesa torna a un focus. Una sessione in
+corso o in pausa non viene toccata, ma se la chiudi con azzera o salta il giorno dopo, il ciclo
+riparte da zero.
 
 La fase si sceglie con le tre schede in alto, ma solo a timer fermo. Mentre una sessione è in corso
 o in pausa le schede sono bloccate e compare il suggerimento **Per cambiare fase, azzera o salta la

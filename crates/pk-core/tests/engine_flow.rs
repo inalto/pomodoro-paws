@@ -394,9 +394,9 @@ fn tick_long_after_end_completes_once() {
     assert_eq!(state.session_id, None);
     assert_eq!(host.engine.next_wake_ms(), None);
 
-    // More ticks, even much later, complete nothing more.
+    // More ticks, even much later (but the same day), complete nothing more.
     for _ in 0..5 {
-        host.advance(3 * HOUR);
+        host.advance(HOUR);
         let again = host.timer(TimerCommand::Tick);
         assert!(again.events.is_empty());
         assert_eq!(timer_of(&again), state);
@@ -834,7 +834,7 @@ fn auto_start_after_a_long_sleep_only_proposes_the_next_phase() {
     assert_eq!(host.snapshot().today.pomodoros, 1);
 
     // The same after a restart: the app reopened the next morning does not open on a
-    // running break.
+    // running break, nor on the break of the evening before: a new day is a new cycle.
     let mut closed = Host::new();
     closed.set_settings(Settings {
         auto_start_breaks: true,
@@ -846,8 +846,8 @@ fn auto_start_after_a_long_sleep_only_proposes_the_next_phase() {
     let mut reopened = closed.restart();
     let state = reopened.snapshot().timer;
     assert_eq!(
-        (state.phase, state.status),
-        (Phase::ShortBreak, TimerStatus::Idle)
+        (state.phase, state.status, state.cycle_index),
+        (Phase::Focus, TimerStatus::Idle, 0)
     );
     assert_eq!(reopened.rows().len(), 1);
 
@@ -3455,4 +3455,171 @@ fn extreme_clocks_and_offsets_never_panic() {
         assert!(session.actual_ms >= 0 && session.actual_ms <= session.planned_ms);
         assert!(session.tz_offset_min.abs() <= 24 * 60);
     }
+}
+
+// ---------------------------------------------------------------------------
+// A new local day starts a new cycle
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_new_day_starts_a_new_cycle() {
+    let mut host = Host::new();
+    host.now = local(TODAY, 22, 0);
+    host.pomodoro("tesi");
+    host.pomodoro("tesi");
+    let evening = host.snapshot();
+    assert_eq!(evening.today.pomodoros, 2);
+    assert_eq!(
+        (
+            evening.timer.phase,
+            evening.timer.status,
+            evening.timer.cycle_index
+        ),
+        (Phase::Focus, TimerStatus::Idle, 2)
+    );
+
+    host.now = local("2026-12-10", 8, 0);
+    let morning = host.call(Request::GetSnapshot);
+    assert_eq!(
+        kinds(&morning),
+        ["timer"],
+        "every window is told, once, through the event"
+    );
+    let Response::Snapshot { snapshot } = &morning.response else {
+        panic!("expected a snapshot");
+    };
+    let timer = &snapshot.timer;
+    assert_eq!(
+        (timer.phase, timer.status, timer.cycle_index),
+        (Phase::Focus, TimerStatus::Idle, 0)
+    );
+    assert_eq!(timer.task, "tesi", "the task is kept");
+    assert_eq!(timer.remaining_ms, 25 * MIN);
+    assert_eq!(snapshot.today.pomodoros, 0);
+    match &morning.events[0] {
+        Event::TimerChanged { timer: sent } => assert_eq!(sent, timer),
+        other => panic!("expected a timer change, got {other:?}"),
+    }
+
+    // Once is enough, and it was written: a restart finds the same.
+    assert!(host.call(Request::GetSnapshot).events.is_empty());
+    let mut reopened = host.restart();
+    let again = reopened.snapshot();
+    assert_eq!(again.timer, *timer);
+}
+
+#[test]
+fn the_break_proposed_the_evening_before_is_not_there_in_the_morning() {
+    let mut host = Host::new();
+    host.set_settings(Settings {
+        cycles_before_long: 2,
+        ..Settings::default()
+    });
+    host.now = local(TODAY, 22, 0);
+    host.run_phase();
+    host.timer(TimerCommand::Skip);
+    host.run_phase();
+    let evening = host.snapshot().timer;
+    assert_eq!(
+        (evening.phase, evening.cycle_index),
+        (Phase::LongBreak, 2),
+        "a long break is waiting"
+    );
+
+    // The first command of the day acts on a fresh timer: here a start.
+    host.now = local("2026-12-10", 8, 0);
+    let started = host.timer(TimerCommand::Start);
+    assert_eq!(kinds(&started), ["timer", "timer"]);
+    let state = timer_of(&started);
+    assert_eq!(
+        (state.phase, state.status, state.cycle_index),
+        (Phase::Focus, TimerStatus::Running, 0)
+    );
+    assert_eq!(state.duration_ms, 25 * MIN);
+}
+
+#[test]
+fn a_session_in_progress_crosses_midnight_untouched() {
+    let mut host = Host::new();
+    host.now = local(TODAY, 23, 50);
+    host.timer(TimerCommand::Start);
+    host.advance(5 * MIN);
+    let paused = host.state_after(TimerCommand::Pause);
+    host.now = local("2026-12-10", 9, 0);
+    assert_eq!(host.snapshot().timer, paused);
+    let resumed = host.state_after(TimerCommand::Resume);
+    assert_eq!(resumed.status, TimerStatus::Running);
+    assert_eq!(resumed.session_id, paused.session_id);
+    assert_eq!(resumed.remaining_ms, paused.remaining_ms);
+}
+
+#[test]
+fn a_session_paused_overnight_and_ended_in_the_morning_starts_the_new_day() {
+    for command in [TimerCommand::Reset, TimerCommand::Skip] {
+        let mut host = Host::new();
+        host.now = local(TODAY, 21, 0);
+        host.pomodoro("tesi");
+        host.pomodoro("tesi");
+        host.now = local(TODAY, 23, 40);
+        host.timer(TimerCommand::Start);
+        host.now = local(TODAY, 23, 55);
+        host.timer(TimerCommand::Pause);
+        let before = host.rows().len();
+
+        // Still the same session at 08:00: nothing moves until it is ended.
+        host.now = local("2026-12-10", 8, 0);
+        let paused = host.snapshot().timer;
+        assert_eq!(
+            (paused.status, paused.cycle_index),
+            (TimerStatus::Paused, 2)
+        );
+
+        let ended = host.timer(command.clone());
+        let timer = timer_of(&ended);
+        assert_eq!(
+            (timer.phase, timer.status, timer.cycle_index),
+            (Phase::Focus, TimerStatus::Idle, 0),
+            "{command:?}"
+        );
+        assert_eq!(timer.task, "tesi", "{command:?}");
+        assert_eq!(timer.remaining_ms, 25 * MIN, "{command:?}");
+        assert_eq!(
+            host.rows().len(),
+            before + 1,
+            "{command:?}: the interrupted session stays"
+        );
+        assert_eq!(
+            kinds(&ended),
+            ["timer", "data"],
+            "{command:?}: one change for every window, and the session in the history"
+        );
+
+        // Hours later nothing else rolls: it is the new day's timer.
+        host.now = local("2026-12-10", 10, 0);
+        assert!(host.call(Request::GetSnapshot).events.is_empty());
+        assert_eq!(host.snapshot().timer, timer);
+    }
+}
+
+#[test]
+fn a_timer_stored_by_an_older_build_is_never_rolled_over() {
+    let mut store = MemoryStore::new();
+    store
+        .kv_set(keys::TIMER, r#"{"phase":"short_break","status":"idle","ends_at_ms":null,"remaining_ms":300000,"duration_ms":300000,"cycle_index":2,"task":"","session_id":null,"started_at_ms":null}"#)
+        .unwrap();
+    let mut host = Host::over(store, local(TODAY, 22, 0));
+    host.now = local("2026-12-12", 8, 0);
+    let timer = host.snapshot().timer;
+    assert_eq!(
+        (timer.phase, timer.cycle_index),
+        (Phase::ShortBreak, 2),
+        "unknown last use: nothing is guessed"
+    );
+    // The first real activity stamps it; from then on days count.
+    host.timer(TimerCommand::Start);
+    host.timer(TimerCommand::Pause);
+    host.timer(TimerCommand::Reset);
+    host.now = local("2026-12-13", 8, 0);
+    let timer = host.snapshot().timer;
+    assert_eq!((timer.phase, timer.cycle_index), (Phase::Focus, 0));
 }

@@ -9,7 +9,8 @@
 //
 // It keeps a small but believable timer (start / pause / resume / reset / skip / tick / set_task /
 // select_phase), settings, prefs, goals and recorded sessions, driven by `Date.now()` so Vitest fake
-// timers work. It is not the core: statistics are empty unless a test provides them.
+// timers work. A new local day starts a new cycle, as in the core, but only for a timer whose last
+// activity is known (`lastActiveMs`). It is not the core: statistics are empty unless a test provides them.
 import type { Backend } from './backend';
 import type {
   DayDetail, ExportFile, Goal, ImportReport, Phase, PkEvent, Request, Response, Session, Settings, Snapshot,
@@ -21,6 +22,8 @@ export type FakeResponder = Response | ((request: Request) => Response | Promise
 export interface FakeOverrides {
   kind?: Backend['kind'];
   timer?: Partial<TimerState>;
+  /** When the timer was last used. Unset = unknown, so the day change never resets the cycle. */
+  lastActiveMs?: number;
   settings?: Partial<Settings>;
   /** Raw stored prefs, as the core would return them (`null` = never saved). */
   prefs?: unknown;
@@ -34,6 +37,8 @@ export interface FakeBackend extends Backend {
   readonly requests: Request[];
   /** The fake core's data. Tests may read and change it directly. */
   timer: TimerState;
+  /** The core's `last_active_ms` of the timer: `null` = unknown. */
+  lastActiveMs: number | null;
   settings: Settings;
   prefs: unknown;
   today: TodaySummary;
@@ -134,6 +139,7 @@ export function createFakeBackend(overrides: FakeOverrides = {}): FakeBackend {
       duration_ms: initialDuration, cycle_index: 0, task: '', session_id: null, started_at_ms: null,
       ...overrides.timer,
     },
+    lastActiveMs: overrides.lastActiveMs ?? null,
     settings,
     prefs: overrides.prefs ?? null,
     today: { date: localDate(Date.now()), goal: null, pomodoros: 0, focus_ms: 0, ...overrides.today },
@@ -194,6 +200,21 @@ export function createFakeBackend(overrides: FakeOverrides = {}): FakeBackend {
       ...fake.timer, phase, status: 'idle', ends_at_ms: null, remaining_ms: duration, duration_ms: duration,
       session_id: null, started_at_ms: null,
     };
+  }
+
+  /**
+   * As the core does before every request: an idle timer last used on an earlier local day goes back to
+   * an idle focus at the start of a cycle (a proposed break is dropped), keeping the task.
+   */
+  function rollDay(now: number, events: PkEvent[]): void {
+    const t = fake.timer;
+    if (t.status !== 'idle' || fake.lastActiveMs === null) return;
+    if (localDate(fake.lastActiveMs) >= localDate(now)) return;
+    if (t.cycle_index === 0 && t.phase === 'focus') return;
+    toIdle('focus');
+    fake.timer.cycle_index = 0;
+    fake.lastActiveMs = now;
+    events.push({ type: 'timer_changed', timer: fake.timer });
   }
 
   function begin(now: number): void {
@@ -287,12 +308,20 @@ export function createFakeBackend(overrides: FakeOverrides = {}): FakeBackend {
         }
         const next = advance(session.phase, true);
         toIdle(next);
+        fake.lastActiveMs = session.ended_at_ms;
         // As in the core: a completion noticed long after the fact starts nothing by itself, and a
         // phase that does start by itself starts now, not when the last one ended.
         const fresh = now - session.ended_at_ms <= AUTO_START_GRACE_MS;
         const autoStarted = fresh
           && (next === 'focus' ? fake.settings.auto_start_focus : fake.settings.auto_start_breaks);
-        if (autoStarted) begin(now);
+        if (autoStarted) {
+          begin(now);
+          fake.lastActiveMs = now;
+        } else {
+          // As in the core, where the day changes right after the implicit tick: a phase that ran out
+          // overnight is completed and the new day starts in the same answer (`timer_changed` below).
+          rollDay(now, []);
+        }
         events.push(
           { type: 'phase_completed', phase: session.phase, session, next_phase: next, auto_started: autoStarted },
           { type: 'data_changed' },
@@ -314,7 +343,14 @@ export function createFakeBackend(overrides: FakeOverrides = {}): FakeBackend {
         break;
     }
 
-    if (JSON.stringify(fake.timer) !== before) events.unshift({ type: 'timer_changed', timer: fake.timer });
+    if (JSON.stringify(fake.timer) !== before) {
+      // As in the core: ending a session left in progress (paused overnight) applies the change of
+      // day, read from the old stamp, before the stamp moves to now.
+      if (command.type === 'reset' || command.type === 'skip') rollDay(now, []);
+      // A tick stamped the end of the phase itself; a task is not activity (as in the core).
+      if (command.type !== 'tick' && command.type !== 'set_task') fake.lastActiveMs = now;
+      events.unshift({ type: 'timer_changed', timer: fake.timer });
+    }
     return { response: { type: 'timer', timer: fake.timer }, events };
   }
 
@@ -342,6 +378,7 @@ export function createFakeBackend(overrides: FakeOverrides = {}): FakeBackend {
     const now = Date.now();
     const events: PkEvent[] = [];
     let response: Response;
+    rollDay(now, events);
 
     switch (request.type) {
       case 'get_snapshot': {

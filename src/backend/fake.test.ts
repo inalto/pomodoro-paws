@@ -274,4 +274,54 @@ describe('FakeBackend', () => {
     expect(await backend.call({ type: 'clear_history' })).toEqual({ type: 'ok' });
     expect(backend.sessions).toEqual([]);
   });
+  it('starts a new cycle on a new local day, like the core, only for a timer last used on an earlier day', async () => {
+    const stale = createFakeBackend({
+      timer: { phase: 'short_break', cycle_index: 2, task: 'Tesi' }, lastActiveMs: T0 - 12 * 60 * MIN,
+    });
+    const events: PkEvent[] = [];
+    stale.onEvent((event) => events.push(event));
+    const response = await stale.call({ type: 'get_snapshot' });
+    expect(response.type === 'snapshot' && response.snapshot.timer)
+      .toMatchObject({ phase: 'focus', status: 'idle', cycle_index: 0, task: 'Tesi', duration_ms: 25 * MIN });
+    expect(events.map((e) => e.type)).toEqual(['timer_changed']);
+
+    const sameDay = createFakeBackend({ timer: { cycle_index: 2 }, lastActiveMs: T0 - 60 * MIN });
+    expect((await timerOf(sameDay, cmd('pause'))).cycle_index).toBe(2);
+
+    const unknown = createFakeBackend({ timer: { phase: 'short_break', cycle_index: 2 } });
+    expect(await timerOf(unknown, cmd('pause'))).toMatchObject({ phase: 'short_break', cycle_index: 2 });
+
+    // Using the timer stamps it, so the next day counts from there.
+    await timerOf(unknown, cmd('start'));
+    await timerOf(unknown, cmd('reset'));
+    vi.setSystemTime(T0 + 24 * 60 * MIN);
+    expect(await timerOf(unknown, cmd('pause'))).toMatchObject({ phase: 'focus', cycle_index: 0 });
+  });
+
+  it('completes a phase that ran out overnight and starts the new day in the same answer, like the core', async () => {
+    const evening = new Date(2026, 11, 8, 21, 0).getTime();
+    vi.setSystemTime(evening);
+    const backend = createFakeBackend({ timer: { cycle_index: 2, task: 'Tesi' } });
+    await timerOf(backend, cmd('start'));
+    vi.setSystemTime(T0);
+    const timer = await timerOf(backend, cmd('tick'));
+    expect(backend.sessions).toHaveLength(1);
+    expect(timer).toMatchObject({ phase: 'focus', status: 'idle', cycle_index: 0, task: 'Tesi' });
+  });
+
+  it('applies the change of day when a session paused overnight is reset or skipped in the morning', async () => {
+    for (const command of ['reset', 'skip'] as const) {
+      vi.setSystemTime(new Date(2026, 11, 8, 23, 55).getTime());
+      const backend = createFakeBackend({ timer: { cycle_index: 2, task: 'Tesi' } });
+      await timerOf(backend, cmd('start'));
+      await timerOf(backend, cmd('pause'));
+      vi.setSystemTime(T0);
+      expect(await timerOf(backend, cmd('tick'))).toMatchObject({ status: 'paused', cycle_index: 2 });
+      expect(await timerOf(backend, cmd(command))).toMatchObject({
+        phase: 'focus', status: 'idle', cycle_index: 0, task: 'Tesi',
+      });
+      expect(backend.sessions).toHaveLength(1);
+      expect(await timerOf(backend, cmd('pause'))).toMatchObject({ phase: 'focus', cycle_index: 0 });
+    }
+  });
 });

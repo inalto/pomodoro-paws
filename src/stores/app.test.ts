@@ -582,6 +582,36 @@ describe('today', () => {
     expect(snapshots()).toBe(2); // once is enough
   });
 
+  it('starts a new cycle when the local day changes', async () => {
+    __resetForTests();
+    vi.setSystemTime(new Date(2026, 11, 9, 23, 59, 50));
+    use(createFakeBackend({
+      timer: { cycle_index: 2, task: 'Tesi' }, lastActiveMs: new Date(2026, 11, 9, 23, 30).getTime(),
+    }));
+    const seen: PkEvent['type'][] = [];
+    await initApp();
+    onEvent((event) => seen.push(event.type));
+    expect(app.timer.cycle_index).toBe(2);
+
+    await vi.advanceTimersByTimeAsync(10_500);
+
+    expect(app.today.date).toBe('2026-12-10');
+    expect(app.timer).toMatchObject({ phase: 'focus', status: 'idle', cycle_index: 0, task: 'Tesi' });
+    expect(seen).toEqual(['timer_changed']);
+  });
+
+  it('does not reset the cycle of a timer whose last use is unknown', async () => {
+    __resetForTests();
+    vi.setSystemTime(new Date(2026, 11, 9, 23, 59, 50));
+    use(createFakeBackend({ timer: { cycle_index: 2 } }));
+    await initApp();
+
+    await vi.advanceTimersByTimeAsync(10_500);
+
+    expect(app.today.date).toBe('2026-12-10');
+    expect(app.timer.cycle_index).toBe(2);
+  });
+
   it('waits for the page to be visible before reloading for a new day', async () => {
     __resetForTests();
     vi.setSystemTime(new Date(2026, 11, 9, 23, 59, 50));
