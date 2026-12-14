@@ -12,6 +12,7 @@ function prefs(patch: Partial<SoundPrefs> = {}): SoundPrefs {
   return {
     enabled: true, master: 0.7, bell: true, meow: true, tick: false,
     ambient: { rain: 0, cafe: 0, lofi: 0 }, meowSet: { source: 'all', bundledOff: [] },
+    eventSounds: { start: 'bell', breakEnd: 'meow' },
     ...patch,
   };
 }

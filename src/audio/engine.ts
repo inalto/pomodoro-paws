@@ -14,20 +14,40 @@
 // from Settings. Until then, or if they cannot be loaded, it is the synthesized one. A bell asked
 // for while a meow's chime is still ringing waits for it (see BELL_WAIT_MAX_SEC).
 //
+// Event sounds (docs/custom-sounds-plan.md, §12). Four ids, each with the switch that gates it:
+//   'bell'     the start of a focus: plays `sound.eventSounds.start`; gated by `sound.bell`.
+//   'meow'     the end of a focus: always a random meow and the chime; gated by `sound.meow`.
+//              Right after setEndingPhase(<a break>), the next non-forced 'meow' is the end of that
+//              break instead (index.ts keeps calling play('meow')).
+//   'breakEnd' the end of a break: plays `sound.eventSounds.breakEnd`; gated by `sound.meow`.
+//   'tick'     as before.
+// The master switch gates all of them; `force` (Prova) skips the switches but plays the chosen
+// sound. A chosen recording (bundled or the user's own) is followed by the chime, as the meow is,
+// and plays even if it is switched off in the random pick (that switch is about the random pick).
+// One that is not decoded yet when its event comes is waited for EVENT_LOAD_WAIT_MS; if it does not
+// come, or is gone, the event's default plays (EVENT_DEFAULT). Recordings chosen for an event are
+// fetched by the tab that will play it, under the rule above (a countdown, the event's switch on).
+//
 // The user's own meows (library.ts) join the same pick, under the same rule: their list is asked
 // for when the meows are first needed, and again whenever the library changes; each file is read
 // and decoded with the others, played at its own gain. One that cannot be loaded is skipped.
 // Which of them may be picked follows `sound.meowSet` (applyPrefs) and each own sound's switch
 // (the library): a change counts from the next meow, without reloading anything.
-import type { AmbientId, SoundPrefs } from '@/types';
+import type { AmbientId, EventSound, Phase, SoundPrefs } from '@/types';
 import { defaultMeowSet, defaultPrefs } from '@/prefs';
 import { AMBIENT_IDS, BEDS, type Bed, type BedContext } from './ambient';
+import { defaultEventSounds, EVENT_DEFAULT, parseEventSound, type ParsedEventSound, type SoundEvent } from './event-sounds';
 import { ownMeowSources, onSoundsChanged } from './library';
 import { createMeowBank, fetchSound, MEOW_URLS, type LoadSound, type MeowBank, type MeowSource, type PickedMeow } from './meows';
 import { playBell, playMeow, playRecordedMeow, playRecording, playTick, renderTick, startRecording, TICK_LEVEL } from './sounds';
 import { approach, brownNoise, crackleNoise, volumeCurve, whiteNoise, type Rand } from './util';
 
-export type SoundId = 'bell' | 'meow' | 'tick';
+/** 'bell': the start of a focus (plays the chosen start sound). 'meow': the end of a focus (a random
+ *  meow). 'breakEnd': the end of a break (plays the chosen sound). See the header comment. */
+export type SoundId = 'bell' | 'meow' | 'breakEnd' | 'tick';
+
+/** The switch of `sound` that gates each id. */
+const GATE: Record<SoundId, 'bell' | 'meow' | 'tick'> = { bell: 'bell', meow: 'meow', breakEnd: 'meow', tick: 'tick' };
 
 export interface AudioApi {
   /** Create/resume the AudioContext. Call from a user gesture; no sound can play before. */
@@ -56,6 +76,9 @@ export interface AudioApi {
 export interface AudioEngine extends AudioApi {
   /** Tick once per second, on the seconds of a countdown ending at `endsAtMs`; null stops. */
   setTickTarget(endsAtMs: number | null): void;
+  /** Which phase the next automatic play('meow') closes (index.ts calls this right before it): a
+   *  focus meows as always; a break plays `sound.eventSounds.breakEnd`. Used once, then forgotten. */
+  setEndingPhase(phase: Phase): void;
   /** Resume a suspended/interrupted context if there is one (e.g. the page is visible again). */
   resume(): void;
   /** True while the context exists and is producing sound. */
@@ -93,8 +116,12 @@ const TICK_EVERY_MS = 250;
 const RESUME_GRACE_MS = 1000;
 /** A bell asked for while a meow and its chime are still sounding is moved to just after them, if
  *  that is at most this far away (the recorded takes are longer than the synthesized meow, so the
- *  bell of an auto-started session would otherwise land on the chime). Previews never wait. */
+ *  bell of an auto-started session would otherwise land on the chime). Previews never wait. A sound
+ *  that itself started late (see `meowLate`) allows that much more. */
 export const BELL_WAIT_MAX_SEC = 1.5;
+/** A chosen recording that is not decoded yet when its event comes is waited for this long; then the
+ *  event's default plays. */
+export const EVENT_LOAD_WAIT_MS = 1500;
 
 function defaultContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -141,6 +168,14 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
   let ownList: Promise<void> = Promise.resolve();
   /** Context time when the last meow and its chime have died down. */
   let meowDoneAt = 0;
+  /** How long after its event the sound that set `meowDoneAt` started: a recording waited for (see
+   *  EVENT_LOAD_WAIT_MS) or a fallback. The start that follows (a fixed time after the event) is
+   *  allowed to wait that much longer for it, so the wait it would have had is the same. */
+  let meowLate = 0;
+  /** The next play('meow') closes a break (setEndingPhase). */
+  let endingBreak = false;
+  /** Counts stopAll: a recording still loading for an event is dropped when it has changed. */
+  let eventGeneration = 0;
 
   function build(c: AudioContext): void {
     const limiter = c.createDynamicsCompressor();
@@ -307,8 +342,24 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
   function prepareMeows(force = false): void {
     const c = ctx;
     if (!c || c.state === 'closed') return;
-    if (!force && !(tickTarget !== null && prefs.enabled && prefs.meow)) return;
+    if (!force) prepareEventSounds();
+    // The pool is wanted by the end of a focus and of a break (the meow switch), and by a start that
+    // is "a random meow" (the bell switch).
+    const wanted = tickTarget !== null && prefs.enabled && (prefs.meow || (prefs.bell && prefs.eventSounds.start === 'meow'));
+    if (!force && !wanted) return;
     bank().prepare(c);
+  }
+
+  /** Load the recordings chosen for the events whose switch is on, one slot each, under the same
+   *  rule as the pool: a context, a countdown (this tab will play) and the master switch. */
+  function prepareEventSounds(): void {
+    const c = ctx;
+    if (!c || c.state === 'closed' || tickTarget === null || !prefs.enabled) return;
+    for (const [event, gate] of [['start', 'bell'], ['breakEnd', 'meow']] as const) {
+      if (!prefs[gate]) continue;
+      const parsed = parseEventSound(prefs.eventSounds[event], event);
+      if (parsed?.kind === 'bundled' || parsed?.kind === 'own') bank().prepareOne(c, parsed.id, parsed.kind === 'own');
+    }
   }
 
   /** The bank; made the first time the meows may be needed, with the user's list asked for then. */
@@ -349,11 +400,85 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
     }
   }
 
-  function playAnyMeow(c: AudioContext, dest: AudioNode, at: number): void {
+  /** One chosen recording, loaded now if need be (a preview, or an event that came before the
+   *  preload). Never rejects; null when it cannot be had. */
+  async function loadChoice(c: AudioContext, choice: Extract<ParsedEventSound, { kind: 'bundled' | 'own' }>): Promise<PickedMeow | null> {
+    try {
+      if (choice.kind === 'bundled') return await bank().getBundled(c, choice.id);
+      bank();
+      await ownList;
+      let picked = await bank().get(c, choice.id);
+      if (!picked) {
+        // Added a moment ago, or brought back: read the list once more.
+        await refreshOwnMeows();
+        picked = await bank().get(c, choice.id);
+      }
+      return picked;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Play what is chosen for `event`. A recording comes with the chime; one that is not ready is
+   *  waited for (EVENT_LOAD_WAIT_MS), then the event's default plays instead. */
+  function playChoice(
+    c: AudioContext, dest: AudioNode, event: SoundEvent, force: boolean, choice: EventSound = prefs.eventSounds[event],
+    late = 0,
+  ): void {
+    const parsed: ParsedEventSound = parseEventSound(choice, event) ?? { kind: EVENT_DEFAULT[event] };
+    // A start waits for a meow and its chime that are still sounding (BELL_WAIT_MAX_SEC); previews never wait.
+    const when = (t: number): number =>
+      event === 'start' && !force && meowDoneAt > t && meowDoneAt - c.currentTime <= BELL_WAIT_MAX_SEC + meowLate ? meowDoneAt : t;
+    const at = c.currentTime + 0.02;
+    if (parsed.kind === 'none') return;
+    if (parsed.kind === 'bell') {
+      playBell(c, dest, when(at));
+      return;
+    }
+    if (parsed.kind === 'meow') {
+      playAnyMeow(c, dest, when(at), late);
+      // A preview with the meow switched off: load them now, for the next one.
+      prepareMeows(force);
+      return;
+    }
+    const ready = meows?.peek(parsed.id, parsed.kind === 'own') ?? null;
+    if (ready) {
+      meowDoneAt = playRecordedMeow(c, dest, ready.buffer, when(at), ready.gain);
+      meowLate = late;
+      return;
+    }
+    const waitedFrom = c.currentTime;
+    const generation = eventGeneration;
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const finish = (picked: PickedMeow | null): void => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      try {
+        // stopAll came in the meantime, or the context stopped: nothing to play any more.
+        if (generation !== eventGeneration || !sfx || !canSchedule(c)) return;
+        const waited = late + c.currentTime - waitedFrom;
+        if (picked) {
+          meowDoneAt = playRecordedMeow(c, sfx, picked.buffer, when(c.currentTime + 0.02), picked.gain);
+          meowLate = waited;
+        } else {
+          playChoice(c, sfx, event, force, EVENT_DEFAULT[event], waited);
+        }
+      } catch {
+        // As in play(): a sound that cannot be built is skipped.
+      }
+    };
+    timer = setTimeout(() => finish(null), EVENT_LOAD_WAIT_MS);
+    void loadChoice(c, parsed).then(finish);
+  }
+
+  function playAnyMeow(c: AudioContext, dest: AudioNode, at: number, late = 0): void {
     const picked = meows?.nextMeow() ?? null;
     meowDoneAt = picked
       ? playRecordedMeow(c, dest, picked.buffer, at, picked.gain)
       : playMeow(c, dest, at, deps.rand);
+    meowLate = late;
   }
 
   // --- public -----------------------------------------------------------------------------
@@ -398,7 +523,12 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
 
     applyPrefs(sound) {
       const meowSet = sound.meowSet ?? defaultMeowSet();
-      prefs = { ...sound, ambient: { ...sound.ambient }, meowSet: { ...meowSet, bundledOff: [...meowSet.bundledOff] } };
+      prefs = {
+        ...sound,
+        ambient: { ...sound.ambient },
+        meowSet: { ...meowSet, bundledOff: [...meowSet.bundledOff] },
+        eventSounds: { ...(sound.eventSounds ?? defaultEventSounds()) },
+      };
       meows?.setChoice(prefs.meowSet);
       if (!ctx || !master) return;
       approach(master.gain, volumeCurve(prefs.master), ctx.currentTime, MASTER_TAU);
@@ -406,15 +536,23 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
       prepareMeows();
     },
 
+    setEndingPhase(phase) {
+      endingBreak = phase !== 'focus';
+    },
+
     play(id, force = false) {
+      // Before anything can return: the mark of a break's end serves one call only.
+      if (id === 'meow') {
+        if (endingBreak && !force) id = 'breakEnd';
+        endingBreak = false;
+      }
       const c = ctx;
       if (!c || !sfx || !tickBus || !canSchedule(c)) return;
-      if (!force && !(prefs.enabled && prefs[id])) return;
+      if (!force && !(prefs.enabled && prefs[GATE[id]])) return;
       const at = c.currentTime + 0.02;
       try {
-        if (id === 'bell') {
-          const wait = !force && meowDoneAt > at && meowDoneAt - c.currentTime <= BELL_WAIT_MAX_SEC;
-          playBell(c, sfx, wait ? meowDoneAt : at);
+        if (id === 'bell' || id === 'breakEnd') {
+          playChoice(c, sfx, id === 'bell' ? 'start' : 'breakEnd', force);
         }
         else if (id === 'meow') {
           playAnyMeow(c, sfx, at);
@@ -452,15 +590,7 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
     async previewOwnMeow(id) {
       const c = ctx;
       if (!c || c.state === 'closed') return false;
-      bank();
-      await ownList;
-      let picked = await bank().get(c, id);
-      if (!picked) {
-        // Added a moment ago, or brought back: read the list once more.
-        await refreshOwnMeows();
-        picked = await bank().get(c, id);
-      }
-      return playPreview(c, picked);
+      return playPreview(c, await loadChoice(c, { kind: 'own', id }));
     },
 
     async previewBundledMeow(id) {
@@ -501,6 +631,9 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
     stopAll() {
       ambientActive = false;
       meowDoneAt = 0;
+      meowLate = 0;
+      endingBreak = false;
+      eventGeneration++;
       tickTarget = null;
       clearPreview();
       stopSamplePreview();

@@ -77,6 +77,11 @@ export interface MeowBank {
   get(ctx: BaseAudioContext, key: string): Promise<PickedMeow | null>;
   /** The same for a bundled meow, by id ("meow-01"…), switched on or not. */
   getBundled(ctx: BaseAudioContext, id: string): Promise<PickedMeow | null>;
+  /** A slot already decoded, without loading anything (own: the sound's id; bundled: "meow-01"…). */
+  peek(id: string, own: boolean): PickedMeow | null;
+  /** Start loading one slot, switched on or not, under the same rule as `prepare` (not one that is
+   *  loading or ready, nor one that failed less than MEOW_RETRY_MS ago); an unknown id does nothing. */
+  prepareOne(ctx: BaseAudioContext, id: string, own: boolean): void;
   /** How many meows are decoded and ready. */
   readonly ready: number;
 }
@@ -166,6 +171,19 @@ export function createMeowBank(
       }
     },
 
+    prepareOne(ctx, id, own) {
+      if (typeof ctx.decodeAudioData !== 'function') return;
+      const slot = find(id, own);
+      if (!slot || slot.s.state === 'loading' || slot.s.state === 'ready') return;
+      if (slot.s.state === 'failed' && now() - slot.s.at < MEOW_RETRY_MS) return;
+      void start(ctx, slot);
+    },
+
+    peek(id, own) {
+      const slot = find(id, own);
+      return slot?.s.state === 'ready' ? { buffer: slot.s.buffer, gain: slot.gain } : null;
+    },
+
     next() {
       return pick()?.buffer ?? null;
     },
@@ -192,13 +210,17 @@ export function createMeowBank(
     },
 
     get(ctx, key) {
-      return loadNow(ctx, extra.find((s) => s.key === `own:${key}`));
+      return loadNow(ctx, find(key, true));
     },
 
     getBundled(ctx, id) {
-      return loadNow(ctx, bundled.find((s) => s.id === id));
+      return loadNow(ctx, find(id, false));
     },
   };
+
+  function find(id: string, own: boolean): Slot | undefined {
+    return own ? extra.find((s) => s.id === id) : bundled.find((s) => s.id === id);
+  }
 
   /** Load one slot now, switched on or not (a preview). */
   async function loadNow(ctx: BaseAudioContext, slot: Slot | undefined): Promise<PickedMeow | null> {

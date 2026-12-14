@@ -16,24 +16,46 @@ Si trovano in **Impostazioni → Suoni**.
 | --- | --- | --- |
 | **Suoni attivi** | Interruttore generale di tutto quello che segue. | acceso |
 | **Volume generale** | Livello complessivo, da 0 a 100%. | 70% |
-| **Campana all'inizio del focus** | Una campana quando parte un focus. | acceso |
-| **Miao a fine sessione** | Un miao quando una fase arriva a zero. | acceso |
+| **Suono all'inizio del focus** | Un suono quando parte un focus (la campana, o quello che scegli sotto). | acceso |
+| **Suono a fine sessione** | Un suono quando una fase arriva a zero: a fine focus un miagolio a caso, a fine pausa quello che scegli sotto. | acceso |
 | **Tick dei secondi** | Un lieve tick ogni secondo mentre il timer va. | spento |
 | **Suoni d'ambiente** | **Pioggia**, **Caffè** e **Lofi**, ognuno con il suo cursore di volume. | tutti a 0 (spenti) |
 
-Accanto a campana, miao e tick c'è un pulsante **Prova**, e accanto a ogni suono d'ambiente un
+Accanto ai due suoni di inizio e fine sessione e al tick c'è un pulsante **Prova**, e accanto a ogni suono d'ambiente un
 pulsante **Ascolta**, per sentirli senza far partire il timer.
 
 Come si comportano:
 
-- La campana suona quando un focus parte da fermo. Non suona quando riprendi dopo una pausa. Se un
-  focus parte da solo dopo una pausa (vedi [Il timer](Il-timer)), la campana arriva subito dopo il
-  miao della pausa finita e il suo piccolo rintocco.
-- Il miao suona quando una fase arriva a zero. Non suona quando salti o azzeri.
+- Il suono d'inizio (di solito la campana) suona quando un focus parte da fermo. Non suona quando riprendi dopo una pausa. Se un
+  focus parte da solo dopo una pausa (vedi [Il timer](Il-timer)), il suono d'inizio arriva subito dopo il
+  suono della pausa finita (e il suo piccolo rintocco, se c'è).
+- Il suono di fine sessione suona quando una fase arriva a zero. Non suona quando salti o azzeri.
 - I suoni d'ambiente suonano solo mentre un focus è in corso. Si fermano quando metti in pausa e
   durante le pause. Porta un cursore a zero per spegnere quel suono. Si possono mescolare tutti e
   tre.
 - Il tick, se acceso, segue il timer in corso in qualsiasi fase.
+
+## Quale suono
+
+Sotto gli interruttori, **Quale suono** ti fa scegliere cosa suona in due momenti. A fine focus
+suona sempre un miagolio a caso, come sopra.
+
+| Momento | Scelte | Predefinito |
+| --- | --- | --- |
+| **Inizio del focus** | **Campana**, **Un miagolio a caso**, uno dei 15 miagolii inclusi, uno dei tuoi | Campana |
+| **Fine della pausa** (breve o lunga) | le stesse, più **Nessun suono** | Un miagolio a caso |
+
+- Gli interruttori di sopra restano validi: la scelta dice solo **quale** suono; se l'interruttore
+  dell'inizio o della fine sessione è spento, quel momento non suona (e accanto alla scelta compare *Ora
+  non suona: «…» è spento.*, sotto il nome del momento). Anche l'interruttore generale spegne tutto.
+- Ogni miagolio, incluso o tuo, è seguito dal piccolo rintocco, come a fine focus; la campana no.
+  Un miagolio scelto suona anche se nell'estrazione a caso lo hai spento.
+- **Prova** accanto alla scelta suona esattamente quello che suonerà.
+- Se il suono scelto non c'è più (l'hai eliminato, o il suo file manca), suona quello predefinito
+  del momento e la scelta dice *Suono non trovato* o *(file mancante)*, con una nota. Se lo importi di
+  nuovo da un pacchetto, la scelta torna a valere.
+- Se la registrazione scelta non fosse ancora pronta, l'app l'aspetta un attimo (circa un secondo e
+  mezzo) e poi suona il predefinito.
 
 ## I tuoi miagolii
 
@@ -87,8 +109,19 @@ tenerne una copia, c'è **Pacchetto di suoni**:
   2 aggiunti, 1 già presente, 0 scartati.* (e quanti sono rimasti fuori, se non c'era posto). Ogni
   suono del file viene ricontrollato come se lo aggiungessi tu; quelli che non vanno sono scartati.
   Un file più grande di 6,5 MB, che non è un pacchetto o con più di 20 suoni viene rifiutato.
+- **Autore (facoltativo)** mette il tuo nome nel pacchetto (al massimo 40 caratteri). Se spunti
+  *Le registrazioni sono mie: le condivido con licenza CC BY 4.0* il pacchetto dichiara la licenza
+  CC BY 4.0: chiunque potrà usare e modificare i suoni citandoti. Serve il nome dell'autore, e
+  va spuntata solo se i suoni li hai registrati tu. Senza la casella il pacchetto non dichiara
+  nessuna licenza. I due campi non si ricordano fra una visita e l'altra.
+- Se il pacchetto che importi ha autore o licenza, l'avviso finale li riporta (*Suoni di «Ada»,
+  licenza CC BY 4.0.*), come semplice testo. Le versioni precedenti (0.1.3) importano lo stesso i
+  pacchetti con questi campi, senza mostrarli.
+- **Miagolii della comunità** (sotto i pulsanti) apre nel browser la cartella `sounds/` del
+  [repository dei personaggi](https://github.com/inalto/pomodoro-paws-characters/tree/main/sounds):
+  lì trovi pacchetti da importare e le istruzioni per proporre il tuo (solo registrazioni tue).
 - Con **Includi impostazioni** l'esportazione dello storico porta con sé quali miagolii usi
-  (le scelte qui sopra), non i suoni.
+  (le scelte qui sopra, e i suoni scelti per inizio focus e fine pausa), non i suoni. Un suono tuo che sull'altro dispositivo non c'è fa suonare il predefinito.
 
 Sui telefoni (Android e iOS) i file si scelgono con il selettore di sistema e non si possono
 trascinare; il miao, anche il tuo, suona solo con l'app aperta.

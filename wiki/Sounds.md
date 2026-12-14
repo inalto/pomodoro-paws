@@ -17,23 +17,45 @@ They are in **Impostazioni → Suoni** (settings, sounds).
 | --- | --- | --- |
 | **Suoni attivi** (sounds on) | Master switch for everything below. | on |
 | **Volume generale** (overall volume) | Overall level, 0 to 100%. | 70% |
-| **Campana all'inizio del focus** (bell at the start of focus) | A bell when a focus session starts. | on |
-| **Miao a fine sessione** (meow at the end of a session) | A meow when a phase reaches zero. | on |
+| **Suono all'inizio del focus** (sound at the start of focus) | A sound when a focus session starts (the bell, or what you choose below). | on |
+| **Suono a fine sessione** (sound at the end of a session) | A sound when a phase reaches zero: a random meow at the end of a focus, what you choose below at the end of a break. | on |
 | **Tick dei secondi** (ticking seconds) | A soft tick every second while the timer runs. | off |
 | **Suoni d'ambiente** (ambient sounds) | **Pioggia** (rain), **Caffè** (café) and **Lofi**, each with its own volume slider. | all at 0 (off) |
 
-Next to the bell, the meow and the tick there is a **Prova** (try) button, and next to each ambient
+Next to the start sound, the end sound and the tick there is a **Prova** (try) button, and next to each ambient
 sound an **Ascolta** (listen) button, to hear them without running the timer.
 
 How they behave:
 
-- The bell rings when a focus session starts from idle. It does not ring when you resume after a
-  pause. If a focus session starts by itself after a break (see [The timer](The-Timer)), the bell
-  comes just after the meow of the break that ended, and its little chime.
-- The meow plays when a phase reaches zero. It does not play when you skip or reset.
+- The start sound (the bell, by default) plays when a focus session starts from idle. It does not ring when you resume after a
+  pause. If a focus session starts by itself after a break (see [The timer](The-Timer)), the start sound
+  comes just after the sound of the break that ended (and its little chime, if it has one).
+- The end sound plays when a phase reaches zero. It does not play when you skip or reset.
 - Ambient sounds play only while a focus session is running. They stop when you pause and during
   breaks. Bring a slider to zero to turn that sound off. You can mix the three.
 - The tick, when on, follows the running timer in any phase.
+
+## Which sound
+
+Under the switches, **Quale suono** (which sound) lets you choose what plays at two moments. At
+the end of a focus a random meow always plays, as above.
+
+| Moment | Choices | Default |
+| --- | --- | --- |
+| **Inizio del focus** (start of the focus) | **Campana** (bell), **Un miagolio a caso** (a random meow), one of the 15 included meows, one of yours | Campana |
+| **Fine della pausa** (end of the break, short or long) | the same, plus **Nessun suono** (no sound) | Un miagolio a caso |
+
+- The switches above still apply: the choice only says **which** sound plays; if the start or the
+  end-of-session switch is off, that moment stays silent (and a note next to the choice, under the name of the moment, says *Ora non
+  suona: «…» è spento.*, "it does not play now: ... is off"). The master switch silences everything too.
+- Every meow, included or yours, is followed by the little chime, as at the end of a focus; the
+  bell is not. A meow you choose plays even if you switched it off in the random pick.
+- **Prova** next to a choice plays exactly what will play.
+- If the chosen sound is gone (you deleted it, or its file is missing), the moment's default plays
+  and the choice shows *Suono non trovato* (not found) or *(file mancante)* (file missing), with a note.
+  If you import it again from a pack, the choice counts again.
+- If the chosen recording is not ready yet, the app waits a moment (about a second and a half) and
+  then plays the default.
 
 ## Your own meows
 
@@ -90,8 +112,21 @@ Your sounds are not part of the history export. To move them to another device, 
   many were left out if there was no room. Every sound in the file is checked again as if you added
   it yourself; those that fail are discarded. A file over 6.5 MB, one that is not a pack, or one with
   more than 20 sounds is refused.
+- **Autore (facoltativo)** (author, optional) puts your name in the pack (40 characters at most).
+  If you tick *Le registrazioni sono mie: le condivido con licenza CC BY 4.0* (the recordings are
+  mine: I share them under CC BY 4.0) the pack declares the CC BY 4.0 licence: anybody may use and
+  adapt the sounds as long as they credit you. It needs the author's name, and should be ticked
+  only if you recorded the sounds yourself. Without the box the pack declares no licence. The two
+  fields are not remembered between visits.
+- If a pack you import has an author or a licence, the final notice shows them (*Suoni di «Ada»,
+  licenza CC BY 4.0.*), as plain text. Earlier versions (0.1.3) still import packs with these
+  fields, without showing them.
+- **Miagolii della comunità** (community meows, under the buttons) opens in your browser the
+  `sounds/` folder of the
+  [characters repository](https://github.com/inalto/pomodoro-paws-characters/tree/main/sounds):
+  packs to import, and how to propose yours (only your own recordings).
 - With **Includi impostazioni** (include settings) the history export carries which meows you use
-  (the choices above), not the sounds.
+  (the choices above, and the sounds chosen for the focus start and the break end), not the sounds. If one of your sounds is not on the other device, the default plays.
 
 On phones (Android and iOS) files are picked with the system picker and cannot be dragged; the
 meow, yours too, plays only while the app is open.

@@ -67,9 +67,10 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         // A webview has no tabs: the plugin's page script hands a click on a
         // `target="_blank"` link to the system browser. The main window may open exactly
-        // four addresses that way: the source repository (About), the community characters
-        // and the guide to drawing one (Personalizza), and the page of the latest release
-        // (when an update cannot be installed from the app); see `capabilities/main.json`.
+        // five addresses that way: the source repository (About), the community characters
+        // and the guide to drawing one (Personalizza), the community sounds (Impostazioni →
+        // Suoni), and the page of the latest release (when an update cannot be installed from
+        // the app); see `capabilities/main.json`.
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             windows::open_main(app.handle())?;
@@ -250,6 +251,14 @@ mod tests {
         constant_of_the_ui(include_str!("../../src/config.ts"), "RELEASES_URL")
     }
 
+    /// The link of Impostazioni → Suoni to the community's sound packs, in `src/audio/pack.ts`.
+    fn sounds_url_of_the_ui() -> String {
+        constant_of_the_ui(
+            include_str!("../../src/audio/pack.ts"),
+            "COMMUNITY_SOUNDS_URL",
+        )
+    }
+
     /// The two links of Personalizza, in `src/characters/transfer.ts`.
     fn character_urls_of_the_ui() -> [String; 2] {
         let source = include_str!("../../src/characters/transfer.ts");
@@ -276,9 +285,10 @@ mod tests {
     fn the_links_of_the_app_open_in_the_system_browser_and_nothing_else_can() {
         let repo = repo_url_of_the_ui();
         let [characters, guide] = character_urls_of_the_ui();
+        let sounds = sounds_url_of_the_ui();
         let releases = releases_url_of_the_ui();
         assert_eq!(releases, format!("{repo}/releases/latest"));
-        for url in [&repo, &characters, &guide, &releases] {
+        for url in [&repo, &characters, &guide, &sounds, &releases] {
             assert!(url.starts_with("https://github.com/inalto/"), "{url}");
             // The scope is a glob pattern: each address must stand for itself only.
             assert!(!url.contains(['*', '?', '[', ']']), "{url}");
@@ -294,10 +304,11 @@ mod tests {
                     { "url": repo },
                     { "url": characters },
                     { "url": guide },
+                    { "url": sounds },
                     { "url": releases },
                 ],
             })],
-            "main may open exactly the addresses the About, Personalizza and update pages link to",
+            "main may open exactly the addresses the About, Personalizza, Suoni and update pages link to",
         );
         assert_eq!(
             opener_permissions(include_str!("../capabilities/mini.json")),

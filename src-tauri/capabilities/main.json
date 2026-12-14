@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "The app window: the core, the mini window switch, export/import (history, characters and sound packs) through the system file dialogs, the notification permission, the user's own meows (sound_*, files in the app data folder only), and opening four addresses only in the system browser: the project's source repository, the community characters, the guide to drawing one and the page of the latest release (the fallback when an update cannot be installed from the app).",
+  "description": "The app window: the core, the mini window switch, export/import (history, characters and sound packs) through the system file dialogs, the notification permission, the user's own meows (sound_*, files in the app data folder only), and opening five addresses only in the system browser: the project's source repository, the community characters, the guide to drawing one, the community sounds and the page of the latest release (the fallback when an update cannot be installed from the app).",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -28,6 +28,7 @@
         { "url": "https://github.com/inalto/pomodoro-paws" },
         { "url": "https://github.com/inalto/pomodoro-paws-characters" },
         { "url": "https://github.com/inalto/pomodoro-paws/blob/main/docs/guide/creare-personaggi.it.md" },
+        { "url": "https://github.com/inalto/pomodoro-paws-characters/tree/main/sounds" },
         { "url": "https://github.com/inalto/pomodoro-paws/releases/latest" }
       ]
     }

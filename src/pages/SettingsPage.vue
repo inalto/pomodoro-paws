@@ -4,6 +4,7 @@ import { computed, nextTick, ref, unref } from 'vue';
 import { audio, type SoundId } from '@/audio';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import CustomSounds from '@/components/CustomSounds.vue';
+import EventSounds from '@/components/EventSounds.vue';
 import ImportDialog from '@/components/ImportDialog.vue';
 import NumberStepper from '@/components/NumberStepper.vue';
 import PresetPicker from '@/components/PresetPicker.vue';
@@ -57,7 +58,7 @@ const isChecked = (event: Event) => (event.target as HTMLInputElement).checked;
 
 // --- Sounds ----------------------------------------------------------------
 
-const oneShots: { id: SoundId; label: string }[] = [
+const oneShots: { id: 'bell' | 'meow' | 'tick'; label: string }[] = [
   { id: 'bell', label: s.sound.bell },
   { id: 'meow', label: s.sound.meow },
   { id: 'tick', label: s.sound.tick },
@@ -379,6 +380,8 @@ async function clearHistory() {
           @change="saveSound({ [sound.id]: isChecked($event) })"
         />
       </SettingRow>
+
+      <EventSounds />
 
       <CustomSounds />
 

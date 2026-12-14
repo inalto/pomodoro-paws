@@ -68,7 +68,7 @@ describe('normalizePrefs', () => {
       ...defaultPrefs(),
       theme: 'dark',
       motion: 'reduced',
-      sound: { enabled: false, master: 0.2, bell: false, meow: true, tick: true, ambient: { rain: 0.5, cafe: 0, lofi: 1 }, meowSet: { source: 'mine', bundledOff: ['meow-02'] } },
+      sound: { enabled: false, master: 0.2, bell: false, meow: true, tick: true, ambient: { rain: 0.5, cafe: 0, lofi: 1 }, meowSet: { source: 'mine', bundledOff: ['meow-02'] }, eventSounds: { start: 'bell', breakEnd: 'meow' } },
       character: { id: 'fox', colors: { fur: '#112233' }, variants: { tail: 'fluffy' } },
       characterMemory: { cat: { id: 'cat', colors: { fur: '#abcdef' }, variants: {} } },
       background: { id: 'night', color: '#8f86c9' },
@@ -315,5 +315,40 @@ describe('normalizePrefs: which meows play (meowSet)', () => {
     expect(normalizePrefs({ sound: { meowSet: { source: 'mine', bundledOff: [...every, 'meow-01'] } } }).sound.meowSet)
       .toEqual({ source: 'mine', bundledOff: [] });
     expect(normalizePrefs({ sound: { meowSet: { bundledOff: every.slice(1) } } }).sound.meowSet.bundledOff).toHaveLength(14);
+  });
+});
+
+describe('normalizePrefs: what plays at the start of a focus and the end of a break (eventSounds)', () => {
+  const ID = '0123456789abcdef';
+  const TODAY = { start: 'bell', breakEnd: 'meow' };
+
+  it('is what the app did before the choice existed, for prefs saved by 0.1.3 (no key)', () => {
+    expect(defaultPrefs().sound.eventSounds).toEqual(TODAY);
+    expect(normalizePrefs(null).sound.eventSounds).toEqual(TODAY);
+    expect(normalizePrefs({ sound: { enabled: true, master: 0.4, meowSet: { source: 'mine', bundledOff: [] } } }).sound.eventSounds)
+      .toEqual(TODAY);
+  });
+
+  it('keeps a valid choice, and survives a round trip', () => {
+    const eventSounds = { start: 'bundled:meow-03', breakEnd: `own:${ID}` };
+    const p = normalizePrefs({ sound: { eventSounds } });
+    expect(p.sound.eventSounds).toEqual(eventSounds);
+    expect(normalizePrefs(JSON.parse(JSON.stringify(p))).sound.eventSounds).toEqual(eventSounds);
+    expect(normalizePrefs({ sound: { eventSounds: { start: 'meow', breakEnd: 'none' } } }).sound.eventSounds)
+      .toEqual({ start: 'meow', breakEnd: 'none' });
+  });
+
+  it('repairs garbage field by field: a string over a string default does not get through the merge', () => {
+    expect(normalizePrefs({ sound: { eventSounds: { start: '<img src=x onerror=alert(1)>', breakEnd: 'none' } } }).sound.eventSounds)
+      .toEqual({ start: 'bell', breakEnd: 'none' });
+    expect(normalizePrefs({ sound: { eventSounds: { start: 'none', breakEnd: `own:${ID}x` } } }).sound.eventSounds).toEqual(TODAY);
+    for (const raw of [null, 'meow', 3, [], { start: 5, breakEnd: null }]) {
+      expect(normalizePrefs({ sound: { eventSounds: raw } }).sound.eventSounds).toEqual(TODAY);
+    }
+  });
+
+  it('drops keys it does not know', () => {
+    const p = normalizePrefs({ sound: { eventSounds: { start: 'meow', pause: 'bell' } } });
+    expect(p.sound.eventSounds).toEqual({ start: 'meow', breakEnd: 'meow' });
   });
 });

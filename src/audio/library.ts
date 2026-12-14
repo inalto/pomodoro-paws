@@ -6,6 +6,7 @@
 // The UI and the audio engine only see `SoundLibrary`, from `getSoundLibrary()`.
 import { IS_TAURI } from '@/config';
 import { FORBIDDEN_TEXT_RE } from '@/characters/transfer';
+import { OWN_SOUND_ID_RE } from './event-sounds';
 import { cleanName, MAX_GAIN, MAX_NAME_LENGTH, MAX_SAMPLES, MIN_GAIN, MIN_SAMPLES, parseWav, SOUND_RATE } from './process';
 
 export interface CustomSound {
@@ -62,7 +63,7 @@ export interface SoundLibrary {
   remove(id: string): Promise<void>;
 }
 
-export const SOUND_ID_RE = /^[0-9a-f]{16}$/;
+export const SOUND_ID_RE = OWN_SOUND_ID_RE;
 
 /** True for a name the library accepts: 1-40 characters, no control or direction characters. */
 export function isValidName(name: string): boolean {

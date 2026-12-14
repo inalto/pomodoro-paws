@@ -210,15 +210,27 @@ export interface SoundPrefs {
   enabled: boolean;
   /** 0..1 */
   master: number;
-  /** Bell when a focus session starts. */
+  /** Gates the start of a focus (what plays: `eventSounds.start`). */
   bell: boolean;
-  /** Soft meow when a phase completes. */
+  /** Gates the end of a focus (always a meow) and of a break (what plays: `eventSounds.breakEnd`). */
   meow: boolean;
   tick: boolean;
   /** 0..1 each; 0 = off. Ambient plays only while a focus session is running. */
   ambient: Record<AmbientId, number>;
   /** Which recorded meows the end of a session picks from (docs/custom-sounds-plan.md, §3). */
   meowSet: MeowSet;
+  /** What plays at the start of a focus and at the end of a break (docs/custom-sounds-plan.md, §12). */
+  eventSounds: EventSounds;
+}
+
+/** What plays at an event: the bell, a meow at random from the pool (`meowSet`), nothing (the end
+ *  of a break only), one bundled meow ("bundled:meow-01"…) or one of the user's own sounds
+ *  ("own:" + its 16-hex id). */
+export type EventSound = 'bell' | 'meow' | 'none' | `bundled:${string}` | `own:${string}`;
+
+export interface EventSounds {
+  start: EventSound;
+  breakEnd: EventSound;
 }
 
 /** The user's own sounds are switched on and off in their library (`CustomSound.enabled`). */

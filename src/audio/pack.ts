@@ -1,7 +1,13 @@
 // The sound pack (docs/custom-sounds-plan.md, §5): the user's own meows in one file,
 // `pomodoro-paws-suoni-AAAA-MM-GG.pks.json`, to move them to another device or keep a copy.
 //
-//   { "pks": 1, "sounds": [{ "name": "Fufi", "gain": 1.8, "wav": "<base64>" }] }
+//   { "pks": 1, "author": "Ada", "license": "CC-BY-4.0",
+//     "sounds": [{ "name": "Fufi", "gain": 1.8, "wav": "<base64>" }] }
+//
+// `author` and `license` are optional and belong to the whole pack (the community collection,
+// docs/custom-sounds-plan.md §12). The version stays 1: the 0.1.3 reader looks only at `pks` and
+// `sounds`, so a pack with credits still imports there (it just does not show them), and the
+// reader here must stay as tolerant of other keys. The texts are the file's own: cleaned, never trusted.
 //
 // JSON and base64 like the character files: no zip, no dependency. An imported pack is hostile
 // input: its size is checked before it is parsed, then its version and number of sounds; every
@@ -23,6 +29,10 @@ export const MAX_PACK_BYTES = 6_815_744;
 /** The longest base64 text a stored WAV can take. */
 export const MAX_WAV_BASE64 = 4 * Math.ceil(MAX_WAV_BYTES / 3);
 export const PACK_SUFFIX = '.pks.json';
+/** The one licence a pack may declare: the recordings are the author's own, shared under CC BY 4.0. */
+export const PACK_LICENSE = 'CC-BY-4.0';
+/** Where the community's packs live (the characters repository, folder sounds/). */
+export const COMMUNITY_SOUNDS_URL = 'https://github.com/inalto/pomodoro-paws-characters/tree/main/sounds';
 /** What the file picker offers. */
 export const PACK_ACCEPT = '.json,application/json';
 
@@ -41,8 +51,18 @@ export interface PackSound {
   wav: ArrayBuffer;
 }
 
+/** What a pack may say about itself when it is exported. */
+export interface PackCredits {
+  author?: string;
+  license?: typeof PACK_LICENSE;
+}
+
 export interface ParsedPack {
   sounds: PackSound[];
+  /** The author the pack names, cleaned; null when it names none. Never trusted. */
+  author: string | null;
+  /** The licence the pack names, cleaned (any text); null when it names none. */
+  license: string | null;
   /** Entries that were not a valid sound: not counted anywhere else. */
   discarded: number;
   /** The same sound twice in the pack: the repeats. */
@@ -94,22 +114,27 @@ export function fromBase64(text: unknown, max = MAX_WAV_BASE64): ArrayBuffer | n
 
 // --- export ----------------------------------------------------------------------------------
 
-export function encodePack(sounds: readonly { name: string; gain: number; wav: ArrayBuffer }[]): string {
+export function encodePack(
+  sounds: readonly { name: string; gain: number; wav: ArrayBuffer }[], credits: PackCredits = {},
+): string {
+  const author = credits.author ? cleanName(credits.author) : '';
   return JSON.stringify({
     pks: PACK_VERSION,
+    ...(author ? { author } : {}),
+    ...(credits.license === PACK_LICENSE ? { license: PACK_LICENSE } : {}),
     sounds: sounds.map(({ name, gain, wav }) => ({ name, gain, wav: toBase64(wav) })),
   });
 }
 
 /** The user's sounds whose file is there, as a pack. `count` 0: there is nothing to export. */
-export async function exportPack(library: SoundLibrary): Promise<{ text: string; count: number }> {
+export async function exportPack(library: SoundLibrary, credits: PackCredits = {}): Promise<{ text: string; count: number }> {
   const entries: { name: string; gain: number; wav: ArrayBuffer }[] = [];
   for (const sound of await library.list()) {
     if (sound.missing) continue;
     const wav = await library.read(sound.id);
     if (wav) entries.push({ name: sound.name, gain: sound.gain, wav });
   }
-  return { text: encodePack(entries), count: entries.length };
+  return { text: encodePack(entries, credits), count: entries.length };
 }
 
 // --- import ----------------------------------------------------------------------------------
@@ -167,7 +192,9 @@ export async function parsePack(text: string, fallbackName: string): Promise<Par
       sounds.push(sound);
     }
   }
-  return { sounds, discarded, repeated };
+  // Text from a stranger: cleaned like a name, shown only as text.
+  const credit = (field: unknown): string | null => (typeof field === 'string' ? cleanName(field) || null : null);
+  return { sounds, discarded, repeated, author: credit(value.author), license: credit(value.license) };
 }
 
 /** Adds the sounds of a parsed pack to the library, one at a time, and counts what happened. */

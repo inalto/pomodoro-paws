@@ -1,7 +1,7 @@
 # Piano: suoni personalizzati (miagolii dell'utente)
 
-Stato: **Fasi 1 e 2 fatte** (dicembre 2026; vedi §10 e §11 per le differenze da questo piano).
-Fase 3 da fare. Parte dai 15 miagolii inclusi estratti da
+Stato: **Fasi 1, 2 e 3 fatte** (dicembre 2026; vedi §10, §11 e §12 per le differenze da questo piano).
+Parte dai 15 miagolii inclusi estratti da
 `audio/miaows.wav` (mp3 nell'app, alla stessa intensità, scelti a caso a fine sessione al posto
 del miao sintetizzato). Obiettivo: l'utente aggiunge i propri suoni, che entrano nell'estrazione a
 caso insieme ai nostri (Fase 1); più avanti può anche scegliere quali usare (Fase 2).
@@ -184,7 +184,7 @@ nei componenti; durate con `Intl.NumberFormat('it')`.
 | --- | --- | --- | --- |
 | 1 ✔ fatta | Aggiungi (selettore file) / ascolta / elimina; i propri suoni entrano nell'estrazione con gli inclusi; taglio automatico dei silenzi, rifiuto oltre 5 s, gain, limiti; desktop + browser | `src/audio/library.ts` (+ `library-idb.ts`, `library-tauri.ts`), `src/audio/process.ts` (trim, gain, WAV), `engine.ts`, `meows.ts`, `SettingsPage.vue` (+ componente `CustomSounds.vue`), `i18n/it/settings.ts`, `src-tauri/src/sounds.rs`, `lib.rs`, `build.rs`, `capabilities/main.json`, test | 2-3 giorni |
 | 2 ✔ fatta | "Inclusi e miei / Solo i miei" e interruttori (con `meowSet` in `src/prefs.ts`, `src/types.ts`), rinomina, trascinamento, taglio con anteprima, cursore volume per suono, pacchetto `.pks.json`, verifica Android/iOS, wiki Suoni/Sounds | sopra + `src/audio/pack.ts`, wiki | 3-4 giorni |
-| 3 | Suoni per evento (inizio sessione, fine pausa), condivisione con la comunità | `types.ts`, `prefs.ts`, `engine.ts`, Impostazioni, repo personaggi | 3-4 giorni |
+| 3 ✔ fatta | Suoni per evento (inizio sessione, fine pausa), condivisione con la comunità | `types.ts`, `prefs.ts`, `engine.ts`, Impostazioni, repo personaggi | 3-4 giorni |
 
 ## 9. Domande per il proprietario
 
@@ -336,3 +336,97 @@ Differenze, e perché:
   (*Inizio della selezione*, *Selezione: da … a …*, *Ascolta la selezione*), quelli del pacchetto
   (rifiuti e resoconto) e *Non sono riuscito a cambiare il suono. Riprova.* per un salvataggio fallito.
 - **Interruttori**: lo stile globale `.switch` di `components.css`, come nelle altre impostazioni.
+
+## 12. Fase 3: com'è stata fatta
+
+Due scelte: quale suono suona all'**inizio del focus** e alla **fine della pausa** (breve o lunga),
+e la condivisione dei pacchetti con la comunità. La sezione descrive quello che è stato fatto, verificato
+sul codice.
+
+Differenze dal progetto: nessuna nel comportamento. Nel componente l'elenco dei suoni propri ha tre stati
+(`'loading' | 'ready' | 'failed'`: «non disponibile» è accorpato a «fallito», e in entrambi la voce si
+chiama *Un suono tuo* e non c'è nota), e nel motore `prepareOne` e `peek` trovano un suono proprio
+dal suo `id`.
+
+### Suoni per evento
+
+- **Modello**: `sound.eventSounds = { start, breakEnd }`, ognuno `'bell' | 'meow' | 'none' |
+  'bundled:meow-NN' | 'own:<id esadecimale di 16 cifre>'`. **Non esiste `'default'`**: il
+  comportamento di prima è un valore esplicito (`start: 'bell'`, `breakEnd: 'meow'`) e un'opzione
+  "predefinita" duplicherebbe una delle altre. «Ripiego sul predefinito» vuol dire `EVENT_DEFAULT[evento]`.
+  Il modulo `src/audio/event-sounds.ts` (`parseEventSound`, `eventSoundsPrefs`) valida e ripara;
+  `normalize()` in `prefs.ts` lo applica come per `meowSet`. Un blob della 0.1.3 non ha il campo e
+  ottiene i valori di prima.
+- **`'none'` solo per la fine della pausa**: all'inizio del focus duplicherebbe l'interruttore della
+  campana spento, e il sanificatore lo riporta a `'bell'`.
+- **Interruttori**: ogni riga continua a regolare i propri eventi. «Suono all'inizio del focus» (chiave
+  `bell`; prima «Campana…») decide se all'inizio suona qualcosa; «Suono a fine sessione» (chiave `meow`;
+  prima «Miao…», dove «sessione» è ogni fase) regola la fine del focus e la fine della pausa, come
+  sempre. La scelta dice solo **quale** suono. L'interruttore generale `enabled` spegne tutto. **Prova**
+  salta gli interruttori ma suona il suono scelto.
+- **La fine del focus resta sempre un miagolio a caso** (più il rintocco): il suo suono non si sceglie.
+- **Rintocco**: ogni registrazione scelta (inclusa o propria) e il miagolio a caso sono seguiti dal
+  rintocco, come a fine focus (domanda 5). La campana no, come prima. Per questo **Prova** accanto
+  alla scelta suona esattamente ciò che suonerà; **Ascolta** nell'elenco resta la registrazione sola.
+- **Un suono scelto suona anche se è spento nell'estrazione** (interruttore del suono, o inclusi spenti):
+  l'interruttore riguarda la pesca a caso, una scelta esplicita è esplicita.
+- **Suono sparito** (proprio eliminato, file mancante): a riproduzione si ripiega sul predefinito
+  dell'evento, e Impostazioni lo dice (*Il suono scelto non c'è più…*, voce *Suono non trovato* o *(file
+  mancante)*). La scelta salvata non si azzera mai da sola: gli id sono hash del contenuto, quindi un
+  suono eliminato e poi reimportato da un pacchetto ripristina la scelta.
+- **Attesa e ripiego**: se la registrazione scelta non è ancora decodificata quando l'evento arriva, si
+  aspetta `EVENT_LOAD_WAIT_MS` (1,5 s); poi suona il predefinito dell'evento, e la registrazione che
+  arriva tardi non suona (resta decodificata per la volta dopo). `stopAll` scarta un'attesa in corso.
+  Il suono di fine pausa che parte in ritardo (la registrazione arrivata a 1,4 s, o il ripiego dopo 1,5 s)
+  sposta con sé l'attesa dell'inizio del focus che parte da solo dopo 1,6 s (`meowLate` nel motore):
+  l'inizio aspetta fino a `BELL_WAIT_MAX_SEC` più quel ritardo, cioè quanto avrebbe aspettato se il suono
+  fosse partito subito.
+- **Caricamento pigro**: vale ancora la regola di `meows.ts`, nulla si scarica né si decodifica prima
+  del bisogno. Con una sessione in corso, in questa scheda e con i suoni accesi, si precarica solo la
+  registrazione scelta per un evento il cui interruttore è acceso (`MeowBank.prepareOne`); il resto
+  si carica quando serve (anche da **Prova**). Il gruppo dell'estrazione si precarica se serve ancora
+  (fine focus, oppure un evento impostato su «Un miagolio a caso»). Aprire Impostazioni non carica audio.
+  `MeowBank.peek` legge uno slot già decodificato senza caricare nulla.
+- **Perché `setEndingPhase`**: `connect.test.ts` (già nel repository) si aspetta che la fine di una
+  pausa chiami `engine.play('meow')` con un solo argomento, e non si poteva cambiare. In `index.ts` c'è
+  quindi una sola riga in più, `engine.setEndingPhase(event.phase)` subito prima di quella chiamata:
+  il motore dirotta quell'unico `'meow'` sul suono di fine pausa, una volta sola (`stopAll` e `force`
+  la azzerano). Le tre chiamate `play('bell')` non cambiano: nel motore `'bell'` ora è «l'inizio del
+  focus» e suona il suono scelto (anche il recupero della campana e l'avvio automatico). Il suono di
+  inizio di una registrazione aspetta un miao con rintocco ancora in corso, come faceva la campana.
+- **Schede**: suona solo la scheda che ha il blocco (`owner` in `index.ts`); `setEndingPhase` si chiama
+  nello stesso gestore. Le anteprime non sono limitate.
+- **Interfaccia**: nuovo `src/components/EventSounds.vue`, gruppo «Quale suono» sotto le righe degli
+  interruttori: due elenchi (**Inizio del focus**, **Fine della pausa**), ognuno con **Prova** e voci
+  *Campana*, *Un miagolio a caso*, *Nessun suono* (solo pausa), «Inclusi nell'app» (15) e «I tuoi suoni»
+  (anche quelli spenti, non quelli con file mancante). Se l'interruttore generale o quello
+  dell'evento è spento il testo dice *Ora non suona: «…» è spento.* (prima il generale), ma si può
+  scegliere e provare lo stesso. I titoli dei gruppi
+  non sono «I tuoi miagolii»: un `<optgroup>` ha ruolo ARIA `group`, e il test e2e del gruppo cerca quel nome.
+  I nomi dei suoni propri si mostrano come testo, mai HTML.
+
+### Condivisione con la comunità
+
+- **Pacchetto**: due campi facoltativi a livello di pacchetto, `author` (testo ripulito come i nomi, al
+  massimo 40 caratteri) e `license` (solo `CC-BY-4.0`). Esportazione: casella *Autore (facoltativo)* e
+  una dichiarazione (*Le registrazioni sono mie: le condivido con licenza CC BY 4.0*); la
+  dichiarazione senza un nome non esporta (*Per condividere con licenza CC BY 4.0, scrivi il nome
+  dell'autore.*), senza dichiarazione non c'è `license`. I due valori non si salvano. Senza crediti il
+  file è identico a prima. Importazione: il resoconto aggiunge *Suoni di «…», licenza CC BY 4.0.*
+  come testo semplice, mai fidato.
+- **Compatibilità, `pks` resta 1**: la 0.1.3 legge solo `pks` e `sounds` (più `wav`/`name`/`gain` di
+  ogni voce) e ignora le altre chiavi: importa il pacchetto nuovo per intero, senza mostrare i crediti.
+  Portare `pks` a 2 lo farebbe rifiutare (*viene da una versione più nuova*), la strada peggiore. Il
+  controllo Rust `check_sound_pack` della 0.1.3 rifiuta invece le chiavi sconosciute, ma gira solo
+  nell'esportazione, sul testo costruito dalla stessa app: la 0.1.3 non vede mai i crediti in
+  esportazione, e l'importazione (`sound_pack_read_file`) legge soltanto. La nuova app estende
+  `check_sound_pack` (`author`: 1–40 caratteri senza caratteri di controllo; `license`: esattamente
+  `CC-BY-4.0`; `pks` e `sounds` obbligatori), altrimenti rifiuterebbe il suo stesso pacchetto. Il
+  parser resta tollerante verso le chiavi sconosciute, e un test lo blocca.
+- **Collegamento alla raccolta**: *Miagolii della comunità* apre
+  `https://github.com/inalto/pomodoro-paws-characters/tree/main/sounds` come il collegamento ai
+  personaggi (`target="_blank"`: nell'app lo apre il browser di sistema con il plugin opener, mentre
+  `stays_in_app` in `windows.rs` annullerebbe una navigazione nella finestra). L'indirizzo è nella
+  lista di `opener:allow-open-url` (`capabilities/main.json`) e il test Rust della lista lo legge da
+  `COMMUNITY_SOUNDS_URL` in `pack.ts`.
+- I file della cartella `sounds/` del repository dei personaggi si preparano a parte.

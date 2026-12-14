@@ -97,6 +97,7 @@ export function connectAudio(): () => void {
   let bellTimer: ReturnType<typeof setTimeout> | null = null;
   const stopEvents = onEvent((event) => {
     if (event.type !== 'phase_completed' || !owner) return;
+    engine.setEndingPhase(event.phase);
     engine.play('meow');
     if (bellTimer) clearTimeout(bellTimer);
     bellTimer = null;

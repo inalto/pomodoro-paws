@@ -42,8 +42,8 @@ export const settings = {
     title: 'Suoni',
     enabled: 'Suoni attivi',
     master: 'Volume generale',
-    bell: 'Campana all’inizio del focus',
-    meow: 'Miao a fine sessione',
+    bell: 'Suono all’inizio del focus',
+    meow: 'Suono a fine sessione',
     tick: 'Tick dei secondi',
     try: 'Prova',
     tryLabel: (name: string) => `Prova: ${name}`,
@@ -53,6 +53,26 @@ export const settings = {
     preview: 'Ascolta',
     previewLabel: (name: string) => `Ascolta un’anteprima: ${name}`,
     volumeValue: (percent: number) => (percent === 0 ? 'Spento' : `${percent}%`),
+
+    /** Which sound plays at the start of a focus and at the end of a break (docs/custom-sounds-plan.md, §12). */
+    events: {
+      title: 'Quale suono',
+      note: 'Alla fine del focus suona sempre un miagolio a caso, scelto fra quelli qui sotto.',
+      start: 'Inizio del focus',
+      breakEnd: 'Fine della pausa',
+      bell: 'Campana',
+      meow: 'Un miagolio a caso',
+      none: 'Nessun suono',
+      asAlways: (name: string) => `${name} (come sempre)`,
+      bundledGroup: 'Inclusi nell’app',
+      ownGroup: 'I tuoi suoni',
+      ownMissing: (name: string) => `${name} (file mancante)`,
+      ownGone: 'Suono non trovato',
+      ownUnknown: 'Un suono tuo',
+      fallbackStart: 'Il suono scelto non c’è più: suona la campana.',
+      fallbackBreakEnd: 'Il suono scelto non c’è più: suona un miagolio a caso.',
+      off: (label: string) => `Ora non suona: «${label}» è spento.`,
+    },
 
     /** The user's own meows (docs/custom-sounds-plan.md). */
     custom: {
@@ -127,6 +147,22 @@ export const settings = {
       trimCancel: 'Annulla',
       packTitle: 'Pacchetto di suoni',
       packNote: 'Per portare i tuoi suoni su un altro dispositivo: il backup dello storico non li contiene.',
+      packAuthor: 'Autore (facoltativo)',
+      packAuthorHint: 'Il nome da citare se condividi il pacchetto.',
+      packLicense: 'Le registrazioni sono mie: le condivido con licenza CC BY 4.0',
+      packLicenseHint: 'Chiunque potrà usarle e modificarle, citando l’autore. Spunta solo se i suoni li hai registrati tu.',
+      packAuthorNeeded: 'Per condividere con licenza CC BY 4.0, scrivi il nome dell’autore.',
+      /** What an imported pack says about itself; the texts are the file's own and never trusted. */
+      packCredits: (author: string | null, license: string | null) => {
+        const name = license === 'CC-BY-4.0' ? 'CC BY 4.0' : license;
+        if (author && name) return `Suoni di «${author}», licenza ${name}.`;
+        if (author) return `Suoni di «${author}».`;
+        if (name) return `Licenza: ${name}.`;
+        return '';
+      },
+      packCommunity: 'Pacchetti da importare, e dove proporre il tuo:',
+      packCommunityLink: 'Miagolii della comunità',
+      opensExternally: '(si apre fuori dall’app)',
       packExport: 'Esporta i miei suoni',
       packImport: 'Importa suoni…',
       packExported: (n: number) => (n === 1 ? 'Esportato 1 suono.' : `Esportati ${n} suoni.`),

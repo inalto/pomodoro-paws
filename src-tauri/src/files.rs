@@ -23,6 +23,10 @@ const MAX_CHARACTER_BYTES: usize = 80 * 1024;
 /// A sound pack (`.pks.json`, docs/custom-sounds-plan.md §5): 20 sounds of at most 240 044
 /// bytes each, in base64, plus their names. The UI's `MAX_PACK_BYTES` (src/audio/pack.ts).
 const MAX_SOUND_PACK_BYTES: usize = 6_815_744;
+/// The longest author a pack may name, in characters (src/audio/pack.ts: `cleanName` cuts at 40).
+const MAX_PACK_AUTHOR_CHARS: usize = 40;
+/// The one licence a pack may declare (src/audio/pack.ts, `PACK_LICENSE`).
+const PACK_LICENSE: &str = "CC-BY-4.0";
 
 fn location(path: &str) -> Result<FilePath, std::io::Error> {
     if path.trim().is_empty() {
@@ -67,9 +71,9 @@ pub fn export_character_to_file(
     write_file(&app, target, &contents)
 }
 
-/// Writes a sound pack the UI built (`{ "pks": 1, "sounds": [ … ] }`) to `path`, a location the
-/// save dialog returned. Only that shape, only that size, and only a `.json` file, like
-/// `export_character_to_file`.
+/// Writes a sound pack the UI built (`{ "pks": 1, "author"?, "license"?, "sounds": [ … ] }`) to
+/// `path`, a location the save dialog returned. Only that shape, only that size, and only a `.json`
+/// file, like `export_character_to_file`.
 #[tauri::command(async)]
 pub fn export_sound_pack_to_file(
     app: AppHandle,
@@ -106,9 +110,10 @@ fn json_target(path: &str, content_uris: bool) -> Option<FilePath> {
 }
 
 /// The text is a sound pack as the UI builds it (src/audio/pack.ts, `encodePack`): a JSON object
-/// with only `pks` 1 and a `sounds` array of at most 20 objects with only a `name` string, a
-/// `gain` number and a `wav` string. Whether each sound is valid is checked by whoever imports
-/// it, never trusted.
+/// with `pks` 1 and a `sounds` array of at most 20 objects with only a `name` string, a `gain`
+/// number and a `wav` string; and, optionally, an `author` (a text of 1 to 40 characters, none of
+/// them a control character) and a `license` (exactly "CC-BY-4.0"). No other key. Whether each
+/// sound is valid is checked by whoever imports it, never trusted.
 fn check_sound_pack(contents: &str) -> Result<(), String> {
     use serde_json::Value;
     if contents.len() > MAX_SOUND_PACK_BYTES {
@@ -125,15 +130,24 @@ fn check_sound_pack(contents: &str) -> Result<(), String> {
             })
         })
     };
+    let top_level_shaped = |key: &str, field: &Value| match key {
+        "pks" => field.as_u64() == Some(1),
+        "sounds" => field.as_array().is_some_and(|sounds| {
+            sounds.len() <= crate::sounds::MAX_SOUNDS && sounds.iter().all(sound_shaped)
+        }),
+        "author" => field.as_str().is_some_and(|author| {
+            let length = author.chars().count();
+            (1..=MAX_PACK_AUTHOR_CHARS).contains(&length) && !author.chars().any(char::is_control)
+        }),
+        "license" => field.as_str() == Some(PACK_LICENSE),
+        _ => false,
+    };
     let shaped = value.as_object().is_some_and(|fields| {
-        fields.keys().all(|key| key == "pks" || key == "sounds")
-            && fields.get("pks").and_then(Value::as_u64) == Some(1)
+        fields.contains_key("pks")
+            && fields.contains_key("sounds")
             && fields
-                .get("sounds")
-                .and_then(Value::as_array)
-                .is_some_and(|sounds| {
-                    sounds.len() <= crate::sounds::MAX_SOUNDS && sounds.iter().all(sound_shaped)
-                })
+                .iter()
+                .all(|(key, field)| top_level_shaped(key, field))
     });
     if shaped {
         Ok(())
@@ -414,6 +428,45 @@ mod tests {
             check_sound_pack(&huge),
             Err(msg::SOUND_PACK_TOO_LARGE.to_string())
         );
+    }
+
+    #[test]
+    fn a_sound_pack_may_name_its_author_and_licence() {
+        let author_of = |author: &str| format!(r#"{{"pks":1,"author":{author},"sounds":[]}}"#);
+        let name_40 = "é".repeat(MAX_PACK_AUTHOR_CHARS);
+        let name_41 = "é".repeat(MAX_PACK_AUTHOR_CHARS + 1);
+        for good in [
+            r#"{"pks":1,"author":"Ada","sounds":[]}"#.to_string(),
+            r#"{"pks":1,"license":"CC-BY-4.0","sounds":[]}"#.to_string(),
+            r#"{"pks":1,"author":"Ada","license":"CC-BY-4.0","sounds":[]}"#.to_string(),
+            r#"{"sounds":[],"license":"CC-BY-4.0","author":"Ada","pks":1}"#.to_string(),
+            // Counted in characters, not bytes.
+            author_of(&format!("\"{name_40}\"")),
+        ] {
+            assert_eq!(check_sound_pack(&good), Ok(()), "{good:.80}");
+        }
+        for bad in [
+            author_of(&format!("\"{name_41}\"")),
+            author_of("\"\""),
+            author_of("\"Ada\\nLovelace\""),
+            author_of("\"Ada\\u0000\""),
+            author_of("5"),
+            author_of("null"),
+            author_of("[\"Ada\"]"),
+            r#"{"pks":1,"license":"MIT","sounds":[]}"#.to_string(),
+            r#"{"pks":1,"license":"cc-by-4.0","sounds":[]}"#.to_string(),
+            r#"{"pks":1,"license":1,"sounds":[]}"#.to_string(),
+            r#"{"pks":1,"author":"Ada","x":"echo","sounds":[]}"#.to_string(),
+            // Both `pks` and `sounds` are required, whatever else is there.
+            r#"{"pks":1,"author":"Ada"}"#.to_string(),
+            r#"{"author":"Ada","sounds":[]}"#.to_string(),
+        ] {
+            assert_eq!(
+                check_sound_pack(&bad),
+                Err(msg::SOUND_PACK_NOT_VALID.to_string()),
+                "{bad:.80}"
+            );
+        }
     }
 
     #[test]

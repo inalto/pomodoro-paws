@@ -1,4 +1,5 @@
 // Defaults and normalization for UI preferences (stored by the core as an opaque blob).
+import { defaultEventSounds, eventSoundsPrefs } from '@/audio/event-sounds';
 import { BUNDLED_MEOW_IDS } from '@/audio/meow-ids';
 import { normalizeImportedCharacters } from '@/characters/transfer';
 import type { AppearancePrefs, CharacterConfig, MeowSet, MiniPrefs, Prefs, UpdatePrefs } from '@/types';
@@ -18,6 +19,7 @@ export function defaultPrefs(): Prefs {
       tick: false,
       ambient: { rain: 0, cafe: 0, lofi: 0 },
       meowSet: defaultMeowSet(),
+      eventSounds: defaultEventSounds(),
     },
     character: { ...DEFAULT_CHARACTER },
     characterMemory: {},
@@ -174,6 +176,8 @@ function normalize(raw: unknown): Prefs {
   for (const id of ['rain', 'cafe', 'lofi'] as const) p.sound.ambient[id] = clamp01(p.sound.ambient[id]);
   // An array inside: the generic merge cannot check it.
   p.sound.meowSet = meowSetPrefs(isObject(stored.sound) ? stored.sound.meowSet : undefined);
+  // Strings, which the generic merge would take whatever they say.
+  p.sound.eventSounds = eventSoundsPrefs(isObject(stored.sound) ? stored.sound.eventSounds : undefined);
 
   // Free-form leaves (ids, colours, maps keyed by the user's choices) are read from the stored
   // value one by one: the generic merge cannot know what a valid one looks like.
