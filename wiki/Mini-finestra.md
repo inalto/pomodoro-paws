@@ -25,8 +25,9 @@ e il tempo che manca. Serve a tenere d'occhio il timer mentre lavori in un'altra
 
 ## Nell'app per computer (Windows, macOS, Linux)
 
-È una seconda finestra nativa di 180 × 180 pixel, senza bordo, con lo sfondo trasparente, sempre in
-primo piano, assente dalla barra delle applicazioni e presente su ogni desktop virtuale.
+È una seconda finestra nativa di 180 × 180 pixel, senza bordo, con lo sfondo trasparente e, se non
+lo spegni (vedi sotto), sempre in primo piano, assente dalla barra delle applicazioni e presente su
+ogni desktop virtuale.
 
 - La finestra si trascina dove vuoi tenendo premuto sul personaggio o sul tempo.
 - Una sola delle due finestre è sullo schermo alla volta: mostrare la mini-finestra nasconde quella
@@ -37,6 +38,14 @@ primo piano, assente dalla barra delle applicazioni e presente su ogni desktop v
   uno schermo collegato. La prima volta compare nell'angolo in basso a destra.
 - Su Linux con Wayland il sistema può ignorare «sempre in primo piano», e la finestra può finire
   dietro le altre. Dipende dal sistema, non dall'app.
+- In **Impostazioni → Mini finestra** scegli se tenerla **Sempre in primo piano** e **Su tutte le
+  scrivanie** (su macOS **Su tutte le scrivanie e, con «Sempre in primo piano», sopra le app a
+  schermo intero**). Le due opzioni valgono dalla prossima volta che apri la mini-finestra.
+- Su macOS, con entrambe le opzioni attive, la mini-finestra dovrebbe diventare un pannello che
+  non porta in primo piano l'app quando ci clicchi (aprirla sì) e stare sopra anche alla barra dei
+  menu, e mentre è aperta l'icona dell'app non compare nel Dock: così dovrebbe restare visibile
+  anche sopra un'app a schermo intero. Non è ancora stato provato su uno schermo vero, su nessuna
+  versione di macOS. Se spegni una delle due opzioni torna una finestra normale.
 - Il riquadro quadrato attorno al personaggio può diventare trasparente: in **Personalizza → Sfondo
   → Trasparenza**, **Opacità del riquadro della mini finestra** (da 100 %, com'è sempre stato, a
   0 %, dove restano solo il personaggio e il tempo). Tempo e fase stanno su una piastrina piena

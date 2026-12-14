@@ -214,8 +214,8 @@ export const settings = {
     onTop: 'Sempre in primo piano',
     onTopHint: 'La mini finestra resta sopra le altre finestre.',
     allDesktops: 'Su tutte le scrivanie',
-    /** macOS, where it also covers apps in full screen. */
-    allDesktopsMac: 'Su tutte le scrivanie e sopra le app a schermo intero',
+    /** macOS, where together with `onTop` it also covers apps in full screen. */
+    allDesktopsMac: 'Su tutte le scrivanie e, con «Sempre in primo piano», sopra le app a schermo intero',
     allDesktopsMacHint: 'Mentre la mini finestra è aperta, l’icona dell’app non compare nel Dock.',
   },
 

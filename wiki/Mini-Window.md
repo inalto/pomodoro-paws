@@ -25,8 +25,9 @@ another app.
 
 ## On the desktop app (Windows, macOS, Linux)
 
-It is a second native window, 180 × 180 pixels, with no border, with a transparent background, always
-on top, absent from the task bar and present on every virtual desktop.
+It is a second native window, 180 × 180 pixels, with no border, with a transparent background and,
+unless you turn it off (see below), always on top, absent from the task bar and present on every
+virtual desktop.
 
 - You can drag the window anywhere by holding the character or the time.
 - Only one of the two windows is on screen at a time: showing the mini window hides the main one,
@@ -37,6 +38,16 @@ on top, absent from the task bar and present on every virtual desktop.
   still on a connected screen. The first time it appears in the bottom-right corner.
 - On Linux with Wayland the compositor may ignore "always on top", so the window can end up
   behind others. This depends on the system, not on the app.
+- In **Impostazioni → Mini finestra** (settings → mini window) you choose whether it stays
+  **Sempre in primo piano** (always on top) and **Su tutte le scrivanie** (on every desktop; on
+  macOS **Su tutte le scrivanie e, con «Sempre in primo piano», sopra le app a schermo intero**,
+  also over full-screen apps when always on top is on too). Both apply from the next time you open
+  the mini window.
+- On macOS, with both options on, the mini window is meant to become a panel that does not bring
+  the app to the front when you click it (opening it still does) and to sit above the menu bar
+  too, and while it is open the app's icon is not in the Dock: all this is meant to keep it
+  visible over an app in full screen as well. This has not been tried on a real screen yet, on
+  any macOS version. Turning either option off makes it an ordinary window again.
 - The square around the character can be made transparent: in **Personalizza → Sfondo →
   Trasparenza**, **Opacità del riquadro della mini finestra** (mini window panel opacity), from
   100 % (how it has always been) to 0 % (only the character and the time are left). The time and

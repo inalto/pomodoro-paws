@@ -16,7 +16,9 @@
 //! - the page sends [`MiniOptions`] with every `mini_show` and they are applied each time; on
 //!   macOS "every desktop" also lets the mini cover full-screen apps, which needs the app to be
 //!   Accessory (no Dock icon) while the mini is shown — only with both options on
-//!   ([`hides_dock_icon`]) — and every way back to main restores it.
+//!   ([`hides_dock_icon`]) — and every way back to main restores it. With both options on the
+//!   mini is also made a non-activating panel ([`panel`]), above the menu bar level
+//!   ([`mini_level`]); with either off it is a plain window again.
 //!
 //! Phones have no floating windows: there the two commands exist but answer with an error.
 
@@ -196,6 +198,196 @@ fn collection_behaviour(all_desktops: bool) -> usize {
     }
 }
 
+/// The `NSWindowLevel` of the mini window (macOS). Over full-screen apps (both options on,
+/// [`hides_dock_icon`]) it is the status level (`NSStatusWindowLevel`, 25): a full-screen app's
+/// windows sit at the normal level, and the menu bar it slides down at 24. Only on top, the
+/// floating level (`NSFloatingWindowLevel`, 3) that Tauri's `set_always_on_top` gives; otherwise
+/// an ordinary window (`NSNormalWindowLevel`, 0).
+#[cfg(any(target_os = "macos", test))]
+fn mini_level(options: MiniOptions) -> isize {
+    const NORMAL: isize = 0;
+    const FLOATING: isize = 3;
+    const STATUS: isize = 25;
+    if hides_dock_icon(options) {
+        STATUS
+    } else if options.always_on_top {
+        FLOATING
+    } else {
+        NORMAL
+    }
+}
+
+/// macOS: the mini window as a panel. On recent macOS a window of another app's full-screen
+/// Space is shown over it only if it is a non-activating `NSPanel` that joins all Spaces as a
+/// full-screen auxiliary; tao builds every window as `TaoWindow`, a plain NSWindow subclass,
+/// and Tauri cannot make a panel.
+///
+/// What the tauri-nspanel plugin does, without the plugin: the window's class is swapped at
+/// runtime (`object_setClass`) to [`class`], a subclass of NSPanel made here, and its style
+/// mask gets `NonactivatingPanel`. [`set`] with `false` gives it back the exact class it had.
+///
+/// Why the swap is sound: the object keeps its memory, so the new class must not put
+/// instance variables where `TaoWindow` keeps its own (right after NSWindow's). NSPanel adds
+/// none to NSWindow — checked before every swap ([`fits`]), and the class made here adds none
+/// either — and tao reaches its ivars by offset through its own typed pointer, never through
+/// the object's class. `TaoWindow` has no `dealloc` of its own (its ivars need no drop).
+/// While a panel, `TaoWindow`'s overrides are out of the chain: `canBecomeKeyWindow` is given
+/// back here (a borderless panel refuses to become key: no keyboard in the page);
+/// `canBecomeMainWindow` stays NSPanel's (a panel never needs to be main); `setStyleMask:` only
+/// greys out a zoom button the mini does not have; `sendEvent:` only drags windows movable by
+/// their background, which Tauri never sets (`data-tauri-drag-region` drags through
+/// `performWindowDragWithEvent`, whatever the class).
+///
+/// Key-value observing: a window that hosts a WKWebView is always observed (AppKit's
+/// `_windowLayerContext`, WebKit's `contentLayoutRect` and `titlebarAppearsTransparent`), so
+/// its real class is `NSKVONotifying_TaoWindow`, the subclass KVO makes, and that is the class
+/// it gets back. While it is a panel those three get no automatic change notices (the KVO
+/// subclass's setters are out of the chain), as with tauri-nspanel's own swap; the effect on
+/// WebKit has not been seen. An observer added while it is a panel makes KVO swap in a
+/// subclass of the panel class: still a panel for [`state`], and [`set`] with `false` still
+/// gives back the class it had, accepting that the new observer then gets no notices (the
+/// same loss the others had meanwhile) rather than leaving the window a panel for good.
+///
+/// Main thread only, like AppKit: [`ORIGINAL`] is per thread.
+#[cfg(target_os = "macos")]
+mod panel {
+    use std::cell::Cell;
+    use std::ffi::CStr;
+    use std::ptr;
+
+    use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
+    use objc2::{sel, ClassType};
+    use objc2_app_kit::{NSPanel, NSWindow, NSWindowStyleMask};
+
+    const NAME: &CStr = c"PomodoroPawsMiniPanel";
+
+    thread_local! {
+        /// The class the mini window had before it became a panel.
+        static ORIGINAL: Cell<Option<&'static AnyClass>> = const { Cell::new(None) };
+    }
+
+    /// The panel class, registered the first time.
+    pub(super) fn class() -> Option<&'static AnyClass> {
+        if let Some(class) = AnyClass::get(NAME) {
+            return Some(class);
+        }
+        let mut builder = ClassBuilder::new(NAME, NSPanel::class())?;
+        // SAFETY: the signature NSWindow declares, `- (BOOL)canBecomeKeyWindow`.
+        unsafe {
+            builder.add_method(
+                sel!(canBecomeKeyWindow),
+                can_become_key as extern "C-unwind" fn(_, _) -> _,
+            );
+        }
+        Some(builder.register())
+    }
+
+    /// Clicks and keys reach the page, as in `TaoWindow` (the mini is focusable).
+    extern "C-unwind" fn can_become_key(_: &AnyObject, _: Sel) -> Bool {
+        Bool::YES
+    }
+
+    /// Whether an object of class `window` may become a panel: NSPanel adds no instance
+    /// variables to NSWindow, so none lands on the subclass's own, and the object is that big.
+    pub(super) fn fits(window: &AnyClass) -> bool {
+        let panel = NSPanel::class().instance_size();
+        panel == NSWindow::class().instance_size() && window.instance_size() >= panel
+    }
+
+    /// What the mini window is, by its real class (`object_getClass`, not `-class`, which
+    /// KVO's subclasses answer with the class they stand for).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(super) enum State {
+        /// Not a panel: `TaoWindow`, or KVO's subclass of it.
+        Window,
+        /// The panel class made here.
+        Panel,
+        /// A subclass of it: KVO began observing the window while it was a panel.
+        ObservedPanel,
+        /// A panel that is not ours: left alone.
+        OtherPanel,
+    }
+
+    /// The [`State`] of an object of class `current`, `panel` being [`class`].
+    pub(super) fn state(current: &AnyClass, panel: &AnyClass) -> State {
+        let inherits = |ancestor: &AnyClass| {
+            let mut class = Some(current);
+            while let Some(c) = class {
+                if ptr::eq(c, ancestor) {
+                    return true;
+                }
+                class = c.superclass();
+            }
+            false
+        };
+        if ptr::eq(current, panel) {
+            State::Panel
+        } else if inherits(panel) {
+            State::ObservedPanel
+        } else if inherits(NSPanel::class()) {
+            State::OtherPanel
+        } else {
+            State::Window
+        }
+    }
+
+    /// Makes `window` a non-activating panel (`on`) or gives it back its own class. Changes
+    /// nothing when it already is what is asked, so it is called on every show.
+    pub(super) fn set(window: &NSWindow, on: bool) {
+        let Some(panel) = class() else {
+            eprintln!("[pk] could not make the panel class of the mini window");
+            return;
+        };
+        let object: &AnyObject = window.as_ref();
+        let current = object.class();
+        let state = state(current, panel);
+        let raw = ptr::from_ref(object).cast_mut();
+        if on {
+            match state {
+                State::Panel | State::ObservedPanel => {}
+                State::Window if fits(current) => {
+                    // SAFETY: see the module documentation; main thread, as AppKit wants.
+                    let previous = unsafe { objc2::ffi::object_setClass(raw, panel) };
+                    // SAFETY: the class an object had is a registered class, never freed.
+                    ORIGINAL.set(unsafe { previous.as_ref() });
+                }
+                State::Window | State::OtherPanel => {
+                    eprintln!("[pk] the mini window cannot become a panel: {current:?}");
+                }
+            }
+        }
+        let mask = window.styleMask();
+        // Honoured by panels; if the swap was refused it is still what Electron's "panel"
+        // windows set on a plain NSWindow, best effort.
+        let wanted = if on {
+            mask | NSWindowStyleMask::NonactivatingPanel
+        } else {
+            mask & !NSWindowStyleMask::NonactivatingPanel
+        };
+        if wanted != mask {
+            // A new style mask may take the keyboard from the page, as tao knows: give it back.
+            let responder = window.firstResponder();
+            window.setStyleMask(wanted);
+            if let Some(responder) = responder {
+                window.makeFirstResponder(Some(&responder));
+            }
+        }
+        if !on && matches!(state, State::Panel | State::ObservedPanel) {
+            if state == State::ObservedPanel {
+                // Once per swap back: the window is then no longer a panel.
+                eprintln!("[pk] the mini window was observed while a panel: {current:?}");
+            }
+            match ORIGINAL.take() {
+                // SAFETY: back to the class it was built with; the memory never changed.
+                Some(original) => unsafe {
+                    objc2::ffi::object_setClass(raw, original);
+                },
+                None => eprintln!("[pk] the mini window's own class is unknown"),
+            }
+        }
+    }
+}
+
 /// Shows the mini window (creating it the first time) and hides the main one.
 #[tauri::command(async)]
 pub fn mini_show(app: AppHandle, options: Option<MiniOptions>) -> Result<(), String> {
@@ -304,6 +496,8 @@ mod desktop {
             ),
         };
         place(app, &mini, created);
+        // A panel, or a plain window again, before it is ordered in.
+        set_panel(&mini, options);
         mini.show()?;
         // Every time, not only when built: the options may have changed since, and some
         // window managers drop the flag while a window is hidden.
@@ -322,7 +516,73 @@ mod desktop {
         // Last: the Dock icon goes only once nothing can fail any more, so an error never
         // leaves the app Accessory with main still on screen.
         set_dock_presence(app, !hides_dock_icon(options));
+        // Changing the activation policy deactivates the app and reorders its windows: put
+        // the mini back in front, at its level, once that has happened (same main-thread
+        // queue, so it runs after the policy change).
+        keep_in_front(&mini, options);
         Ok(())
+    }
+
+    /// macOS: runs `f` with the NSWindow of the mini on the main thread, as AppKit wants.
+    /// Best effort: `what` says in the log what could not be done.
+    #[cfg(target_os = "macos")]
+    fn with_ns_window(
+        mini: &WebviewWindow,
+        what: &'static str,
+        f: impl FnOnce(&objc2_app_kit::NSWindow) + Send + 'static,
+    ) {
+        let window = mini.clone();
+        let scheduled = mini.run_on_main_thread(move || {
+            let ns_window = match window.ns_window() {
+                Ok(pointer) if !pointer.is_null() => pointer,
+                Ok(_) => return,
+                Err(error) => {
+                    eprintln!("[pk] no native mini window: {error}");
+                    return;
+                }
+            };
+            // SAFETY: `ns_window` is the live NSWindow of `window`, which this closure keeps
+            // alive, and we are on the main thread as AppKit requires.
+            f(unsafe { &*ns_window.cast::<objc2_app_kit::NSWindow>() });
+        });
+        if let Err(error) = scheduled {
+            eprintln!("[pk] could not {what}: {error}");
+        }
+    }
+
+    /// macOS: a non-activating panel with both options on, a plain window otherwise
+    /// ([`super::panel`]).
+    #[cfg(target_os = "macos")]
+    fn set_panel(mini: &WebviewWindow, options: MiniOptions) {
+        with_ns_window(mini, "make the mini window a panel", move |ns_window| {
+            super::panel::set(ns_window, hides_dock_icon(options));
+        });
+    }
+
+    /// Only macOS has panels.
+    #[cfg(not(target_os = "macos"))]
+    fn set_panel(mini: &WebviewWindow, options: MiniOptions) {
+        let _ = (mini, options);
+    }
+
+    /// macOS: after the policy change, sets the level again and orders the mini to the front
+    /// even though the app may no longer be active (`orderFrontRegardless`).
+    #[cfg(target_os = "macos")]
+    fn keep_in_front(mini: &WebviewWindow, options: MiniOptions) {
+        with_ns_window(
+            mini,
+            "bring the mini window to the front",
+            move |ns_window| {
+                ns_window.setLevel(super::mini_level(options));
+                ns_window.orderFrontRegardless();
+            },
+        );
+    }
+
+    /// Elsewhere `set_always_on_top` and `set_focus` already did it.
+    #[cfg(not(target_os = "macos"))]
+    fn keep_in_front(mini: &WebviewWindow, options: MiniOptions) {
+        let _ = (mini, options);
     }
 
     /// macOS: with the Dock icon (Regular) or without it (Accessory). An Accessory app's
@@ -347,30 +607,20 @@ mod desktop {
     }
 
     /// macOS: the collection behaviour of the mini ([`super::collection_behaviour`]), which
-    /// Tauri cannot set whole (it has no full-screen bit). AppKit wants it on the main thread.
-    /// The window level is left to `set_always_on_top`.
+    /// Tauri cannot set whole (it has no full-screen bit), and its level
+    /// ([`super::mini_level`]), which over full-screen apps is above Tauri's.
     #[cfg(target_os = "macos")]
     fn apply_native(mini: &WebviewWindow, options: MiniOptions) {
-        let window = mini.clone();
-        let scheduled = mini.run_on_main_thread(move || {
-            let ns_window = match window.ns_window() {
-                Ok(pointer) if !pointer.is_null() => pointer,
-                Ok(_) => return,
-                Err(error) => {
-                    eprintln!("[pk] no native mini window: {error}");
-                    return;
-                }
-            };
-            // SAFETY: `ns_window` is the live NSWindow of `window`, which this closure keeps
-            // alive, and we are on the main thread as AppKit requires.
-            let ns_window = unsafe { &*ns_window.cast::<objc2_app_kit::NSWindow>() };
+        with_ns_window(mini, "set the mini window behaviour", move |ns_window| {
             ns_window.setCollectionBehavior(objc2_app_kit::NSWindowCollectionBehavior(
                 super::collection_behaviour(options.all_desktops),
             ));
+            // Turning Accessory hides the windows that can hide, as tao's own Dock hiding
+            // does; and a panel hides when its app is deactivated, unless told not to.
+            ns_window.setCanHide(!hides_dock_icon(options));
+            ns_window.setHidesOnDeactivate(false);
+            ns_window.setLevel(super::mini_level(options));
         });
-        if let Err(error) = scheduled {
-            eprintln!("[pk] could not set the mini window behaviour: {error}");
-        }
     }
 
     /// Elsewhere [`WebviewWindow::set_visible_on_all_workspaces`] already does it all.
@@ -422,6 +672,8 @@ mod desktop {
             // user's choice, never more than it.
             let options = *lock(&app.state::<MiniState>().options);
             let _ = window.set_always_on_top(options.always_on_top);
+            // macOS: Tauri's call above puts it back at the floating level.
+            keep_in_front(&window, options);
         }
         let _ = window.set_focus();
     }
@@ -982,6 +1234,199 @@ mod tests {
         // NSWindowCollectionBehavior: canJoinAllSpaces 1<<0, stationary 1<<4, fullScreenAuxiliary 1<<8.
         assert_eq!(collection_behaviour(true), (1 << 0) | (1 << 4) | (1 << 8));
         assert_eq!(collection_behaviour(false), 0);
+    }
+
+    #[test]
+    fn over_full_screen_apps_the_mini_sits_above_the_menu_bar() {
+        use super::{mini_level, MiniOptions};
+        let options = |always_on_top, all_desktops| MiniOptions {
+            always_on_top,
+            all_desktops,
+        };
+        assert_eq!(mini_level(options(true, true)), 25, "NSStatusWindowLevel");
+        assert_eq!(mini_level(options(true, false)), 3, "NSFloatingWindowLevel");
+        assert_eq!(mini_level(options(false, true)), 0, "NSNormalWindowLevel");
+        assert_eq!(mini_level(options(false, false)), 0);
+    }
+
+    #[test]
+    fn the_mini_becomes_a_panel_before_it_is_shown_and_comes_back_in_front_last() {
+        let source = include_str!("windows.rs");
+        let show = function_body(source, "pub fn show_mini(");
+        let at = |needle: &str| {
+            show.find(needle)
+                .unwrap_or_else(|| panic!("`{needle}` missing from:\n{show}"))
+        };
+        assert!(
+            at("set_panel(&mini, options)") < at("mini.show()?"),
+            "a panel (or a plain window again) before it is ordered in"
+        );
+        assert!(
+            at("apply_native(&mini, options)") > at("set_visible_on_all_workspaces("),
+            "the native behaviour after Tauri's own"
+        );
+        assert!(
+            at("set_dock_presence(app,") < at("keep_in_front(&mini, options)"),
+            "the level and order are restored after the policy change"
+        );
+        // Panel and Dock follow the same rule, so the mini is a plain window again as soon
+        // as either option is off.
+        let set_panel = function_body(source, "    fn set_panel(");
+        assert!(set_panel.contains("panel::set(ns_window, hides_dock_icon(options))"));
+        let native = function_body(source, "    fn apply_native(");
+        for needle in [
+            "setLevel(super::mini_level(options))",
+            "setHidesOnDeactivate(false)",
+            "setCanHide(!hides_dock_icon(options))",
+        ] {
+            assert!(
+                native.contains(needle),
+                "`{needle}` missing from:\n{native}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_second_launch_puts_the_mini_back_at_its_level() {
+        let source = include_str!("windows.rs");
+        let reveal = function_body(source, "    pub fn reveal(");
+        let on_top = reveal
+            .find("set_always_on_top(options.always_on_top)")
+            .expect("always on top reapplied");
+        let front = reveal
+            .find("keep_in_front(&window, options)")
+            .unwrap_or_else(|| panic!("no keep_in_front in:\n{reveal}"));
+        assert!(
+            on_top < front,
+            "Tauri's floating level first, then the mini's own"
+        );
+    }
+
+    /// Runs on macOS only: AppKit's classes, from the running system.
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn the_panel_class_is_an_nspanel_with_room_for_taos_window() {
+        use objc2::runtime::{AnyObject, Bool, Imp, NSObject, Sel};
+        use objc2::{sel, ClassType};
+        use objc2_app_kit::{NSPanel, NSWindow};
+
+        let class = super::panel::class().expect("the panel class");
+        assert!(
+            std::ptr::eq(class, super::panel::class().unwrap()),
+            "made once"
+        );
+        assert!(std::ptr::eq(class.superclass().unwrap(), NSPanel::class()));
+        // Its own method (`class_copyMethodList`), not NSPanel's, which `instance_method`
+        // would find as well: a borderless NSPanel refuses to become key.
+        let methods = class.instance_methods();
+        let own = methods
+            .iter()
+            .find(|method| method.name() == sel!(canBecomeKeyWindow))
+            .expect("canBecomeKeyWindow is not overridden");
+        // SAFETY: the signature it was added with; it does not look at its receiver.
+        let can_become_key = unsafe {
+            std::mem::transmute::<Imp, unsafe extern "C-unwind" fn(&AnyObject, Sel) -> Bool>(
+                own.implementation(),
+            )
+        };
+        let anything = NSObject::new();
+        let receiver: &AnyObject = &anything;
+        // SAFETY: as above.
+        let answer = unsafe { can_become_key(receiver, sel!(canBecomeKeyWindow)) };
+        assert!(answer.as_bool(), "the page needs the keyboard");
+        // The swap needs NSPanel to add no instance variables to NSWindow; neither may ours.
+        assert_eq!(
+            NSPanel::class().instance_size(),
+            NSWindow::class().instance_size(),
+            "NSPanel adds instance variables: the swap would be refused"
+        );
+        assert_eq!(class.instance_size(), NSPanel::class().instance_size());
+        assert!(super::panel::fits(NSWindow::class()));
+        // An object with fewer bytes than a panel would be overrun.
+        assert!(!super::panel::fits(NSObject::class()));
+    }
+
+    /// Runs on macOS only. The mini is observed with KVO, which gives it a subclass of its
+    /// class: one added while it is a panel must not hide that it is one. A window cannot be
+    /// made off the main thread, so KVO runs on a stand-in for the panel class: it subclasses
+    /// any observed object the same way.
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn a_panel_subclassed_by_key_value_observing_is_still_a_panel() {
+        use std::ffi::c_void;
+
+        use objc2::rc::Retained;
+        use objc2::runtime::{AnyClass, AnyObject, ClassBuilder, NSObject, Sel};
+        use objc2::{msg_send, sel, ClassType};
+        use objc2_app_kit::{NSPanel, NSWindow};
+
+        use super::panel::{state, State};
+
+        let panel = super::panel::class().expect("the panel class");
+        assert_eq!(state(panel, panel), State::Panel);
+        assert_eq!(state(NSWindow::class(), panel), State::Window);
+        assert_eq!(state(NSPanel::class(), panel), State::OtherPanel);
+
+        extern "C-unwind" fn level(_: &AnyObject, _: Sel) -> isize {
+            0
+        }
+        extern "C-unwind" fn set_level(_: &AnyObject, _: Sel, _: isize) {}
+        let name = c"PomodoroPawsObservedStandIn";
+        let stand_in = AnyClass::get(name).unwrap_or_else(|| {
+            let mut builder = ClassBuilder::new(name, NSObject::class()).expect("a new class");
+            // SAFETY: the signatures of `- (NSInteger)level` and `- (void)setLevel:(NSInteger)`.
+            unsafe {
+                builder.add_method(sel!(level), level as extern "C-unwind" fn(_, _) -> _);
+                builder.add_method(sel!(setLevel:), set_level as extern "C-unwind" fn(_, _, _));
+            }
+            builder.register()
+        });
+        // SAFETY: `+new` of an NSObject subclass; `+stringWithUTF8String:` with a C string.
+        let (object, key): (Retained<AnyObject>, Retained<AnyObject>) = unsafe {
+            (
+                msg_send![stand_in, new],
+                msg_send![
+                    AnyClass::get(c"NSString").expect("NSString"),
+                    stringWithUTF8String: c"level".as_ptr()
+                ],
+            )
+        };
+        let observer = NSObject::new();
+        let observer: &AnyObject = &observer;
+        assert_eq!(state(object.class(), stand_in), State::Panel);
+        // SAFETY: the signatures NSObject declares; no change is made, so nothing is sent to
+        // the observer, which is removed before either goes away.
+        let observed = unsafe {
+            let _: () = msg_send![
+                &*object,
+                addObserver: observer,
+                forKeyPath: &*key,
+                options: 0usize,
+                context: std::ptr::null_mut::<c_void>()
+            ];
+            let observed = object.class();
+            let _: () = msg_send![&*object, removeObserver: observer, forKeyPath: &*key];
+            observed
+        };
+        assert!(
+            !std::ptr::eq(observed, stand_in),
+            "KVO did not subclass: {observed:?}"
+        );
+        assert_eq!(state(observed, stand_in), State::ObservedPanel);
+    }
+
+    #[test]
+    fn a_panel_that_kvo_subclassed_still_turns_back_into_a_window() {
+        let source = include_str!("windows.rs");
+        let set = function_body(source, "    pub(super) fn set(");
+        assert!(
+            set.contains("if !on && matches!(state, State::Panel | State::ObservedPanel)"),
+            "the way back must not need the exact panel class:\n{set}"
+        );
+        assert!(
+            set.contains("State::Panel | State::ObservedPanel => {}"),
+            "nor the way in:\n{set}"
+        );
     }
 
     #[test]
