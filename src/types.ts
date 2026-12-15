@@ -204,6 +204,10 @@ export interface Outcome {
 export type ThemeChoice = 'system' | 'light' | 'dark';
 export type MotionChoice = 'system' | 'reduced' | 'full';
 export type AmbientId = 'rain' | 'cafe' | 'lofi';
+/** The tunes of the lo-fi bed (src/audio/lofi-tracks.ts). */
+export type LofiTrackId = 'sofa' | 'purr' | 'window' | 'blanket' | 'whiskers' | 'nap';
+/** Which tune the lo-fi bed plays: one of them, or 'random' (a different one each time it starts). */
+export type LofiChoice = 'random' | LofiTrackId;
 export type CharacterState = 'idle' | 'focus' | 'break' | 'done';
 
 export interface SoundPrefs {
@@ -217,6 +221,8 @@ export interface SoundPrefs {
   tick: boolean;
   /** 0..1 each; 0 = off. Ambient plays only while a focus session is running. */
   ambient: Record<AmbientId, number>;
+  /** The tune of the lo-fi bed. */
+  lofiTrack: LofiChoice;
   /** Which recorded meows the end of a session picks from (docs/custom-sounds-plan.md, §3). */
   meowSet: MeowSet;
   /** What plays at the start of a focus and at the end of a break (docs/custom-sounds-plan.md, §12). */

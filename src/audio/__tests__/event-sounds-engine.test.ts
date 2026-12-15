@@ -47,7 +47,7 @@ async function flush(): Promise<void> {
 function prefs(eventSounds: Partial<EventSounds> = {}, patch: Partial<SoundPrefs> = {}): SoundPrefs {
   return {
     enabled: true, master: 0.7, bell: true, meow: true, tick: false,
-    ambient: { rain: 0, cafe: 0, lofi: 0 }, meowSet: { source: 'all', bundledOff: [] },
+    ambient: { rain: 0, cafe: 0, lofi: 0 }, lofiTrack: 'random', meowSet: { source: 'all', bundledOff: [] },
     eventSounds: { start: 'bell', breakEnd: 'meow', ...eventSounds },
     ...patch,
   };

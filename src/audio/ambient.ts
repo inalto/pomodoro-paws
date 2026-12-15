@@ -2,7 +2,10 @@
 // could hear. Continuous layers are looped noise shaped by filters and slow LFOs with unrelated
 // periods; events (droplets, clinks, notes) are drawn at random by a lookahead scheduler.
 // A bed costs nothing until it is created and frees everything in `stop()`.
-import type { AmbientId } from '@/types';
+import type { AmbientId, LofiTrackId } from '@/types';
+import {
+  LOFI_TRACK_IDS, LOFI_TRACKS, STEPS_PER_BAR, type EpianoPatch, type LofiTrack, type PadPatch, type PluckPatch,
+} from './lofi-tracks';
 import { lookahead, midiToHz, releaseWhenDone, type Rand } from './util';
 
 export interface BedContext {
@@ -12,6 +15,8 @@ export interface BedContext {
   white(): AudioBuffer;
   brown(): AudioBuffer;
   crackle(): AudioBuffer;
+  /** The tune the lo-fi bed plays (the other beds ignore it). */
+  lofiTrack?: LofiTrackId;
 }
 
 export interface Bed {
@@ -236,65 +241,68 @@ function createCafe(bc: BedContext): Bed {
 }
 
 // --- Lo-fi ------------------------------------------------------------------------------------
-// 72 bpm, swung eighths, four bars that go round: Fmaj7 – Em7 – Dm9 – Cmaj9. The chord is
-// strummed on the downbeat and sometimes answered later in the bar; a sparse melody wanders over
-// the chord tones; a soft sine kick and a noise hat keep time. Voicings repeat, the performance
-// does not: answers, melody, ghost notes and velocities are drawn afresh every bar.
-// The patch is a two-operator FM electric piano (sine carrier, sine modulator at the same pitch
-// whose depth falls quickly after the attack), low-passed. Everything musical passes through a
-// short delay whose time is slowly modulated — the pitch wobble of a tired tape — and a vinyl
-// layer (hiss + random pops) sits on top.
-export const LOFI_BPM = 72;
-const BEAT_SEC = 60 / LOFI_BPM;
-const SWING = 0.58; // where the off-beat eighth falls inside the beat (0.5 = straight)
-const STEPS_PER_BAR = 8;
-const LOFI_BARS = [
-  { chord: [53, 57, 60, 64], bass: 41, melody: [69, 72, 76, 79] },
-  { chord: [52, 55, 59, 62], bass: 40, melody: [67, 71, 74, 76] },
-  { chord: [50, 53, 57, 60, 64], bass: 38, melody: [65, 69, 72, 76] },
-  { chord: [48, 52, 55, 59, 62], bass: 36, melody: [64, 67, 71, 74] },
-] as const;
+// One player for every tune of lofi-tracks.ts. A tune is a few bars of voiced chords that go
+// round; the chord is strummed on the downbeat and sometimes answered later in the bar, the bass
+// may answer too, a sparse melody steps through the notes allowed over the chord, and the drums (if
+// the tune has any) keep time. Voicings repeat, the performance does not: answers, melody, ghost
+// notes and velocities are drawn afresh every bar.
+// The keys are one of three patches: a two-operator FM electric piano (whose modulation depth falls
+// quickly after the attack), a slow detuned pad or a muted pluck. Everything musical passes through
+// a short delay whose time is slowly modulated — the pitch wobble of a tired tape — and a vinyl
+// layer (hiss + random pops) sits on top. Which tune: `BedContext.lofiTrack` (the first one when
+// it is not given).
 
 function createLofi(bc: BedContext): Bed {
+  return playLofi(bc, LOFI_TRACKS[bc.lofiTrack ?? LOFI_TRACK_IDS[0]]);
+}
+
+export function playLofi(bc: BedContext, track: LofiTrack): Bed {
   const { ctx, rand } = bc;
   const rack = new Rack(bc);
-  const out = rack.gain(0.9);
+  const out = rack.gain(track.out);
+  const beat = 60 / track.bpm;
+  const { patch } = track;
 
-  // Tape: modulated delay (wow ≈ ±3 cents at 0.09 Hz, flutter ≈ ±7 cents at 0.55 Hz) → dull top.
+  // Tape: modulated delay (wow at 0.09 Hz, flutter at 0.55 Hz) → dull top.
   const tape = ctx.createDelay(0.1);
   tape.delayTime.value = 0.025;
   rack.onStop(() => tape.disconnect());
-  rack.lfo(0.55, 0.0012, tape.delayTime);
-  rack.lfo(0.09, 0.003, tape.delayTime);
-  chain(tape, rack.filter('lowpass', 3200, 0.5), out);
+  rack.lfo(0.55, track.tape.flutter, tape.delayTime);
+  rack.lfo(0.09, track.tape.wow, tape.delayTime);
+  chain(tape, rack.filter('lowpass', track.tape.tone, 0.5), out);
 
-  const keys = rack.gain(0.4);
-  rack.lfo(4.2, 0.02, keys.gain); // a breath of tremolo
-  const keysFilter = rack.filter('lowpass', 1600, 0.6);
+  const keys = rack.gain(patch.level);
+  if (patch.tremoloDepth > 0) rack.lfo(patch.tremoloHz, patch.tremoloDepth, keys.gain);
+  const keysFilter = rack.filter('lowpass', patch.cutoff, 0.6);
   chain(keysFilter, keys, tape);
-  const drums = rack.gain(0.55);
+  const drums = rack.gain(track.drums?.level ?? 0);
   drums.connect(tape);
 
-  chain(rack.noise(bc.crackle()), rack.filter('highpass', 1200), rack.gain(0.05), out);
-  chain(rack.noise(bc.white()), rack.filter('bandpass', 4000, 0.4), rack.gain(0.006), out);
+  chain(rack.noise(bc.crackle()), rack.filter('highpass', 1200), rack.gain(track.vinyl.crackle), out);
+  chain(rack.noise(bc.white()), rack.filter('bandpass', 4000, 0.4), rack.gain(track.vinyl.hiss), out);
 
-  const note = (at: number, midi: number, velocity: number, length: number): void => {
-    const hz = midiToHz(midi);
+  /** A voice's envelope, silent until `at`; the caller shapes the rest. */
+  const envelope = (at: number): GainNode => {
+    const env = ctx.createGain();
+    env.gain.value = 0;
+    env.gain.setValueAtTime(0, at);
+    return env;
+  };
+
+  const epiano = (p: EpianoPatch, at: number, hz: number, velocity: number, length: number): void => {
     const carrier = ctx.createOscillator();
     carrier.type = 'sine';
     carrier.frequency.value = hz;
     const modulator = ctx.createOscillator();
     modulator.type = 'sine';
-    modulator.frequency.value = hz;
+    modulator.frequency.value = hz * p.ratio;
     const depth = ctx.createGain();
     depth.gain.value = 0;
-    depth.gain.setValueAtTime(hz * 1.4 * (0.6 + velocity), at);
-    depth.gain.exponentialRampToValueAtTime(hz * 0.25, at + 0.35);
+    depth.gain.setValueAtTime(hz * p.index * (0.6 + velocity), at);
+    depth.gain.exponentialRampToValueAtTime(hz * p.indexEnd, at + 0.35);
     chain(modulator, depth);
     depth.connect(carrier.frequency);
-    const env = ctx.createGain();
-    env.gain.value = 0;
-    env.gain.setValueAtTime(0, at);
+    const env = envelope(at);
     env.gain.linearRampToValueAtTime(velocity, at + 0.01);
     env.gain.exponentialRampToValueAtTime(velocity * 0.35, at + Math.min(0.5, length * 0.5));
     env.gain.exponentialRampToValueAtTime(SILENT, at + length);
@@ -306,14 +314,67 @@ function createLofi(bc: BedContext): Bed {
     releaseWhenDone(carrier, depth, env);
   };
 
+  const pad = (p: PadPatch, at: number, hz: number, velocity: number, length: number): void => {
+    // The release is as long as the attack and linear, like the attack: a note held into the next
+    // bar by the attack's length (see «Coperta di lana») crossfades with the chord that follows it
+    // instead of dying away before it arrives.
+    const attack = Math.min(p.attack, length * 0.4);
+    const release = attack;
+    const env = envelope(at);
+    env.gain.linearRampToValueAtTime(velocity * 0.7, at + attack);
+    env.gain.setValueAtTime(velocity * 0.7, at + length - release);
+    env.gain.linearRampToValueAtTime(0, at + length);
+    env.connect(keysFilter);
+    const oscillators = (['sine', 'triangle'] as const).map((type, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.value = hz;
+      osc.detune.value = i === 0 ? -p.detuneCents / 2 : p.detuneCents / 2;
+      const level = ctx.createGain();
+      level.gain.value = i === 0 ? 0.6 : 0.4;
+      chain(osc, level, env);
+      osc.start(at);
+      osc.stop(at + length + 0.03);
+      return [osc, level] as const;
+    });
+    const [[first, firstLevel], [second, secondLevel]] = oscillators;
+    releaseWhenDone(first, firstLevel);
+    releaseWhenDone(second, secondLevel, env);
+  };
+
+  const pluck = (p: PluckPatch, at: number, hz: number, velocity: number, length: number): void => {
+    const decay = Math.min(length, p.decay);
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = hz;
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.Q.value = 0.8;
+    tone.frequency.value = p.brightness;
+    tone.frequency.setValueAtTime(p.brightness * (0.7 + velocity), at);
+    tone.frequency.exponentialRampToValueAtTime(Math.max(200, hz * 1.5), at + decay * 0.6);
+    const env = envelope(at);
+    env.gain.linearRampToValueAtTime(velocity, at + 0.005);
+    env.gain.exponentialRampToValueAtTime(SILENT, at + decay);
+    chain(osc, tone, env, keysFilter);
+    osc.start(at);
+    osc.stop(at + decay + 0.03);
+    releaseWhenDone(osc, tone, env);
+  };
+
+  const note = (at: number, midi: number, velocity: number, length: number): void => {
+    const hz = midiToHz(midi);
+    if (patch.kind === 'epiano') epiano(patch, at, hz, velocity, length);
+    else if (patch.kind === 'pad') pad(patch, at, hz, velocity, length);
+    else pluck(patch, at, hz, velocity, length);
+  };
+
   const kick = (at: number, velocity: number): void => {
     const osc = ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(105, at);
     osc.frequency.exponentialRampToValueAtTime(42, at + 0.11);
-    const env = ctx.createGain();
-    env.gain.value = 0;
-    env.gain.setValueAtTime(0, at);
+    const env = envelope(at);
     env.gain.linearRampToValueAtTime(0.9 * velocity, at + 0.004);
     env.gain.exponentialRampToValueAtTime(SILENT, at + 0.3);
     chain(osc, env, drums);
@@ -322,53 +383,60 @@ function createLofi(bc: BedContext): Bed {
     releaseWhenDone(osc, env);
   };
 
-  const hat = (at: number, velocity: number): void => {
+  /** A noise slice through a filter: the hat (high-passed) and the rim (a band around 1.7 kHz). */
+  const tick = (at: number, filter: BiquadFilterType, hz: number, q: number, peak: number, length: number): void => {
     const white = bc.white();
     const source = ctx.createBufferSource();
     source.buffer = white;
-    const high = ctx.createBiquadFilter();
-    high.type = 'highpass';
-    high.frequency.value = 7000;
-    const env = ctx.createGain();
-    env.gain.value = 0;
-    env.gain.setValueAtTime(0, at);
-    env.gain.linearRampToValueAtTime(0.07 * velocity, at + 0.002);
-    env.gain.exponentialRampToValueAtTime(SILENT, at + 0.045);
-    chain(source, high, env, drums);
-    source.start(at, rand() * Math.max(0, white.duration - 0.2), 0.07);
-    releaseWhenDone(source, high, env);
+    const band = ctx.createBiquadFilter();
+    band.type = filter;
+    band.frequency.value = hz;
+    band.Q.value = q;
+    const env = envelope(at);
+    env.gain.linearRampToValueAtTime(peak, at + 0.002);
+    env.gain.exponentialRampToValueAtTime(SILENT, at + length);
+    chain(source, band, env, drums);
+    source.start(at, rand() * Math.max(0, white.duration - 0.2), length + 0.025);
+    releaseWhenDone(source, band, env);
   };
+  const hat = (at: number, velocity: number): void => tick(at, 'highpass', 7000, 1, 0.07 * velocity, 0.045);
+  const rim = (at: number, velocity: number): void => tick(at, 'bandpass', 1700, 2.5, 0.1 * velocity, 0.06);
 
   let melodyIndex = 1;
   const playStep = (index: number, at: number): void => {
     const step = index % STEPS_PER_BAR;
-    const bar = LOFI_BARS[Math.floor(index / STEPS_PER_BAR) % LOFI_BARS.length];
+    const bar = track.bars[Math.floor(index / STEPS_PER_BAR) % track.bars.length];
     const human = (): number => at + rand() * 0.008;
     const top = bar.chord.slice(-3);
 
     if (step === 0) {
-      bar.chord.forEach((midi, i) => note(at + i * 0.018 + rand() * 0.004, midi, 0.2, BEAT_SEC * 3.2));
-      note(at, bar.bass, 0.42, BEAT_SEC * 1.7);
-      kick(at, 1);
+      bar.chord.forEach((midi, i) =>
+        note(at + i * track.chord.strum + rand() * 0.004, midi, track.chord.velocity, beat * track.chord.beats));
+      note(at, bar.bass, track.bass.velocity, beat * track.bass.beats);
     }
-    if (step === 3 && rand() < 0.55) top.forEach((midi, i) => note(human() + i * 0.012, midi, 0.13, BEAT_SEC * 1.5));
-    if (step === 4) {
-      kick(at, 0.85);
-      if (rand() < 0.5) note(human(), bar.bass + (rand() < 0.5 ? 7 : 0), 0.3, BEAT_SEC * 1.2);
+    for (const answer of track.answers) {
+      if (answer.step === step && rand() < answer.prob) {
+        top.forEach((midi, i) => note(human() + i * 0.012, midi, answer.velocity, beat * answer.beats));
+      }
     }
-    if (step === 5 && rand() < 0.2) kick(at, 0.45);
-    if (step === 6 && rand() < 0.35) top.forEach((midi, i) => note(human() + i * 0.012, midi, 0.12, BEAT_SEC * 1.2));
+    const kit = track.drums;
+    for (const [kickStep, velocity] of kit?.kick ?? []) if (kickStep === step) kick(at, velocity);
+    const answer = track.bassAnswer;
+    if (answer && answer.step === step && rand() < answer.prob) {
+      note(human(), rand() < answer.altProb ? bar.bassAnswer ?? bar.bass + 7 : bar.bass, answer.velocity, beat * answer.beats);
+    }
+    if (kit) {
+      for (const [ghostStep, chance, velocity] of kit.ghostKick) if (ghostStep === step && rand() < chance) kick(at, velocity);
+      if (kit.rim.includes(step)) rim(human(), 0.85 + rand() * 0.3);
+      const offbeat = step % 2 === 1;
+      const accent = kit.hat[step] ?? 0;
+      if (accent > 0 && (!offbeat || rand() > kit.hatSkip)) hat(human(), accent * (0.8 + rand() * 0.4));
+    }
 
-    const offbeat = step % 2 === 1;
-    if (!offbeat || rand() > 0.1) {
-      const accent = offbeat ? 0.4 : step % 4 === 2 ? 0.9 : 0.6;
-      hat(human(), accent * (0.8 + rand() * 0.4));
-    }
-
-    if (step !== 0 && rand() < 0.28) {
+    if (step !== 0 && rand() < track.melody.prob) {
       const move = rand() < 0.5 ? -1 : 1;
       melodyIndex = Math.min(bar.melody.length - 1, Math.max(0, melodyIndex + move));
-      note(human(), bar.melody[melodyIndex], 0.15, BEAT_SEC * 1.1);
+      note(human(), bar.melody[melodyIndex], track.melody.velocity, beat * track.melody.beats);
     }
   };
 
@@ -376,7 +444,7 @@ function createLofi(bc: BedContext): Bed {
   // stalled timer the missed steps are skipped while the bar position stays right.
   const origin = ctx.currentTime + 0.1;
   const stepTime = (index: number): number =>
-    origin + (Math.floor(index / 2) + (index % 2 === 1 ? SWING : 0)) * BEAT_SEC;
+    origin + (Math.floor(index / 2) + (index % 2 === 1 ? track.swing : 0)) * beat;
   let nextStep = 0;
   rack.onStop(lookahead(ctx, (from, to) => {
     while (stepTime(nextStep) < to) {

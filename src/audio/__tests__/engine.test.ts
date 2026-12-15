@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SoundPrefs } from '@/types';
+import type { LofiTrackId, SoundPrefs } from '@/types';
 import {
   AMBIENT_PREVIEW_LEVEL, AMBIENT_PREVIEW_MS, AMBIENT_RELEASE_MS, createAudioEngine, type AudioEngine,
 } from '../engine';
-import { volumeCurve } from '../util';
+import { LOFI_TRACK_IDS } from '../lofi-tracks';
+import { volumeCurve, type Rand } from '../util';
 import { asContext, FakeAudioContext, type FakeNode } from './fake-audio';
 
 const T0 = 1_700_000_000_000;
@@ -11,7 +12,7 @@ const T0 = 1_700_000_000_000;
 function prefs(patch: Partial<SoundPrefs> = {}): SoundPrefs {
   return {
     enabled: true, master: 0.7, bell: true, meow: true, tick: false,
-    ambient: { rain: 0, cafe: 0, lofi: 0 }, meowSet: { source: 'all', bundledOff: [] },
+    ambient: { rain: 0, cafe: 0, lofi: 0 }, lofiTrack: 'random', meowSet: { source: 'all', bundledOff: [] },
     eventSounds: { start: 'bell', breakEnd: 'meow' },
     ...patch,
   };
@@ -543,5 +544,228 @@ describe('tick', () => {
     engine.applyPrefs(prefs({ tick: true }));
     run(3000);
     expect(scheduledTicks(mark).length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('lofi tunes', () => {
+  /** A seeded generator (mulberry32). */
+  function seeded(seed: number): Rand {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let x = Math.imul(a ^ (a >>> 15), 1 | a);
+      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  async function seededEngine(seed: number): Promise<AudioEngine> {
+    const e = createAudioEngine({ createContext: () => asContext(fake), rand: seeded(seed) });
+    await e.unlock();
+    return e;
+  }
+
+  /** Start and end `n` focus sessions with the lo-fi bed on; the tune of each. */
+  function sessions(e: AudioEngine, n: number): (LofiTrackId | null)[] {
+    const played: (LofiTrackId | null)[] = [];
+    for (let i = 0; i < n; i++) {
+      e.setAmbientActive(true);
+      played.push(e.lofiTrack);
+      e.setAmbientActive(false);
+      vi.advanceTimersByTime(AMBIENT_RELEASE_MS);
+      expect(e.lofiTrack).toBeNull();
+    }
+    return played;
+  }
+
+  it('random draws a tune each time the bed starts, never the one before, the same with the same seed', async () => {
+    const a = await seededEngine(11);
+    a.applyPrefs(prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 }, lofiTrack: 'random' }));
+    const played = sessions(a, 30);
+    for (const id of played) expect(LOFI_TRACK_IDS).toContain(id);
+    for (let i = 1; i < played.length; i++) expect(played[i]).not.toBe(played[i - 1]);
+    expect(new Set(played).size).toBeGreaterThan(3);
+    a.stopAll();
+
+    const b = await seededEngine(11);
+    b.applyPrefs(prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 }, lofiTrack: 'random' }));
+    expect(sessions(b, 30)).toEqual(played);
+    b.stopAll();
+  });
+
+  it('prefs saved before the choice existed play at random', async () => {
+    const e = await seededEngine(5);
+    const { lofiTrack: _dropped, ...old } = prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 } });
+    e.applyPrefs(old as SoundPrefs);
+    const played = sessions(e, 6);
+    for (let i = 1; i < played.length; i++) expect(played[i]).not.toBe(played[i - 1]);
+    e.stopAll();
+  });
+
+  it('a chosen tune is always that tune', async () => {
+    const e = await seededEngine(2);
+    for (const id of LOFI_TRACK_IDS) {
+      e.applyPrefs(prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 }, lofiTrack: id }));
+      expect(sessions(e, 3)).toEqual([id, id, id]);
+    }
+    e.stopAll();
+  });
+
+  it('does not change in the middle of a focus', async () => {
+    const e = await seededEngine(3);
+    e.applyPrefs(prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 }, lofiTrack: 'random' }));
+    e.setAmbientActive(true);
+    const tune = e.lofiTrack;
+    const [gain] = bedGains();
+    e.applyPrefs(prefs({ ambient: { rain: 0.3, cafe: 0, lofi: 0.8 }, lofiTrack: 'random' }));
+    e.setAmbientActive(true);
+    vi.advanceTimersByTime(AMBIENT_RELEASE_MS * 2);
+    expect(e.lofiTrack).toBe(tune);
+    expect(bedGains()).toContain(gain);
+    e.stopAll();
+  });
+
+  it('random keeps the tune of a focus across a pause, the master switch and the slider at zero', async () => {
+    const e = await seededEngine(8);
+    const on = prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 }, lofiTrack: 'random' });
+    e.applyPrefs(on);
+    e.setFocusSession('focus-a');
+    e.setAmbientActive(true);
+    const tune = e.lofiTrack;
+    expect(tune).not.toBeNull();
+
+    // Paused for a while (the bed is dismantled), then resumed: the same focus, the same tune.
+    e.setAmbientActive(false);
+    vi.advanceTimersByTime(AMBIENT_RELEASE_MS * 4);
+    expect(e.lofiTrack).toBeNull();
+    e.setAmbientActive(true);
+    expect(e.lofiTrack).toBe(tune);
+
+    e.applyPrefs({ ...on, enabled: false });
+    vi.advanceTimersByTime(AMBIENT_RELEASE_MS * 2);
+    expect(e.lofiTrack).toBeNull();
+    e.applyPrefs(on);
+    expect(e.lofiTrack).toBe(tune);
+
+    e.applyPrefs({ ...on, ambient: { rain: 0, cafe: 0, lofi: 0 } });
+    vi.advanceTimersByTime(AMBIENT_RELEASE_MS * 2);
+    expect(e.lofiTrack).toBeNull();
+    e.applyPrefs(on);
+    expect(e.lofiTrack).toBe(tune);
+
+    // The focus ends; the next one draws again, never the tune just heard.
+    e.setAmbientActive(false);
+    e.setFocusSession(null);
+    vi.advanceTimersByTime(AMBIENT_RELEASE_MS);
+    e.setFocusSession('focus-b');
+    e.setAmbientActive(true);
+    expect(e.lofiTrack).not.toBeNull();
+    expect(e.lofiTrack).not.toBe(tune);
+    e.stopAll();
+  });
+
+  it('each new focus session draws a new tune, never the one before', async () => {
+    const e = await seededEngine(9);
+    e.applyPrefs(prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 }, lofiTrack: 'random' }));
+    const played: (LofiTrackId | null)[] = [];
+    for (let i = 0; i < 12; i++) {
+      e.setFocusSession(`focus-${i}`);
+      e.setAmbientActive(true);
+      played.push(e.lofiTrack);
+      e.setFocusSession(null);
+      e.setAmbientActive(false);
+      vi.advanceTimersByTime(AMBIENT_RELEASE_MS);
+    }
+    for (let i = 1; i < played.length; i++) expect(played[i]).not.toBe(played[i - 1]);
+    e.stopAll();
+  });
+
+  it('a new choice while it plays fades the old tune out as the new one fades in, then frees the old one', async () => {
+    const e = await seededEngine(4);
+    e.applyPrefs(prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 }, lofiTrack: 'nap' }));
+    e.setAmbientActive(true);
+    expect(e.lofiTrack).toBe('nap');
+    const [oldGain] = bedGains();
+    const loops = fake.of('bufferSource').filter((n) => n.loop);
+
+    e.applyPrefs(prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 }, lofiTrack: 'window' }));
+    expect(e.lofiTrack).toBe('window');
+    const gains = bedGains();
+    expect(gains).toHaveLength(2);
+    const newGain = gains.find((g) => g !== oldGain)!;
+    // Both move with the bed fade (setTargetAtTime), none jumps.
+    expect(oldGain.gain.events.at(-1)).toMatchObject({ type: 'target', value: 0 });
+    expect(newGain.gain.events.map((ev) => ev.type)).toEqual(['cancel', 'target']);
+    expect(newGain.gain.value).toBeCloseTo(0.25);
+
+    vi.advanceTimersByTime(AMBIENT_RELEASE_MS);
+    expect(oldGain.disconnected).toBe(true);
+    for (const loop of loops) expect(loop.stoppedAt).not.toBeNull();
+    expect(bedGains()).toEqual([newGain]);
+
+    // To random: another tune than the one playing.
+    e.applyPrefs(prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 }, lofiTrack: 'random' }));
+    expect(e.lofiTrack).not.toBe('window');
+    e.stopAll();
+  });
+
+  it('a new choice while the bed is silent changes nothing until it starts', async () => {
+    const e = await seededEngine(6);
+    e.applyPrefs(prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 }, lofiTrack: 'purr' }));
+    const mark = fake.nodes.length;
+    e.applyPrefs(prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 }, lofiTrack: 'blanket' }));
+    expect(fake.since(mark)).toHaveLength(0);
+    e.setAmbientActive(true);
+    expect(e.lofiTrack).toBe('blanket');
+    e.stopAll();
+  });
+
+  it('Ascolta plays the chosen tune; on random, a drawn one, and another on the next Ascolta', async () => {
+    const e = await seededEngine(8);
+    e.applyPrefs(prefs({ lofiTrack: 'whiskers' }));
+    e.previewAmbient('lofi');
+    expect(e.lofiTrack).toBe('whiskers');
+    vi.advanceTimersByTime(AMBIENT_PREVIEW_MS + AMBIENT_RELEASE_MS);
+    expect(e.lofiTrack).toBeNull();
+
+    e.applyPrefs(prefs({ lofiTrack: 'random' }));
+    e.previewAmbient('lofi');
+    const first = e.lofiTrack;
+    expect(first).not.toBe('whiskers');
+    e.previewAmbient('lofi');
+    expect(e.lofiTrack).not.toBe(first);
+    vi.advanceTimersByTime(AMBIENT_PREVIEW_MS + AMBIENT_RELEASE_MS);
+    expect(bedGains()).toHaveLength(0);
+    e.stopAll();
+  });
+
+  it('Ascolta during a focus does not change the tune of the focus', async () => {
+    const e = await seededEngine(9);
+    e.applyPrefs(prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 }, lofiTrack: 'random' }));
+    e.setAmbientActive(true);
+    const tune = e.lofiTrack;
+    e.previewAmbient('lofi');
+    e.previewAmbient('lofi');
+    expect(e.lofiTrack).toBe(tune);
+    expect(bedGains()).toHaveLength(1);
+    e.stopAll();
+  });
+
+  it('stopAll also silences and frees a tune that was fading out', async () => {
+    const e = await seededEngine(10);
+    e.applyPrefs(prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 }, lofiTrack: 'sofa' }));
+    e.setAmbientActive(true);
+    e.applyPrefs(prefs({ ambient: { rain: 0, cafe: 0, lofi: 0.5 }, lofiTrack: 'purr' }));
+    expect(bedGains()).toHaveLength(2);
+    e.stopAll();
+    expect(bedGains().map((g) => g.gain.value)).toEqual([0, 0]);
+    vi.advanceTimersByTime(300);
+    expect(bedGains()).toHaveLength(0);
+    const mark = fake.nodes.length;
+    fake.currentTime += 5;
+    vi.advanceTimersByTime(5000);
+    expect(fake.since(mark)).toHaveLength(0);
+    const endless = fake.nodes.filter((n) => (n.kind === 'oscillator' || n.loop) && n.stoppedAt === null);
+    expect(endless).toHaveLength(0);
   });
 });

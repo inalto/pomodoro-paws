@@ -25,6 +25,21 @@ They are in **Impostazioni → Suoni** (settings, sounds).
 Next to the start sound, the end sound and the tick there is a **Prova** (try) button, and next to each ambient
 sound an **Ascolta** (listen) button, to hear them without running the timer.
 
+Under the **Lofi** slider there is **Brano lofi** (lofi tune), to choose which tune plays: **A caso**
+(at random, the default) or one of six: **Sul divano** (on the sofa), **Fusa notturne** (night
+purrs), **Gatto alla finestra** (cat at the window), **Coperta di lana** (woollen blanket),
+**Baffi al sole** (whiskers in the sun), **Pisolino** (little nap). The tunes differ in tempo, key
+and chords; **Pisolino**, for example, is in a minor key and **Coperta di lana** has no drums.
+They are not recordings: the app generates them itself while they play, with Web Audio, and each
+bar is played afresh (the melodies vary). The volume is always the one of the **Lofi** slider.
+
+- With **A caso**, each time the Lofi starts (at the start of a focus, or with **Ascolta**) the app
+  picks a tune, never the same as the last one while the app stays open. During a focus the tune
+  does not change. Pressing **Ascolta** again with **A caso**, when only the preview is playing,
+  picks another one.
+- With a chosen tune, that one always plays. If you change the choice while the Lofi is sounding,
+  the new tune fades in and the old one fades out. **Ascolta** plays the chosen tune.
+
 How they behave:
 
 - The start sound (the bell, by default) plays when a focus session starts from idle. It does not ring when you resume after a

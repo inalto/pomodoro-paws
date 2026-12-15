@@ -33,9 +33,17 @@
 // and decoded with the others, played at its own gain. One that cannot be loaded is skipped.
 // Which of them may be picked follows `sound.meowSet` (applyPrefs) and each own sound's switch
 // (the library): a change counts from the next meow, without reloading anything.
-import type { AmbientId, EventSound, Phase, SoundPrefs } from '@/types';
+//
+// The lo-fi bed plays one tune of lofi-tracks.ts: the one in `sound.lofiTrack`, or for 'random' one
+// drawn (with deps.rand) each time the bed starts, never the one it played the time before. It does
+// not change while it plays, unless the choice changes: then the old tune fades out as the new one
+// fades in. "Ascolta" on 'random' while only a preview is sounding draws another tune. The tune
+// drawn for a focus session (setFocusSession) stays with that focus: a bed rebuilt after a pause,
+// the master switch or the slider at zero plays it again; the next focus draws anew.
+import type { AmbientId, EventSound, LofiTrackId, Phase, SoundPrefs } from '@/types';
 import { defaultMeowSet, defaultPrefs } from '@/prefs';
 import { AMBIENT_IDS, BEDS, type Bed, type BedContext } from './ambient';
+import { lofiChoicePref, pickLofiTrack } from './lofi-tracks';
 import { defaultEventSounds, EVENT_DEFAULT, parseEventSound, type ParsedEventSound, type SoundEvent } from './event-sounds';
 import { ownMeowSources, onSoundsChanged } from './library';
 import { createMeowBank, fetchSound, MEOW_URLS, type LoadSound, type MeowBank, type MeowSource, type PickedMeow } from './meows';
@@ -81,8 +89,13 @@ export interface AudioEngine extends AudioApi {
   setEndingPhase(phase: Phase): void;
   /** Resume a suspended/interrupted context if there is one (e.g. the page is visible again). */
   resume(): void;
+  /** The focus session in progress (its id), or null outside a focus. With 'random', the lo-fi tune
+   *  drawn for a focus is kept for that focus: a bed rebuilt after a pause plays it again. */
+  setFocusSession(id: string | null): void;
   /** True while the context exists and is producing sound. */
   readonly running: boolean;
+  /** The tune of the lo-fi bed while it is built (sounding or fading out), else null. */
+  readonly lofiTrack: LofiTrackId | null;
 }
 
 export interface EngineDeps {
@@ -136,6 +149,9 @@ interface BedSlot {
   /** The gain the slot is heading to. */
   level: number;
   release: ReturnType<typeof setTimeout> | null;
+  /** The lo-fi bed only: the tune it plays and the choice (`sound.lofiTrack`) it was made for. */
+  track?: LofiTrackId;
+  choice?: SoundPrefs['lofiTrack'];
 }
 
 export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEngine {
@@ -155,6 +171,17 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
   let ambientActive = false;
   let preview: { id: AmbientId; timer: ReturnType<typeof setTimeout> } | null = null;
   const beds: Partial<Record<AmbientId, BedSlot>> = {};
+  /** Lo-fi beds replaced by another tune, fading out until they are dismantled. */
+  let retired: BedSlot[] = [];
+  /** The tune the lo-fi bed played last, in this run: 'random' never plays it twice in a row. */
+  let lastLofiTrack: LofiTrackId | null = null;
+  /** The focus session in progress, as index.ts reports it (setFocusSession). */
+  let focusSession: string | null = null;
+  /** The tune 'random' drew for a focus session: a bed rebuilt in the same focus (after a pause,
+   *  the master switch or the slider at zero for a while) plays it again instead of a new draw. */
+  let sessionLofi: { session: string; track: LofiTrackId } | null = null;
+  /** "Ascolta" on Lofi with 'random' while only a preview was sounding: draw another tune. */
+  let redrawLofi = false;
   const noise: { white?: AudioBuffer; brown?: AudioBuffer; crackle?: AudioBuffer } = {};
 
   let tickTarget: number | null = null;
@@ -203,9 +230,10 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
 
   // --- ambient ----------------------------------------------------------------------------
 
-  function bedContext(c: AudioContext): BedContext {
+  function bedContext(c: AudioContext, lofiTrack?: LofiTrackId): BedContext {
     return {
       ctx: c,
+      lofiTrack,
       rand: deps.rand,
       white: () => (noise.white ??= whiteNoise(c, 4, deps.rand)),
       brown: () => (noise.brown ??= brownNoise(c, 6, deps.rand)),
@@ -217,32 +245,82 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
     const level = prefs.ambient[id];
     // A preview is always heard: at the slider's level, or at a fixed one when the slider is at zero.
     if (preview?.id === id) return volumeCurve(level > 0 ? level : AMBIENT_PREVIEW_LEVEL);
-    return prefs.enabled && ambientActive ? volumeCurve(level) : 0;
+    return sessionLevel(id);
+  }
+
+  /** Heard in the session (not only as a preview). */
+  function sessionLevel(id: AmbientId): number {
+    return prefs.enabled && ambientActive ? volumeCurve(prefs.ambient[id]) : 0;
+  }
+
+  function releaseSlot(slot: BedSlot): void {
+    if (slot.release) clearTimeout(slot.release);
+    slot.release = null;
+    slot.bed.stop();
+    slot.gain.disconnect();
   }
 
   function dropBed(id: AmbientId): void {
     const slot = beds[id];
     if (!slot) return;
-    if (slot.release) clearTimeout(slot.release);
-    slot.bed.stop();
-    slot.gain.disconnect();
+    releaseSlot(slot);
     delete beds[id];
+  }
+
+  /** Fade a lo-fi bed out (the same fade as a bed that stops) while another tune fades in. */
+  function retire(c: AudioContext, slot: BedSlot): void {
+    if (slot.release) clearTimeout(slot.release);
+    approach(slot.gain.gain, 0, c.currentTime, AMBIENT_FADE_TAU);
+    slot.level = 0;
+    retired.push(slot);
+    slot.release = setTimeout(() => {
+      retired = retired.filter((other) => other !== slot);
+      releaseSlot(slot);
+    }, AMBIENT_RELEASE_MS);
+  }
+
+  /** A new lo-fi bed: the chosen tune, or for 'random' one drawn that is not the last one played.
+   *  A bed started for a focus session that already drew one plays that one again. */
+  function lofiTrackToStart(redraw: boolean): LofiTrackId {
+    const forFocus = ambientActive && focusSession !== null && sessionLevel('lofi') > 0;
+    if (prefs.lofiTrack === 'random' && forFocus && !redraw && sessionLofi?.session === focusSession) {
+      lastLofiTrack = sessionLofi.track;
+      return sessionLofi.track;
+    }
+    const track = pickLofiTrack(prefs.lofiTrack, lastLofiTrack, deps.rand);
+    lastLofiTrack = track;
+    if (prefs.lofiTrack === 'random' && forFocus) sessionLofi = { session: focusSession as string, track };
+    return track;
   }
 
   function syncAmbient(): void {
     const c = ctx;
     if (!c || !master || c.state === 'closed') return;
+    const redraw = redrawLofi;
+    redrawLofi = false;
     for (const id of AMBIENT_IDS) {
       const target = bedTarget(id);
       let slot = beds[id];
       if (target > 0) {
+        // The lo-fi tune follows its choice: changed while it plays, the old tune fades out as
+        // the new one fades in. 'random' draws only when the bed starts (or on a new preview).
+        if (slot && id === 'lofi' && (slot.choice !== prefs.lofiTrack || redraw)) {
+          retire(c, slot);
+          delete beds[id];
+          slot = undefined;
+        }
         if (!slot) {
           const gain = c.createGain();
           gain.gain.value = 0;
           gain.connect(master);
-          const bed = BEDS[id](bedContext(c));
+          const track = id === 'lofi' ? lofiTrackToStart(redraw) : undefined;
+          const bed = BEDS[id](bedContext(c, track));
           bed.output.connect(gain);
           slot = beds[id] = { bed, gain, level: 0, release: null };
+          if (track) {
+            slot.track = track;
+            slot.choice = prefs.lofiTrack;
+          }
         }
         if (slot.release) {
           clearTimeout(slot.release);
@@ -488,6 +566,10 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
       return ctx?.state === 'running';
     },
 
+    get lofiTrack() {
+      return beds.lofi?.track ?? null;
+    },
+
     async unlock() {
       try {
         if (!ctx) {
@@ -526,6 +608,7 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
       prefs = {
         ...sound,
         ambient: { ...sound.ambient },
+        lofiTrack: lofiChoicePref(sound.lofiTrack),
         meowSet: { ...meowSet, bundledOff: [...meowSet.bundledOff] },
         eventSounds: { ...(sound.eventSounds ?? defaultEventSounds()) },
       };
@@ -569,6 +652,11 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
       }
     },
 
+    setFocusSession(id) {
+      focusSession = id ?? null;
+      if (sessionLofi?.session !== id) sessionLofi = null;
+    },
+
     setAmbientActive(active) {
       ambientActive = active;
       syncAmbient();
@@ -576,6 +664,10 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
 
     previewAmbient(id) {
       if (!ctx) return;
+      // "Ascolta" again on 'random' while the tune heard is only a preview's: another tune.
+      if (id === 'lofi' && prefs.lofiTrack === 'random' && beds.lofi && beds.lofi.level > 0 && sessionLevel('lofi') === 0) {
+        redrawLofi = true;
+      }
       clearPreview();
       preview = {
         id,
@@ -651,6 +743,14 @@ export function createAudioEngine(overrides: Partial<EngineDeps> = {}): AudioEng
         slot.level = 0;
         if (slot.release) clearTimeout(slot.release);
         slot.release = setTimeout(() => dropBed(id), 250);
+      }
+      for (const slot of retired) {
+        approach(slot.gain.gain, 0, now, 0.03);
+        if (slot.release) clearTimeout(slot.release);
+        slot.release = setTimeout(() => {
+          retired = retired.filter((other) => other !== slot);
+          releaseSlot(slot);
+        }, 250);
       }
     },
   };

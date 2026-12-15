@@ -1,6 +1,7 @@
 // normalizePrefs must turn anything a store or an import file can contain into valid Prefs.
 import { describe, expect, it } from 'vitest';
 import { BACKGROUNDS, tones } from '@/backgrounds';
+import { LOFI_TRACK_IDS } from '@/audio/lofi-tracks';
 import { defaultPrefs, normalizePrefs } from '@/prefs';
 import type { Prefs } from '@/types';
 import templateManifest from '@/characters/_template/manifest.json';
@@ -21,6 +22,7 @@ function expectValid(p: Prefs): void {
     expect(p.sound.ambient[id]).toBeLessThanOrEqual(1);
   }
   expect(['all', 'mine']).toContain(p.sound.meowSet.source);
+  expect(['random', ...LOFI_TRACK_IDS]).toContain(p.sound.lofiTrack);
   expect(Array.isArray(p.sound.meowSet.bundledOff)).toBe(true);
   expect(typeof p.character.id).toBe('string');
   expect(p.character.id).not.toBe('');
@@ -68,7 +70,7 @@ describe('normalizePrefs', () => {
       ...defaultPrefs(),
       theme: 'dark',
       motion: 'reduced',
-      sound: { enabled: false, master: 0.2, bell: false, meow: true, tick: true, ambient: { rain: 0.5, cafe: 0, lofi: 1 }, meowSet: { source: 'mine', bundledOff: ['meow-02'] }, eventSounds: { start: 'bell', breakEnd: 'meow' } },
+      sound: { enabled: false, master: 0.2, bell: false, meow: true, tick: true, ambient: { rain: 0.5, cafe: 0, lofi: 1 }, lofiTrack: 'nap', meowSet: { source: 'mine', bundledOff: ['meow-02'] }, eventSounds: { start: 'bell', breakEnd: 'meow' } },
       character: { id: 'fox', colors: { fur: '#112233' }, variants: { tail: 'fluffy' } },
       characterMemory: { cat: { id: 'cat', colors: { fur: '#abcdef' }, variants: {} } },
       background: { id: 'night', color: '#8f86c9' },
@@ -106,6 +108,27 @@ describe('normalizePrefs', () => {
     const bg = BACKGROUNDS.find((b) => b.id === p.background.id) ?? BACKGROUNDS[0];
     expect(() => bg.css(p.background.color ?? bg.color, false)).not.toThrow();
   });
+
+  it('the lo-fi tune: random by default and for prefs saved before the choice; a tune survives a round trip', () => {
+    expect(defaultPrefs().sound.lofiTrack).toBe('random');
+    const old = { sound: { enabled: true, master: 0.5, ambient: { rain: 0, cafe: 0, lofi: 0.4 } } };
+    expect(normalizePrefs(old).sound.lofiTrack).toBe('random');
+    expect(normalizePrefs(old).sound.ambient.lofi).toBe(0.4);
+    for (const id of LOFI_TRACK_IDS) {
+      const stored = { ...defaultPrefs(), sound: { ...defaultPrefs().sound, lofiTrack: id } };
+      expect(normalizePrefs(JSON.parse(JSON.stringify(stored))).sound.lofiTrack).toBe(id);
+    }
+    expect(normalizePrefs({ sound: { lofiTrack: 'random' } }).sound.lofiTrack).toBe('random');
+  });
+
+  it.each([['an unknown tune', 'jazz'], ['another case', 'Nap'], ['a number', 3], ['null', null], ['an object', { id: 'nap' }], ['an array', ['nap']]])(
+    'the lo-fi tune: %s is random, the rest of sound is kept',
+    (_name, lofiTrack) => {
+      const p = normalizePrefs({ sound: { master: 0.3, lofiTrack } });
+      expect(p.sound.lofiTrack).toBe('random');
+      expect(p.sound.master).toBe(0.3);
+    },
+  );
 
   it('drops only the bad parts and keeps the rest', () => {
     const p = normalizePrefs({ theme: 'dark', sound: null, background: { id: 'night', color: 5 }, defaultGoal: 3 });

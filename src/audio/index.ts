@@ -86,6 +86,7 @@ export function connectAudio(): () => void {
       // A fresh start only: not a resume from pause, and not a session that was already running
       // when the app loaded.
       if (owner && before?.ready && before.status === 'idle' && running && now.phase === 'focus') engine.play('bell');
+      engine.setFocusSession(now.phase === 'focus' ? app.timer.session_id : null);
       engine.setAmbientActive(owner && running && now.phase === 'focus');
       engine.setTickTarget(owner && running ? now.endsAt : null);
     },

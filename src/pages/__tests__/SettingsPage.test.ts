@@ -65,6 +65,7 @@ const permissionRef = ref('default');
 
 import { __resetCommitForTests } from '@/commit';
 import { installDialogPolyfill } from '@/components/__tests__/dialogPolyfill';
+import { LOFI_TRACK_IDS } from '@/audio/lofi-tracks';
 import { t } from '@/i18n';
 import { defaultPrefs } from '@/prefs';
 import SettingsPage from '@/pages/SettingsPage.vue';
@@ -206,7 +207,57 @@ describe('SettingsPage — goal, sounds, appearance', () => {
     await wrapper.find(tid('preview-cafe')).trigger('click');
     await flushPromises();
     expect(mocks.audio.previewAmbient).toHaveBeenCalledWith('cafe');
-    expect(mocks.audio.unlock).toHaveBeenCalledTimes(4);
+    await wrapper.find(tid('preview-lofi')).trigger('click');
+    await flushPromises();
+    expect(mocks.audio.previewAmbient).toHaveBeenLastCalledWith('lofi');
+    expect(mocks.audio.unlock).toHaveBeenCalledTimes(5);
+  });
+
+  it('offers the lo-fi tune under the ambient rows: «A caso» first, then the six tunes', () => {
+    const wrapper = mount(SettingsPage);
+    const select = wrapper.find<HTMLSelectElement>(tid('lofi-track'));
+    expect(select.exists()).toBe(true);
+    const options = select.findAll('option');
+    expect(options.map((o) => o.element.value)).toEqual(['random', ...LOFI_TRACK_IDS]);
+    expect(options.map((o) => o.text())).toEqual([
+      t.settings.sound.lofiRandom, ...LOFI_TRACK_IDS.map((id) => t.settings.sound.lofiTracks[id]),
+    ]);
+    expect(select.element.value).toBe('random');
+    // Named by its row's label and described by the note.
+    const labelledby = select.attributes('aria-labelledby')!;
+    expect(wrapper.element.querySelector(`[id="${labelledby}"]`)?.textContent).toBe(t.settings.sound.lofiTrack);
+    const describedby = select.attributes('aria-describedby')!;
+    expect(wrapper.element.querySelector(`[id="${describedby}"]`)?.textContent).toBe(t.settings.sound.lofiTrackHint);
+    // It comes after the Lofi slider.
+    const html = wrapper.html();
+    expect(html.indexOf('data-testid="volume-lofi"')).toBeLessThan(html.indexOf('data-testid="lofi-track"'));
+  });
+
+  it('saves the lo-fi tune with the rest of the sound prefs, and shows a saved one', async () => {
+    const wrapper = mount(SettingsPage);
+    await wrapper.find(tid('lofi-track')).setValue('blanket');
+    await flushPromises();
+    expect(savePrefs).toHaveBeenLastCalledWith({ sound: { ...defaultPrefs().sound, lofiTrack: 'blanket' } });
+    expect(wrapper.find<HTMLSelectElement>(tid('lofi-track')).element.value).toBe('blanket');
+    await wrapper.find(tid('lofi-track')).setValue('random');
+    await flushPromises();
+    expect(savePrefs).toHaveBeenLastCalledWith({ sound: { ...defaultPrefs().sound, lofiTrack: 'random' } });
+  });
+
+  it('prefs saved before the choice show «A caso»', () => {
+    const { lofiTrack: _dropped, ...old } = defaultPrefs().sound;
+    state.prefs.sound = old as typeof state.prefs.sound;
+    const wrapper = mount(SettingsPage);
+    expect(wrapper.find<HTMLSelectElement>(tid('lofi-track')).element.value).toBe('random');
+  });
+
+  it('a slider keeps the chosen tune when it saves', async () => {
+    state.prefs.sound = { ...defaultPrefs().sound, lofiTrack: 'nap' };
+    const wrapper = mount(SettingsPage);
+    await wrapper.find(`${tid('volume-lofi')} input`).setValue('30');
+    expect(savePrefs).toHaveBeenLastCalledWith({
+      sound: { ...defaultPrefs().sound, lofiTrack: 'nap', ambient: { rain: 0, cafe: 0, lofi: 0.3 } },
+    });
   });
 
   it('saves theme and motion from the segmented groups', async () => {

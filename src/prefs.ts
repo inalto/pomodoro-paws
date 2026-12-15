@@ -1,5 +1,6 @@
 // Defaults and normalization for UI preferences (stored by the core as an opaque blob).
 import { defaultEventSounds, eventSoundsPrefs } from '@/audio/event-sounds';
+import { DEFAULT_LOFI_CHOICE, lofiChoicePref } from '@/audio/lofi-tracks';
 import { BUNDLED_MEOW_IDS } from '@/audio/meow-ids';
 import { normalizeImportedCharacters } from '@/characters/transfer';
 import type { AppearancePrefs, CharacterConfig, MeowSet, MiniPrefs, Prefs, UpdatePrefs } from '@/types';
@@ -18,6 +19,7 @@ export function defaultPrefs(): Prefs {
       meow: true,
       tick: false,
       ambient: { rain: 0, cafe: 0, lofi: 0 },
+      lofiTrack: DEFAULT_LOFI_CHOICE,
       meowSet: defaultMeowSet(),
       eventSounds: defaultEventSounds(),
     },
@@ -178,6 +180,8 @@ function normalize(raw: unknown): Prefs {
   p.sound.meowSet = meowSetPrefs(isObject(stored.sound) ? stored.sound.meowSet : undefined);
   // Strings, which the generic merge would take whatever they say.
   p.sound.eventSounds = eventSoundsPrefs(isObject(stored.sound) ? stored.sound.eventSounds : undefined);
+  // A tune that does not exist (a newer version's, a hand edit) is 'random'.
+  p.sound.lofiTrack = lofiChoicePref(isObject(stored.sound) ? stored.sound.lofiTrack : undefined);
 
   // Free-form leaves (ids, colours, maps keyed by the user's choices) are read from the stored
   // value one by one: the generic merge cannot know what a valid one looks like.

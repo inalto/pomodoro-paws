@@ -24,6 +24,20 @@ Si trovano in **Impostazioni → Suoni**.
 Accanto ai due suoni di inizio e fine sessione e al tick c'è un pulsante **Prova**, e accanto a ogni suono d'ambiente un
 pulsante **Ascolta**, per sentirli senza far partire il timer.
 
+Sotto il cursore **Lofi** c'è **Brano lofi**, per scegliere quale brano suona: **A caso** (predefinito)
+oppure uno dei sei: **Sul divano**, **Fusa notturne**, **Gatto alla finestra**, **Coperta di lana**,
+**Baffi al sole**, **Pisolino**. Sono brani diversi per tempo, tonalità e accordi; **Pisolino**,
+per esempio, è in minore e **Coperta di lana** non ha batteria. Non sono registrazioni: li
+genera l'app stessa mentre suonano, con il Web Audio, e ogni battuta è suonata di nuovo (le
+melodie variano). Il volume è sempre quello del cursore **Lofi**.
+
+- Con **A caso**, ogni volta che il Lofi parte (all'inizio di un focus, o con **Ascolta**) l'app
+  sceglie un brano, mai lo stesso dell'ultima volta finché l'app resta aperta. Durante un focus il
+  brano non cambia. Premendo di nuovo **Ascolta** con **A caso**, se sta suonando solo l'anteprima,
+  se ne sceglie un altro.
+- Con un brano scelto suona sempre quello. Se cambi scelta mentre il Lofi suona, il nuovo brano
+  entra con una dissolvenza e quello vecchio sfuma. **Ascolta** fa sentire il brano scelto.
+
 Come si comportano:
 
 - Il suono d'inizio (di solito la campana) suona quando un focus parte da fermo. Non suona quando riprendi dopo una pausa. Se un

@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, unref } from 'vue';
 import { audio, type SoundId } from '@/audio';
+import { LOFI_TRACK_IDS, lofiChoicePref } from '@/audio/lofi-tracks';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import CustomSounds from '@/components/CustomSounds.vue';
 import EventSounds from '@/components/EventSounds.vue';
@@ -20,7 +21,7 @@ import { defaultMiniPrefs } from '@/prefs';
 import { app, call, refresh } from '@/stores/app';
 import { toast } from '@/toast';
 import { exportHistory, pickImportFile } from '@/transfer';
-import type { AmbientId, MiniPrefs, MotionChoice, Prefs, Settings, SoundPrefs, ThemeChoice } from '@/types';
+import type { AmbientId, LofiChoice, MiniPrefs, MotionChoice, Prefs, Settings, SoundPrefs, ThemeChoice } from '@/types';
 import { updates, updatesSupported, updateState } from '@/updates';
 
 const s = t.settings;
@@ -77,6 +78,25 @@ function saveAmbient(id: AmbientId, level: number) {
 async function trySound(id: SoundId) {
   await audio.unlock();
   audio.play(id, true);
+}
+
+/** The tune of the lo-fi bed: 'random' (the default, also for prefs saved before the choice) or one. */
+const lofiChoice = computed<LofiChoice>(() => lofiChoicePref(app.prefs.sound.lofiTrack));
+const lofiOptions: { value: LofiChoice; label: string }[] = [
+  { value: 'random', label: s.sound.lofiRandom },
+  ...LOFI_TRACK_IDS.map((id) => ({ value: id, label: s.sound.lofiTracks[id] })),
+];
+
+async function chooseLofi(event: Event) {
+  const select = event.target as HTMLSelectElement;
+  const value = lofiChoicePref(select.value);
+  if (value !== select.value) return;
+  const ok = await commitPrefs({ sound: { ...app.prefs.sound, ambient: { ...app.prefs.sound.ambient }, lofiTrack: value } });
+  if (!ok) {
+    // The store put the old value back; the select still shows the new one.
+    await nextTick();
+    select.value = lofiChoice.value;
+  }
 }
 
 async function tryAmbient(id: AmbientId) {
@@ -407,6 +427,19 @@ async function clearHistory() {
           </button>
         </div>
       </SettingRow>
+
+      <SettingRow v-slot="{ labelId, hintId }" :label="s.sound.lofiTrack" :hint="s.sound.lofiTrackHint">
+        <select
+          class="select lofi-select"
+          data-testid="lofi-track"
+          :aria-labelledby="labelId"
+          :aria-describedby="hintId"
+          :value="lofiChoice"
+          @change="chooseLofi"
+        >
+          <option v-for="option in lofiOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+        </select>
+      </SettingRow>
     </section>
 
     <section class="card section" aria-labelledby="set-notifications">
@@ -700,6 +733,10 @@ async function clearHistory() {
 }
 .ambient-control > .btn {
   flex: none;
+}
+.lofi-select {
+  width: auto;
+  max-width: min(16rem, 100%);
 }
 
 /* Switch: a native checkbox drawn as a track with a knob. */

@@ -1,4 +1,4 @@
-import type { AmbientId, ImportReport, MotionChoice, ThemeChoice } from '@/types';
+import type { AmbientId, ImportReport, LofiTrackId, MotionChoice, ThemeChoice } from '@/types';
 
 const sessions = (n: number) => (n === 1 ? '1 sessione' : `${n} sessioni`);
 /** Milliseconds as Italian seconds with one decimal: 1200 → "1,2". */
@@ -50,6 +50,17 @@ export const settings = {
     ambientTitle: 'Suoni d’ambiente',
     ambientNote: 'L’ambiente suona solo durante il focus. Porta un cursore a zero per spegnerlo.',
     ambient: { rain: 'Pioggia', cafe: 'Caffè', lofi: 'Lofi' } satisfies Record<AmbientId, string>,
+    lofiTrack: 'Brano lofi',
+    lofiRandom: 'A caso',
+    lofiTrackHint: 'Con «A caso» ogni focus ha un brano diverso.',
+    lofiTracks: {
+      sofa: 'Sul divano',
+      purr: 'Fusa notturne',
+      window: 'Gatto alla finestra',
+      blanket: 'Coperta di lana',
+      whiskers: 'Baffi al sole',
+      nap: 'Pisolino',
+    } satisfies Record<LofiTrackId, string>,
     preview: 'Ascolta',
     previewLabel: (name: string) => `Ascolta un’anteprima: ${name}`,
     volumeValue: (percent: number) => (percent === 0 ? 'Spento' : `${percent}%`),
