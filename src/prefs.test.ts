@@ -250,34 +250,34 @@ describe('normalizePrefs: update preferences', () => {
 
 describe('normalizePrefs: see-through windows', () => {
   it('defaults to both windows as they always looked (opaque)', () => {
-    expect(defaultPrefs().appearance).toEqual({ appOpacity: 100, miniOpacity: 100 });
+    expect(defaultPrefs().appearance).toEqual({ appOpacity: 100, miniOpacity: 100, accent: null, accentShort: null, accentLong: null });
     // Prefs saved by a version without the option.
-    expect(normalizePrefs({ theme: 'dark' }).appearance).toEqual({ appOpacity: 100, miniOpacity: 100 });
+    expect(normalizePrefs({ theme: 'dark' }).appearance).toEqual({ appOpacity: 100, miniOpacity: 100, accent: null, accentShort: null, accentLong: null });
   });
 
   it('keeps whole percentages inside their ranges', () => {
-    expect(normalizePrefs({ appearance: { appOpacity: 30, miniOpacity: 0 } }).appearance).toEqual({ appOpacity: 30, miniOpacity: 0 });
-    expect(normalizePrefs({ appearance: { appOpacity: 72.6, miniOpacity: 44.4 } }).appearance).toEqual({ appOpacity: 73, miniOpacity: 44 });
+    expect(normalizePrefs({ appearance: { appOpacity: 30, miniOpacity: 0, accent: null, accentShort: null, accentLong: null } }).appearance).toEqual({ appOpacity: 30, miniOpacity: 0, accent: null, accentShort: null, accentLong: null });
+    expect(normalizePrefs({ appearance: { appOpacity: 72.6, miniOpacity: 44.4, accent: null, accentShort: null, accentLong: null } }).appearance).toEqual({ appOpacity: 73, miniOpacity: 44, accent: null, accentShort: null, accentLong: null });
     // The app never goes below 30 %; neither goes past 100 % or below 0 %.
-    expect(normalizePrefs({ appearance: { appOpacity: 0, miniOpacity: -5 } }).appearance).toEqual({ appOpacity: 30, miniOpacity: 0 });
-    expect(normalizePrefs({ appearance: { appOpacity: 250, miniOpacity: 1e9 } }).appearance).toEqual({ appOpacity: 100, miniOpacity: 100 });
+    expect(normalizePrefs({ appearance: { appOpacity: 0, miniOpacity: -5 } }).appearance).toEqual({ appOpacity: 30, miniOpacity: 0, accent: null, accentShort: null, accentLong: null });
+    expect(normalizePrefs({ appearance: { appOpacity: 250, miniOpacity: 1e9, accent: null, accentShort: null, accentLong: null } }).appearance).toEqual({ appOpacity: 100, miniOpacity: 100, accent: null, accentShort: null, accentLong: null });
   });
 
   it.each([
     ['null', null],
     ['an array', [40, 0]],
     ['a string', '40'],
-    ['values of the wrong type', { appOpacity: '40', miniOpacity: null }],
-    ['values that are not numbers', { appOpacity: Number.NaN, miniOpacity: Infinity }],
+    ['values of the wrong type', { appOpacity: '40', miniOpacity: null, accent: null, accentShort: null, accentLong: null }],
+    ['values that are not numbers', { appOpacity: Number.NaN, miniOpacity: Infinity, accent: null, accentShort: null, accentLong: null }],
     ['nested objects', { appOpacity: { value: 40 }, miniOpacity: [0] }],
   ])('a damaged value (%s) means opaque, never see-through', (_name, raw) => {
     const p = normalizePrefs({ appearance: raw });
     expectValid(p);
-    expect(p.appearance).toEqual({ appOpacity: 100, miniOpacity: 100 });
+    expect(p.appearance).toEqual({ appOpacity: 100, miniOpacity: 100, accent: null, accentShort: null, accentLong: null });
   });
 
   it('keeps one valid field when the other is damaged', () => {
-    expect(normalizePrefs({ appearance: { appOpacity: 50, miniOpacity: 'x' } }).appearance).toEqual({ appOpacity: 50, miniOpacity: 100 });
+    expect(normalizePrefs({ appearance: { appOpacity: 50, miniOpacity: 'x' } }).appearance).toEqual({ appOpacity: 50, miniOpacity: 100, accent: null, accentShort: null, accentLong: null });
   });
 });
 

@@ -71,6 +71,20 @@ Linux; quello della finestra principale **solo su Windows**. Nel browser e nelle
 blocco non compare (una pagina web non può essere trasparente, e dietro un telefono non c'è un
 desktop).
 
+**Lo sfondo nella mini-finestra.** Il riquadro della mini-finestra ha lo stesso sfondo scelto qui,
+con la stessa tinta, ovunque ci sia la mini-finestra.
+
+### Colori d'accento
+
+In **Personalizza → Colori d'accento** scegli il colore di pulsanti, quadrante e segni: uno per il
+**Focus**, uno per la **Pausa breve** e uno per la **Pausa lunga**. Ogni riga ha otto colori
+suggeriti (il primo è quello di serie) e **Colore libero** per sceglierne uno qualsiasi.
+**Ripristina i colori** riporta tutti e tre a quelli di serie.
+
+Il colore scelto dà la tinta: l'app lo scurisce o lo schiarisce quanto serve perché testi e
+pulsanti restino leggibili, nel tema chiaro e in quello scuro. Per questo un giallo chiaro diventa
+un ocra nel tema chiaro. La scelta vale anche nella mini-finestra.
+
 **Leggibilità.** Un'area semitrasparente sopra un desktop qualsiasi mostra un colore compreso fra
 «la superficie sopra il nero» e «la superficie sopra il bianco», perché ogni pixel del desktop sta
 fra i due. Per questo tutto ciò che porta testo resta almeno al 92 % di opacità: con quel minimo

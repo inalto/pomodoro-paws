@@ -211,13 +211,13 @@ describe('TranslucencyControls', () => {
   it('saves at once, keeps the other value, and shows the new one', async () => {
     const w = mount(TranslucencyControls, { props: { support: { app: true, mini: true } } });
     await w.get(tid('appOpacity')).setValue('40');
-    expect(savePrefs).toHaveBeenLastCalledWith({ appearance: { appOpacity: 40, miniOpacity: 100 } });
+    expect(savePrefs).toHaveBeenLastCalledWith({ appearance: { appOpacity: 40, miniOpacity: 100, accent: null, accentShort: null, accentLong: null } });
     await nextTick();
     expect(w.get(tid('appOpacity-value')).text()).toBe('40%');
     expect(w.get(tid('appOpacity')).attributes('aria-valuetext')).toBe('40%');
 
     await w.get(tid('miniOpacity')).setValue('0');
-    expect(savePrefs).toHaveBeenLastCalledWith({ appearance: { appOpacity: 40, miniOpacity: 0 } });
+    expect(savePrefs).toHaveBeenLastCalledWith({ appearance: { appOpacity: 40, miniOpacity: 0, accent: null, accentShort: null, accentLong: null } });
   });
 });
 
@@ -256,21 +256,21 @@ describe('useTranslucency: what <html> gets', () => {
   it('the background opacity, and surfaces held at the floor, live as the preference changes', async () => {
     platform(true, UA.windows);
     const w = host();
-    state.prefs.appearance = { appOpacity: 40, miniOpacity: 100 };
+    state.prefs.appearance = { appOpacity: 40, miniOpacity: 100, accent: null, accentShort: null, accentLong: null };
     await nextTick();
     expect(root().dataset.translucent).toBe('true');
     expect(root().style.getPropertyValue('--pk-bg-opacity')).toBe('0.4');
     expect(root().style.getPropertyValue('--pk-surface-mix')).toBe(`${SURFACE_FLOOR}%`);
 
-    state.prefs.appearance = { appOpacity: 95, miniOpacity: 100 };
+    state.prefs.appearance = { appOpacity: 95, miniOpacity: 100, accent: null, accentShort: null, accentLong: null };
     await nextTick();
     expect(root().style.getPropertyValue('--pk-surface-mix')).toBe('95%');
 
-    state.prefs.appearance = { appOpacity: 100, miniOpacity: 100 };
+    state.prefs.appearance = { appOpacity: 100, miniOpacity: 100, accent: null, accentShort: null, accentLong: null };
     await nextTick();
     expect(root().dataset.translucent).toBeUndefined();
 
-    state.prefs.appearance = { appOpacity: 50, miniOpacity: 100 };
+    state.prefs.appearance = { appOpacity: 50, miniOpacity: 100, accent: null, accentShort: null, accentLong: null };
     await nextTick();
     close(w);
     expect(root().dataset.translucent, 'cleaned up with its window').toBeUndefined();
@@ -282,20 +282,20 @@ describe('useTranslucency: what <html> gets', () => {
     await flushPromises();
     expect(webview.setBackgroundColor, 'the host already painted it opaque').not.toHaveBeenCalled();
 
-    state.prefs.appearance = { appOpacity: 70, miniOpacity: 100 };
+    state.prefs.appearance = { appOpacity: 70, miniOpacity: 100, accent: null, accentShort: null, accentLong: null };
     await flushPromises();
     expect(webview.setBackgroundColor).toHaveBeenLastCalledWith([0, 0, 0, 0]);
-    state.prefs.appearance = { appOpacity: 40, miniOpacity: 100 };
+    state.prefs.appearance = { appOpacity: 40, miniOpacity: 100, accent: null, accentShort: null, accentLong: null };
     await flushPromises();
     expect(webview.setBackgroundColor, 'once per change of state, not per step').toHaveBeenCalledTimes(1);
 
-    state.prefs.appearance = { appOpacity: 100, miniOpacity: 100 };
+    state.prefs.appearance = { appOpacity: 100, miniOpacity: 100, accent: null, accentShort: null, accentLong: null };
     await flushPromises();
     expect(webview.setBackgroundColor).toHaveBeenLastCalledWith([0xfb, 0xf3, 0xe6, 255]);
   });
 
   it('never touches the webview where the main window is not see-through', async () => {
-    state.prefs.appearance = { appOpacity: 30, miniOpacity: 0 };
+    state.prefs.appearance = { appOpacity: 30, miniOpacity: 0, accent: null, accentShort: null, accentLong: null };
     for (const [tauri, ua] of [[false, UA.windows], [true, UA.mac], [true, UA.linux], [true, UA.android]] as const) {
       platform(tauri, ua);
       host();
@@ -308,7 +308,7 @@ describe('useTranslucency: what <html> gets', () => {
     // The mini window runs the same App (route #/mini, `active` false). Its webview must stay as
     // the host built it, transparent; Windows refuses the call there anyway (capabilities).
     platform(true, UA.windows);
-    state.prefs.appearance = { appOpacity: 30, miniOpacity: 0 };
+    state.prefs.appearance = { appOpacity: 30, miniOpacity: 0, accent: null, accentShort: null, accentLong: null };
     const w = host(ref(false));
     await flushPromises();
     state.prefs.theme = 'dark';
@@ -326,7 +326,7 @@ describe('useTranslucency: what <html> gets', () => {
     state.prefs.theme = 'dark';
     await flushPromises();
     expect(webview.setBackgroundColor).toHaveBeenLastCalledWith([0x24, 0x1f, 0x1b, 255]);
-    state.prefs.appearance = { appOpacity: 50, miniOpacity: 100 };
+    state.prefs.appearance = { appOpacity: 50, miniOpacity: 100, accent: null, accentShort: null, accentLong: null };
     await flushPromises();
     expect(webview.setBackgroundColor).toHaveBeenLastCalledWith([0, 0, 0, 0]);
     close(w);
@@ -335,7 +335,7 @@ describe('useTranslucency: what <html> gets', () => {
   });
 
   it('does nothing where the main window is opaque, nor in the mini window', async () => {
-    state.prefs.appearance = { appOpacity: 30, miniOpacity: 0 };
+    state.prefs.appearance = { appOpacity: 30, miniOpacity: 0, accent: null, accentShort: null, accentLong: null };
     for (const [tauri, ua] of [[false, UA.windows], [true, UA.mac], [true, UA.android]] as const) {
       platform(tauri, ua);
       const w = host();
@@ -373,7 +373,7 @@ describe('MiniPage: the panel', () => {
 
   it('fades to the chosen opacity, with the time on a plate at the floor', async () => {
     platform(true, UA.mac);
-    state.prefs.appearance = { appOpacity: 100, miniOpacity: 0 };
+    state.prefs.appearance = { appOpacity: 100, miniOpacity: 0, accent: null, accentShort: null, accentLong: null };
     const w = mount(MiniPage);
     expect(card(w).classes()).toContain('is-translucent');
     const style = (card(w).element as HTMLElement).style;
@@ -382,12 +382,12 @@ describe('MiniPage: the panel', () => {
     expect(w.get('[data-test="mini-readout"]').find('[data-test="mini-time"]').exists()).toBe(true);
 
     // Above the floor the plate follows the panel.
-    state.prefs.appearance = { appOpacity: 100, miniOpacity: 95 };
+    state.prefs.appearance = { appOpacity: 100, miniOpacity: 95, accent: null, accentShort: null, accentLong: null };
     await nextTick();
     expect(style.getPropertyValue('--pk-panel')).toBe('0.95');
     expect(style.getPropertyValue('--pk-readout')).toBe('0.95');
 
-    state.prefs.appearance = { appOpacity: 100, miniOpacity: 100 };
+    state.prefs.appearance = { appOpacity: 100, miniOpacity: 100, accent: null, accentShort: null, accentLong: null };
     await nextTick();
     expect(card(w).classes()).not.toContain('is-translucent');
     w.unmount();
@@ -400,12 +400,12 @@ describe('MiniPage: the panel', () => {
     const sfc = readFileSync(resolve(process.cwd(), 'src/pages/MiniPage.vue'), 'utf8');
     const css = sfc.slice(sfc.indexOf('<style')).replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).not.toMatch(/color-mix\(/);
-    expect(css).toMatch(/opacity: var\(--pk-panel\);/);
+    expect(css).toMatch(/opacity: var\(--pk-panel, 1\);/);
     expect(css).toMatch(/opacity: var\(--pk-readout\);/);
   });
 
   it('stays opaque in the browser Picture-in-Picture window and in the browser build', () => {
-    state.prefs.appearance = { appOpacity: 100, miniOpacity: 20 };
+    state.prefs.appearance = { appOpacity: 100, miniOpacity: 20, accent: null, accentShort: null, accentLong: null };
     platform(true, UA.windows);
     const pip = mount(MiniPage, { props: { pip: true } });
     expect(card(pip).classes()).not.toContain('is-translucent');

@@ -130,7 +130,7 @@ for (const theme of ['light', 'dark'] as const) {
       const readout = document.querySelector('[data-test="mini-readout"]')!;
       return {
         card: getComputedStyle(card).backgroundColor,
-        panel: getComputedStyle(card, '::before').opacity,
+        panel: getComputedStyle(document.querySelector('[data-test="mini-panel"]')!).opacity,
         plate: getComputedStyle(readout, '::before').opacity,
       };
     });

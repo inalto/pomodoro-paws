@@ -157,6 +157,13 @@ export const customize = {
     resetTint: 'Ripristina tinta',
   },
 
+  accent: {
+    title: 'Colori d’accento',
+    hint: 'Il colore di pulsanti, quadrante e segni, uno per il focus e uno per ciascuna pausa. Il colore scelto viene scurito o schiarito quanto serve perché i testi restino leggibili.',
+    slots: { accent: 'Focus', accentShort: 'Pausa breve', accentLong: 'Pausa lunga' },
+    reset: 'Ripristina i colori',
+  },
+
   /** See-through backgrounds (desktop app only). */
   translucency: {
     title: 'Trasparenza',
@@ -164,7 +171,7 @@ export const customize = {
     app: 'Opacità dello sfondo dell’app',
     appHint: 'Le schede con i testi restano quasi piene.',
     mini: 'Opacità del riquadro della mini finestra',
-    miniHint: 'A 0% restano solo il personaggio e il tempo.',
+    miniHint: 'Il riquadro ha lo stesso sfondo dell’app. A 0% restano solo il personaggio e il tempo.',
     /** Readout and spoken value of a slider. */
     value: (percent: number) => (percent >= 100 ? `${percent}%, opaco` : `${percent}%`),
   },

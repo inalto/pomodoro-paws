@@ -75,6 +75,21 @@ the starting value.
 Linux; the main window's slider **only on Windows**. In the browser and in the phone apps the block
 is not shown (a web page cannot be transparent, and a phone has no desktop behind it).
 
+**The background in the mini window.** The mini window's panel wears the same background chosen
+here, with the same tint, wherever the mini window exists.
+
+### Accent colours
+
+In **Personalizza → Colori d'accento** (accent colours) you choose the colour of buttons, dial and
+marks: one for **Focus**, one for **Pausa breve** (short break) and one for **Pausa lunga** (long
+break). Each row has eight suggested colours (the first is the built-in one) and **Colore libero**
+(free colour) to pick any other. **Ripristina i colori** (reset colours) brings all three back to
+the built-in ones.
+
+The colour you pick gives the hue: the app darkens or lightens it as much as needed for text and
+buttons to stay readable, in the light and in the dark theme. That is why a light yellow becomes an
+ochre in the light theme. The choice also applies in the mini window.
+
 **Legibility.** A translucent area over any desktop shows a colour somewhere between "the surface
 over black" and "the surface over white", because every desktop pixel lies between the two. So
 everything that carries text stays at least 92 % opaque: at that minimum every text colour, in both

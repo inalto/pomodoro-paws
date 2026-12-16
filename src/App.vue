@@ -20,11 +20,14 @@ import { app, initApp, onEvent, pause, reset, resume, skip, skipDiscardsWork, st
 import { toast } from '@/toast';
 import { installUpdates } from '@/updates';
 import { useTranslucency } from '@/translucency';
+import { useAccent } from '@/accent';
 
 const route = useRoute();
 const router = useRouter();
 
 const { isDark } = useTheme();
+// The picked accent colour, in the main window and in the mini window alike.
+useAccent();
 useDocumentTitle();
 useNotifications();
 

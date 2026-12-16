@@ -57,7 +57,7 @@ export function meowSetPrefs(raw: unknown): MeowSet {
 
 /** Both windows look exactly as they always did: nothing shows through. */
 export function defaultAppearancePrefs(): AppearancePrefs {
-  return { appOpacity: APP_OPACITY.default, miniOpacity: MINI_OPACITY.default };
+  return { appOpacity: APP_OPACITY.default, miniOpacity: MINI_OPACITY.default, accent: null, accentShort: null, accentLong: null };
 }
 
 /** The mini window stays on top and follows the user everywhere. */
@@ -85,11 +85,26 @@ function percent(raw: unknown, range: { min: number; max: number; default: numbe
   return Math.min(range.max, Math.max(range.min, Math.round(raw)));
 }
 
+/** The built-in accent of each phase (the light theme's tokens): what "no choice" looks like. */
+export const DEFAULT_ACCENTS = { focus: '#c42b28', short_break: '#36578f', long_break: '#0b6870' } as const;
+export const DEFAULT_ACCENT = DEFAULT_ACCENTS.focus;
+
+/** A stored accent: `#rrggbb` in lower case, or null (the built-in colours) for anything else,
+ *  the built-in colour of that phase included. */
+export function accentPref(raw: unknown, builtIn: string = DEFAULT_ACCENT): string | null {
+  if (typeof raw !== 'string' || !/^#[0-9a-f]{6}$/i.test(raw.trim())) return null;
+  const hex = raw.trim().toLowerCase();
+  return hex === builtIn ? null : hex;
+}
+
 function appearancePrefs(raw: unknown): AppearancePrefs {
   const stored = isObject(raw) ? raw : {};
   return {
     appOpacity: percent(stored.appOpacity, APP_OPACITY),
     miniOpacity: percent(stored.miniOpacity, MINI_OPACITY),
+    accent: accentPref(stored.accent),
+    accentShort: accentPref(stored.accentShort, DEFAULT_ACCENTS.short_break),
+    accentLong: accentPref(stored.accentLong, DEFAULT_ACCENTS.long_break),
   };
 }
 

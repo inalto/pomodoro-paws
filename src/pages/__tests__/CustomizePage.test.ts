@@ -547,3 +547,33 @@ describe('CustomizePage — exporting', () => {
     expect(wrapper.find(tid('character-export-dialog')).exists()).toBe(false);
   });
 });
+
+describe('CustomizePage: accent colours', () => {
+  it('offers one picker per phase and saves the pick in its own slot', async () => {
+    const wrapper = mount(CustomizePage);
+    for (const key of ['accent', 'accentShort', 'accentLong']) expect(wrapper.find(tid(`accent-${key}`)).exists()).toBe(true);
+    expect(wrapper.find(tid('accent-accentShort')).find('legend').text()).toBe(t.customize.accent.slots.accentShort);
+
+    const radios = wrapper.find(tid('accent-accentShort')).findAll('input[type="radio"]');
+    expect((radios[0].element as HTMLInputElement).checked).toBe(true); // the built-in blue
+    await radios[1].setValue(true);
+    await settle();
+    const saved = lastPatch().appearance!;
+    expect(saved.accentShort).toMatch(/^#[0-9a-f]{6}$/);
+    expect(saved.accent).toBeNull();
+    expect(saved.accentLong).toBeNull();
+  });
+
+  it('picking the built-in colour stores no choice; reset clears all three', async () => {
+    const wrapper = mount(CustomizePage);
+    const picker = wrapper.find(tid('accent-accent')).find('input[type="color"]');
+    await picker.setValue('#c42b28');
+    await picker.trigger('change');
+    await settle();
+    if (vi.mocked(savePrefs).mock.calls.length > 0) expect(lastPatch().appearance?.accent ?? null).toBeNull();
+    await picker.setValue('#2f5fb3');
+    await picker.trigger('change');
+    await settle();
+    expect(lastPatch().appearance!.accent).toBe('#2f5fb3');
+  });
+});

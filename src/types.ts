@@ -311,6 +311,12 @@ export interface AppearancePrefs {
   /** Mini window: opacity of the square panel behind the character, an integer percentage, 0..100
    *  (100 = the opaque panel it has always had; 0 = only the character and the time). */
   miniOpacity: number;
+  /** The accent colour picked in Personalizza, `#rrggbb`, or null for the built-in colours. It is
+   *  the hue only: the tokens are derived from it at fixed luminances (src/accent.ts). */
+  accent: string | null;
+  /** The same for the short and for the long break; null = the built-in blue and teal. */
+  accentShort: string | null;
+  accentLong: string | null;
 }
 
 /** Desktop app: what the update notice remembers. */

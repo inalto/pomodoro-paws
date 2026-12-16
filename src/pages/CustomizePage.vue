@@ -34,12 +34,14 @@ import CharacterView from '@/components/CharacterView.vue';
 import ColorSwatches from '@/components/ColorSwatches.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import TranslucencyControls from '@/components/TranslucencyControls.vue';
+import { ACCENT_SLOTS, DEFAULT_ACCENTS, accentPref, accentPresets, type AccentKey } from '@/accent';
+import { defaultAppearancePrefs } from '@/prefs';
 import VariantPicker from '@/components/VariantPicker.vue';
 import { t } from '@/i18n';
 import { commitPrefs } from '@/commit';
 import { app } from '@/stores/app';
 import { toast } from '@/toast';
-import type { BackgroundPrefs, CharacterConfig, CharacterState, Prefs } from '@/types';
+import type { BackgroundPrefs, CharacterConfig, CharacterState, Phase, Prefs } from '@/types';
 
 const c = t.customize;
 const tr = t.customize.transfer;
@@ -210,6 +212,25 @@ function exported(fileName: string) {
 function saveBackground(background: BackgroundPrefs) {
   void commitPrefs({ background: { id: background.id, color: background.color } });
 }
+
+// --- Accent ----------------------------------------------------------------
+
+const accents = computed(() => ACCENT_SLOTS.map((slot) => ({
+  ...slot,
+  value: app.prefs.appearance?.[slot.key] ?? DEFAULT_ACCENTS[slot.phase],
+  presets: accentPresets(slot.phase),
+})));
+const accentsChanged = computed(() => ACCENT_SLOTS.some((slot) => (app.prefs.appearance?.[slot.key] ?? null) !== null));
+
+function saveAccent(key: AccentKey, phase: Phase, color: string) {
+  const appearance = app.prefs.appearance ?? defaultAppearancePrefs();
+  void commitPrefs({ appearance: { ...appearance, [key]: accentPref(color, DEFAULT_ACCENTS[phase]) } });
+}
+
+function resetAccents() {
+  const appearance = app.prefs.appearance ?? defaultAppearancePrefs();
+  void commitPrefs({ appearance: { ...appearance, accent: null, accentShort: null, accentLong: null } });
+}
 </script>
 
 <template>
@@ -340,6 +361,25 @@ function saveBackground(background: BackgroundPrefs) {
           <h2 id="cus-background" class="section-title">{{ c.background.title }}</h2>
           <BackgroundPicker :model-value="app.prefs.background" :dark="dark" @update:model-value="saveBackground" />
           <TranslucencyControls />
+        </section>
+
+        <section class="card section" aria-labelledby="cus-accent">
+          <h2 id="cus-accent" class="section-title">{{ c.accent.title }}</h2>
+          <p class="muted help">{{ c.accent.hint }}</p>
+          <ColorSwatches
+            v-for="slot in accents"
+            :key="slot.key"
+            :data-testid="`accent-${slot.key}`"
+            :label="c.accent.slots[slot.key]"
+            :model-value="slot.value"
+            :presets="slot.presets"
+            @update:model-value="saveAccent(slot.key, slot.phase, $event)"
+          />
+          <div class="actions">
+            <button type="button" class="btn btn-ghost" data-testid="accent-reset" :disabled="!accentsChanged" @click="resetAccents">
+              {{ c.accent.reset }}
+            </button>
+          </div>
         </section>
       </div>
     </div>

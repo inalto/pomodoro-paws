@@ -7,6 +7,8 @@ import { formatClock } from '@/format';
 import { t } from '@/i18n';
 import { closeMini } from '@/mini';
 import { app, pause, progress, resume, start } from '@/stores/app';
+import { getBackground } from '@/backgrounds';
+import { isDark } from '@/composables/useTheme';
 import { miniOpacityHere, surfaceOpacity } from '@/translucency';
 import type { CharacterState } from '@/types';
 
@@ -30,9 +32,18 @@ let view: Window | null = null;
 let errorTimer: ReturnType<typeof setTimeout> | undefined;
 let leaving = false;
 
-/** Panel opacity (Personalizza → Trasparenza): 100 = the opaque square it has always been. The time
- *  and the phase keep a plate of at least SURFACE_FLOOR, so they stay AA over any desktop. Plain
- *  numbers (0 … 1) for CSS `opacity`, which every WebKit the mini window can run in understands. */
+/** The panel is painted with the page background chosen in Personalizza, the same drawing and tint
+ *  as the main window (its thumbnail version where the full one would not fit a small square).
+ *  Every background keeps the page text AA on top of it (src/backgrounds.ts). */
+const backdrop = computed(() => {
+  const background = getBackground(app.prefs.background.id);
+  const tint = app.prefs.background.color ?? background.color;
+  return (background.preview ?? background.css)(tint, isDark.value);
+});
+
+/** Panel opacity (Personalizza → Trasparenza): 100 = opaque. Below that the time and the phase get
+ *  a plate of at least SURFACE_FLOOR, so they stay AA over any desktop. Plain numbers (0 … 1) for
+ *  CSS `opacity`, which every WebKit the mini window can run in understands. */
 const panel = computed(() => miniOpacityHere(props.pip));
 const panelStyle = computed(() => (panel.value < 100
   ? { '--pk-panel': String(panel.value / 100), '--pk-readout': String(surfaceOpacity(panel.value) / 100) }
@@ -167,6 +178,8 @@ onBeforeUnmount(() => {
       @mousedown="onMouseDown"
       @dblclick="onDoubleClick"
     >
+      <div class="mini-panel" :style="backdrop" data-test="mini-panel" aria-hidden="true" />
+
       <svg class="mini-ring" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
         <rect class="mini-ring-track" x="2.5" y="2.5" width="95" height="95" rx="13.5" />
         <rect
@@ -270,27 +283,35 @@ html.pk-mini-pip body {
   gap: 0.6vmin;
   width: 100vmin;
   height: 100vmin;
-  padding: 6vmin 5vmin 5vmin;
-  border: 1px solid var(--border);
+  /* The edge belongs to the panel layer below; the padding makes room for its pixel. */
+  padding: calc(6vmin + 1px) calc(5vmin + 1px) calc(5vmin + 1px);
   border-radius: 15.5vmin;
-  background: var(--surface);
+  background: transparent;
   overflow: hidden;
   cursor: grab;
+  z-index: 0; /* a stacking context of its own: the panel layer stays under the content */
 }
 .mini-card:active { cursor: grabbing; }
-/* A see-through panel: only the square and its edge fade. They move to a layer of their own under
-   everything else, faded with `opacity` (a plain number in --pk-panel). Not with color-mix(): the
-   mini window runs in the system WebKit on macOS and Linux, and where that is older than color-mix()
-   a background made with it would be dropped altogether, taking the plate below with it. If the
-   number is missing, `opacity` stays 1: the panel is opaque, never gone. The edge moves from the
-   card to the layer, and the padding grows by the same pixel, so nothing inside moves. */
-.mini-card.is-translucent {
-  z-index: 0; /* a stacking context of its own: the layer stays under the content */
-  border-width: 0;
-  padding: calc(6vmin + 1px) calc(5vmin + 1px) calc(5vmin + 1px);
-  background: transparent;
+/* The square and its edge: a layer of their own under everything else, painted with the chosen page
+   background (inline, from src/backgrounds.ts) over the surface colour. When the panel is
+   see-through only this layer fades, with `opacity` (a plain number in --pk-panel). Not with
+   color-mix(): the mini window runs in the system WebKit on macOS and Linux, and where that is
+   older than color-mix() a background made with it would be dropped altogether. If the number is
+   missing, `opacity` stays 1: the panel is opaque, never gone. */
+.mini-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: -1;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: inherit;
+  background-color: var(--surface);
+  opacity: var(--pk-panel, 1);
+  pointer-events: none;
 }
-.mini-card.is-translucent::before,
 .is-translucent .mini-readout::before {
   content: '';
   position: absolute;
@@ -298,15 +319,6 @@ html.pk-mini-pip body {
   box-sizing: border-box;
   background: var(--surface);
   pointer-events: none;
-}
-.mini-card.is-translucent::before {
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  border: 1px solid var(--border);
-  border-radius: inherit;
-  opacity: var(--pk-panel);
 }
 
 /* Time and phase. In a see-through panel they get a plate at least SURFACE_FLOOR opaque (the number
@@ -437,7 +449,7 @@ html.pk-mini-pip body {
 
 @media (forced-colors: active) {
   /* High contrast themes choose their own colours: never let the desktop through behind the text. */
-  .mini-card.is-translucent::before,
+  .mini-panel { opacity: 1; background: Canvas !important; }
   .is-translucent .mini-readout::before { opacity: 1; }
   .mini-ring-value { stroke: Highlight; }
   .mini-btn:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }

@@ -12,7 +12,7 @@ vi.mock('@/stores/app', async () => {
   const { reactive, computed } = await import('vue');
   const app = reactive({
     timer: { phase: 'focus', status: 'idle', duration_ms: 1_500_000 },
-    prefs: { character: { id: 'cat', colors: {}, variants: {} } },
+    prefs: { character: { id: 'cat', colors: {}, variants: {} }, background: { id: 'paper', color: null }, theme: 'light' },
     remainingMs: 1_500_000,
   });
   return {
@@ -205,5 +205,18 @@ describe('MiniPage', () => {
     await w.find('[data-test="mini-toggle"]').trigger('click');
     await flushPromises();
     expect(w.find('[data-test="mini-phase"]').text()).toBe(t.mini.errorAction);
+  });
+
+  it('paints the panel with the page background chosen in Personalizza', async () => {
+    const prefs = (app as unknown as { prefs: { background: { id: string; color: string | null } } }).prefs;
+    const w = render();
+    const panel = w.find('[data-test="mini-panel"]');
+    expect(panel.attributes('aria-hidden')).toBe('true');
+    const paper = (panel.element as HTMLElement).style.backgroundColor;
+    expect(paper).not.toBe('');
+    prefs.background = { id: 'paper', color: '#2f5fb3' };
+    await flushPromises();
+    expect((panel.element as HTMLElement).style.backgroundColor).not.toBe(paper);
+    prefs.background = { id: 'paper', color: null };
   });
 });

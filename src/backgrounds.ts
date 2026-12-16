@@ -17,7 +17,7 @@ export interface BackgroundDef {
   preview?(tint: string, dark: boolean): Record<string, string>;
 }
 
-type Rgb = [number, number, number];
+export type Rgb = [number, number, number];
 
 const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];
@@ -27,7 +27,7 @@ const COCOA: Rgb = [28, 34, 45];
 const SUN: Rgb = [240, 163, 107];
 const FALLBACK_TINT = '#f3e6d3';
 
-function parseHex(hex: unknown): Rgb {
+export function parseHex(hex: unknown): Rgb {
   // Stored tints come from user data (an import file included): anything that is not a colour
   // falls back to the default tint instead of breaking the page.
   if (typeof hex !== 'string') return parseHex(FALLBACK_TINT);
@@ -38,11 +38,11 @@ function parseHex(hex: unknown): Rgb {
   return parseHex(FALLBACK_TINT);
 }
 
-function toHex(rgb: Rgb): string {
+export function toHex(rgb: Rgb): string {
   return `#${rgb.map((c) => Math.round(Math.min(255, Math.max(0, c))).toString(16).padStart(2, '0')).join('')}`;
 }
 
-function mix(a: Rgb, b: Rgb, t: number): Rgb {
+export function mix(a: Rgb, b: Rgb, t: number): Rgb {
   return [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * t) as Rgb;
 }
 
@@ -68,7 +68,7 @@ export function contrast(a: string, b: string): number {
 }
 
 /** Move a colour towards white or black until it has exactly the wanted luminance. */
-function toLuminance(rgb: Rgb, target: number): Rgb {
+export function toLuminance(rgb: Rgb, target: number): Rgb {
   const towards = luminance(rgb) < target ? WHITE : BLACK;
   const rising = towards === WHITE;
   let low = 0;
