@@ -29,7 +29,7 @@ tauri-plugin-opener = "2"
 # The type the notification plugin wants for the time of a scheduled notification.
 time = "0.3"
 # "bundled" compiles SQLite from source: no system library needed on any of the five platforms.
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 uuid = { version = "1", features = ["v4"] }
 # The id of a user's sound is the start of the SHA-256 of its WAV. Already in the tree through Tauri.
 sha2 = "0.11"
