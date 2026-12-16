@@ -2733,7 +2733,7 @@ dependencies = [
 
 [[package]]
 name = "pk-core"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "serde",
  "serde_json",
@@ -2741,7 +2741,7 @@ dependencies = [
 
 [[package]]
 name = "pk-wasm"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "pk-core",
  "serde_json",
@@ -2796,7 +2796,7 @@ dependencies = [
 
 [[package]]
 name = "pomodoro-paws"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "objc2",
  "objc2-app-kit",
